@@ -215,6 +215,58 @@ func TestWrapKeyTooLongWrapsOnlyTheTwoMySQLKeyErrors(t *testing.T) {
 	}
 }
 
+// Only MySQL refuses the drop: the composite is the only index serving the
+// foreign key on its first column.
+func TestDropCompositeIndexServingAForeignKeyExplainsTheWayOutOnMySQL(t *testing.T) {
+	sqlDB, dialect := testdb.Open(t)
+	ctx := context.Background()
+	applySteps(t, sqlDB, dialect,
+		CreateTable{Table: "ci_authors", Columns: []Column{{Name: "id", Type: "integer", PrimaryKey: true}}},
+		CreateTable{Table: "ci_posts", Columns: []Column{
+			{Name: "id", Type: "integer", PrimaryKey: true},
+			{Name: "author_id", Type: "integer", References: "ci_authors"},
+			{Name: "position", Type: "integer"},
+		}},
+		CreateCompositeIndex{Table: "ci_posts", Columns: []string{"author_id", "position"}},
+	)
+	drop := DropCompositeIndex{Table: "ci_posts", Columns: []string{"author_id", "position"}}
+	err := ApplyStep(ctx, sqlDB, dialect, drop)
+	if dialect != db.MySQL {
+		if err != nil {
+			t.Fatalf("drop: %v", err)
+		}
+		return
+	}
+	var myErr *mysql.MySQLError
+	if !errors.As(err, &myErr) || !strings.Contains(err.Error(), `"author_id"`) || !strings.Contains(err.Error(), "`index`") {
+		t.Fatalf("drop error %v lacks the driver error or the advice", err)
+	}
+	// The advice works: with its own index the foreign key lets the composite go.
+	applySteps(t, sqlDB, dialect, CreateIndex{Table: "ci_posts", Column: "author_id"}, drop)
+}
+
+func TestWrapIndexNeededByForeignKeyWrapsOnlyThatMySQLError(t *testing.T) {
+	testdb.SQLiteOnly(t, "pure error wrapping test")
+	cause := &mysql.MySQLError{Number: 1553, Message: "needed in a foreign key constraint"}
+	err := wrapNeededByForeignKey(cause, "posts", "idx_posts_author_id_position", "author_id")
+	if !errors.Is(err, cause) {
+		t.Fatal("wrapped error does not keep the driver error")
+	}
+	for _, want := range []string{`"posts"`, `"idx_posts_author_id_position"`, `"author_id"`, "`index`", "before", "roll back"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q lacks %q", err, want)
+		}
+	}
+	for _, other := range []error{&mysql.MySQLError{Number: 1091}, errors.New("boom")} {
+		if got := wrapNeededByForeignKey(other, "t", "i", "a"); got != other {
+			t.Fatalf("another error was changed: %v", got)
+		}
+	}
+	if wrapNeededByForeignKey(nil, "t", "i", "a") != nil {
+		t.Fatal("nil was wrapped")
+	}
+}
+
 func TestCompositeStepsRefuseBadShapeBeforeTouchingTheDatabase(t *testing.T) {
 	testdb.SQLiteOnly(t, "the checks run before any SQL")
 	sqlDB, dialect := testdb.Open(t)

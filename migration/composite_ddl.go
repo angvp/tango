@@ -12,12 +12,14 @@ import (
 	"github.com/angvp/tango/db"
 )
 
-// MySQL errors for an index key that is too long: the key exceeds the
-// maximum length (1071), and a TEXT column used in a key without a length
-// (1170). Only these two are wrapped; every other error is the database's own.
+// The MySQL errors that are wrapped with a way out; every other error is the
+// database's own. An index key exceeds the maximum length (1071), a TEXT
+// column is used in a key without a length (1170), and an index cannot be
+// dropped because a foreign key needs it (1553).
 const (
 	mysqlErrTooLongKey      = 1071
 	mysqlErrTextKeyNoLength = 1170
+	mysqlErrIndexNeededByFK = 1553
 )
 
 // createCompositeIndexSQL returns "CREATE [UNIQUE] INDEX name ON table (c1, c2)"
@@ -63,7 +65,23 @@ func dropCompositeIndex(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, 
 		return err
 	}
 	name := compositeIndexName(s.Table, CompositeIndex{Columns: s.Columns, Unique: s.Unique, Name: s.Name})
-	return exec(ctx, sqlDB, dropIndexSQL(dialect, name, s.Table))
+	err := exec(ctx, sqlDB, dropIndexSQL(dialect, name, s.Table))
+	return wrapNeededByForeignKey(err, s.Table, name, s.Columns[0])
+}
+
+// wrapNeededByForeignKey explains MySQL's refusal to drop an index that is the
+// only one serving a foreign key on its first column. The key needs its own
+// index from an earlier migration, because a generated migration drops
+// composite indexes before it changes columns. Any other error passes through.
+func wrapNeededByForeignKey(err error, table, name, column string) error {
+	var myErr *mysql.MySQLError
+	if !errors.As(err, &myErr) || myErr.Number != mysqlErrIndexNeededByFK {
+		return err
+	}
+	return fmt.Errorf("tango migration: cannot drop index %q on table %q: MySQL uses it for the foreign key on column %q. "+
+		"Give that foreign key its own index: add `index` to the field's tango tag and apply that migration before the one "+
+		"that drops %q (delete an unapplied migration that does both). To roll back the migration that created %q, "+
+		"create an index on column %q by hand first: %w", name, table, column, name, name, column, err)
 }
 
 // wrapKeyTooLong names the table, index, columns and the way out when MySQL
