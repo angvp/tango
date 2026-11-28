@@ -74,7 +74,7 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - No query API: an index is chosen by the database's planner, and tanGO offers no hint.
 - A unique tuple is not "unique with `NULL`": rows with a `NULL` member never collide, on SQLite, PostgreSQL and MySQL alike.
 - MySQL limits an index key to 3072 bytes and cannot index unbounded text (a text member becomes `VARCHAR(255)`); the error says which index and columns and suggests `varchar=n`.
-- On MySQL, a foreign key with no index of its own is served by a composite index that starts with its column. Dropping that composite fails (error 1553) until the foreign key has its own index: put `index` on the foreign key field, or start the composite with another field.
+- On MySQL, a foreign key with no index of its own is served by a composite index that starts with its column. Dropping that composite, also to replace it or on rollback, fails (error 1553) until the foreign key has its own index. To avoid it, start the composite with another field. To get past it, add `index` to the foreign key field and apply that migration before the one that drops the composite: one migration that does both still fails, because composite indexes are dropped first. To roll back the migration that created the composite, create an index on the foreign key column by hand first.
 - Dropping a field that a multi-column index holds is refused in a hand-written step; the generated migration drops the index first.
 
 ## Irreversible migrations
