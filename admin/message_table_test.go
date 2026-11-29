@@ -123,7 +123,7 @@ func TestBadInputYieldsFriendlyMessagesOnCreateAndEdit(t *testing.T) {
 		return form
 	}
 	rows := []row{
-		{name: "year is not a number", form: base(url.Values{"Year": {"abc"}}), expected: "Enter a whole number.", keeps: []string{`value="abc"`, `value="9.5"`, `value="Atlas"`}},
+		{name: "year is not a number", form: base(url.Values{"Year": {"abc"}}), expected: "Enter a number without decimals.", keeps: []string{`value="abc"`, `value="9.5"`, `value="Atlas"`}},
 		{name: "price is not a number", form: base(url.Values{"Price": {"x"}}), expected: "Enter a number.", keeps: []string{`value="x"`, `value="2024"`}},
 		{name: "published is not a date", form: base(url.Values{"Published": {"someday"}}), expected: "Enter a date and time.", keeps: []string{`value="someday"`}},
 		{name: "title is too long", form: base(url.Values{"Title": {"A very long title"}}), expected: "Use at most 12 characters. You entered 17.", keeps: []string{`value="2024"`}},
