@@ -65,7 +65,7 @@ Before a release that changes anything under `admin/`, look at the admin in both
 - the phone changelist as cards, and the navigation drawer's focus behaviour;
 - a Markdown field with its preview, which stays a white canvas in both themes.
 
-Check that text stays legible on every surface, the focus ring is visible, the sidebar reads as part of the page, and nothing is clipped on the phone.
+Check that text stays legible on every surface, the focus ring is visible, the sidebar reads as part of the page, and nothing is clipped on the phone. Repeat it in Firefox and Safari: the admin uses no polyfills, so a failure there is a real failure.
 
 ### Admin stylesheet and browser checks
 
@@ -78,7 +78,7 @@ scripts/admin-css.sh /path/to/tailwindcss --check # fails when the committed fil
 
 The CI job **admin stylesheet freshness** runs the `--check` form with the pinned CLI. `scripts/check.sh` runs the same check when `TAILWIND_CLI` names that binary, and prints SKIPPED otherwise.
 
-The CI job **browser CSP smoke** runs `browsersmoke`, a separate Go module, in Chrome as the runner image provides it. It loads the accounts pages, the admin login, dashboard, changelist, change form, navigation toggle and Markdown preview, and the Swagger UI page. It fails on any CSP violation, browser security-log entry or cross-origin request it observes, and it checks each page's `Content-Security-Policy` header against its expected value, including the Swagger UI page's relaxed one. Chrome's version is not pinned in this repository. The job prints the version it ran with, so a failure can be matched to a browser build.
+The CI job **browser CSP smoke** runs `browsersmoke`, a separate Go module, in Chrome as the runner image provides it. It loads the accounts pages, the admin login, dashboard, changelist, change form, navigation toggle and Markdown preview, and the Swagger UI page. It fails on any CSP violation, browser security-log entry or cross-origin request it observes, and it checks each page's `Content-Security-Policy` header against its expected value, including the Swagger UI page's relaxed one. Chrome's version is not pinned in this repository. The job prints the version it ran with, so a failure can be matched to a browser build. It must pass on the release commit, as must **admin stylesheet freshness**; record the printed Chrome version in the release notes, together with the release's known limits.
 
 Before a release that changes how served objects are displayed, check the sandbox policy that `storage.Serve` sends by default (`sandbox; default-src 'none'`). Serve an uploaded PDF inline through a route whose `ServeOptions` list `application/pdf` in `InlineTypes`, open it in each browser the release names as supported, and confirm it displays. If a browser does not display it, state in the release notes which route needs `SkipSandboxPolicy`.
 

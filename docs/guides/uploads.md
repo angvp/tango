@@ -46,7 +46,7 @@ objects, err := s3.New(ctx, s3.Config{
 
 ## Google Cloud Storage (experimental)
 
-`storage/gcs` (`github.com/angvp/tango/storage/gcs`) is a `Store` on Google Cloud Storage, still experimental. It passes the shared `storagetest` conformance suite and its own tests against an in-process Google Cloud Storage emulator (`fake-gcs-server`), and has not been run against a real Google Cloud Storage bucket, so behaviour specific to Google's service is unverified. The module is versioned and tagged separately as `storage/gcs/vA.B.C`, after the root tag it requires. The two ways to put uploads in GCS are:
+`storage/gcs` (`github.com/angvp/tango/storage/gcs`) is a `Store` on Google Cloud Storage, still experimental. It passes the shared `storagetest` conformance suite and its own tests against an in-process Google Cloud Storage emulator (`fake-gcs-server`), and has not been run against a real Google Cloud Storage bucket, so behaviour specific to Google's service is unverified. The module is versioned and tagged separately, after the root tag it requires. The two ways to put uploads in GCS are:
 
 | Path | Use it when | Configure with |
 |---|---|---|
