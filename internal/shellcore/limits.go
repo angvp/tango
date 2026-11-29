@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Limitation is a piece of Go the interpreter (Yaegi, pinned at v0.16.2)
+// Limitation is a piece of Go the interpreter (Yaegi, pinned at v0.16.3)
 // cannot run, which a person can reasonably type. The table of these is the
 // single source for the hint printed after a failure, for help(), for
 // `tango shell --help` and for the regression test that notices when a
@@ -101,7 +101,7 @@ func capitalize(s string) string {
 // limitationsTable is the "what the interpreter cannot run" text.
 func limitationsTable() string {
 	var b strings.Builder
-	b.WriteString("What the interpreter cannot run (Yaegi v0.16.2 understands Go 1.21 and 1.22):\n")
+	b.WriteString("What the interpreter cannot run (Yaegi v0.16.3 understands Go 1.21 and 1.22):\n")
 	for _, l := range Limitations {
 		fmt.Fprintf(&b, "  - %s: %s.\n", capitalize(l.Feature), l.Workaround)
 	}

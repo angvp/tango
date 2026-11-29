@@ -145,7 +145,7 @@ Only plain values are supported across this boundary: numbers, strings, booleans
 
 ## What the interpreter cannot run
 
-The shell interprets Go with [Yaegi](https://github.com/traefik/yaegi), pinned at v0.16.2, which understands Go 1.21 and 1.22. Your project is on a newer Go, so valid current Go can fail at the prompt. `tango shell` does not pretend otherwise: it prints the failure, one hint pointing here, and keeps the session.
+The shell interprets Go with [Yaegi](https://github.com/traefik/yaegi), pinned at v0.16.3, which understands Go 1.21 and 1.22. Your project is on a newer Go, so valid current Go can fail at the prompt. `tango shell` does not pretend otherwise: it prints the failure, one hint pointing here, and keeps the session.
 
 | Does not work | Write this instead |
 |---|---|
