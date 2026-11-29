@@ -4,7 +4,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-11-28
+## [0.11.0] - 2026-11-29
 
 ### Added
 
