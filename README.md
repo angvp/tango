@@ -60,11 +60,11 @@ curl http://localhost:8000/greetings/World/
 
 - **Explicit lifecycle**: `Config`, `App` and `Registry`; nothing boots implicitly.
 - **Routing**: named routes with reverse lookup, built on [chi](https://github.com/go-chi/chi) internally (chi is never part of your imports), and `Context` helpers for JSON, request binding and redirects.
-- **Models from structs**: a handful of tags (`tango:"pk"`, `tango:"unique"`, `tango:"index"`, `tango:"fk=Other"`) and no schema DSL.
+- **Models from structs**: a handful of tags (`tango:"pk"`, `tango:"unique"`, `tango:"index"`, `tango:"fk=Other"`), composite indexes declared at registration, and no schema DSL.
 - **Persistence**: `db.Store` for CRUD, queries and raw SQL on SQLite, PostgreSQL or MySQL, with foreign keys, two-layer validation and cascade delete. See [relationships and admin foreign keys](docs/guides/relationships-and-admin-foreign-keys.md).
 - **Typed Go migrations**: `tango makemigrations`, `migrate` and `migrate down`.
-- **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login. Accounts are managed with `tango admin create/resetpassword/deactivate`.
-- **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores; `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter.
+- **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields and staff-only pages of your own. Accounts are managed with `tango admin create/resetpassword/deactivate`.
+- **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter.
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).
 - **A CLI** (`tango run/check/makemigrations/openapi/migrate/newproject/newapp/tui/shell/admin`) that wraps ordinary `go build` and `go run` rather than replacing them.
 

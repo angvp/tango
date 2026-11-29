@@ -62,6 +62,7 @@ Before a release that changes anything under `admin/`, look at the admin in both
 - a create or edit form, including a validation error;
 - the dashboard;
 - the login page;
+- the phone changelist as cards, and the navigation drawer's focus behaviour;
 - a Markdown field with its preview, which stays a white canvas in both themes.
 
 Check that text stays legible on every surface, the focus ring is visible, the sidebar reads as part of the page, and nothing is clipped on the phone.
@@ -80,27 +81,6 @@ The CI job **admin stylesheet freshness** runs the `--check` form with the pinne
 The CI job **browser CSP smoke** runs `browsersmoke`, a separate Go module, in Chrome as the runner image provides it. It loads the accounts pages, the admin login, dashboard, changelist, change form, navigation toggle and Markdown preview, and the Swagger UI page. It fails on any CSP violation, browser security-log entry or cross-origin request it observes, and it checks each page's `Content-Security-Policy` header against its expected value, including the Swagger UI page's relaxed one. Chrome's version is not pinned in this repository. The job prints the version it ran with, so a failure can be matched to a browser build.
 
 Before a release that changes how served objects are displayed, check the sandbox policy that `storage.Serve` sends by default (`sandbox; default-src 'none'`). Serve an uploaded PDF inline through a route whose `ServeOptions` list `application/pdf` in `InlineTypes`, open it in each browser the release names as supported, and confirm it displays. If a browser does not display it, state in the release notes which route needs `SkipSandboxPolicy`.
-
-## v0.8.0 release preparation
-
-v0.8.0 ships two bodies of unreleased work together: the security headers middleware with the strict-policy admin, and the admin redesign. Both are unreleased on the development line. Nothing in this section tags, pushes or publishes a release. The maintainer decides when v0.8.0 is cut, and the steps below are to be completed before that decision.
-
-Pre-tag items, to be done by the maintainer:
-
-- **Browser eyeball check.** Run the [admin theme check](#admin-theme-check) against v0.8.0 in light and dark, at desktop and phone width. Add these two items to that check:
-  - an uploaded PDF and an uploaded image served inline through a route whose `ServeOptions` list the type in `InlineTypes`, under the sandbox policy `storage.Serve` now sends by default (see [the sandbox check](#admin-stylesheet-and-browser-checks));
-  - the phone changelist as cards, and the drawer's focus behaviour.
-- **GitHub runs on the release commit.** The CI jobs **admin stylesheet freshness** and **browser CSP smoke** have run green on `develop` commits. Both must also pass on the release commit, and the browser CSP smoke job's printed Chrome version is recorded with the release notes.
-- **Firefox and Safari.** Check the admin in both browsers, in both themes. The admin uses no polyfills, so a failure there is a real failure.
-- **Changelog.** The `[Unreleased]` section of `CHANGELOG.md` is renamed to the version and its date by the maintainer at release. The Release job refuses a tag without that dated section. The security headers and admin redesign entries carry the upgrade notes for the `admin.Widget` signature, the `admin.*` message keys and the inline PDF sandbox.
-- **Website copy.** `tango-web` changes only after the release exists. Website copy claims released behaviour only, so none of it is updated before the tag.
-
-Known limits to state in the release notes:
-
-- The display nouns (`SingularName` and `PluralName` on `admin.Options`) are plain strings, so they are not translatable.
-- No field is marked Required. The marker waits for the model package to gain required metadata.
-- The outcome cookie is not single-use. It is bound to the session and expires 300 seconds after it was set, and a copy replayed in that window is accepted again.
-- A host custom widget must adapt to the `admin.Widget` signature, which now takes a `context.Context` for `Render` and `Parse`.
 
 ## After the tag
 
