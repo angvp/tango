@@ -3,7 +3,7 @@ module github.com/angvp/tango/storage/s3
 go 1.27.1
 
 require (
-	github.com/angvp/tango v0.0.0
+	github.com/angvp/tango v0.11.0
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.21
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.3
@@ -26,5 +26,3 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.5 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.53.0 // indirect
 )
-
-replace github.com/angvp/tango => ../..
