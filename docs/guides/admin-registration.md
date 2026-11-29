@@ -494,4 +494,4 @@ Known limits:
 
 ## Stability
 
-`Widget`, the `Options` fields this section and the one above describe, the built-in widgets other than `admin.JSON()` and `admin.Markdown(...)`, and `Branding` are **best-effort**: they are [not covered](../compatibility.md#what-is-not-covered) by tanGO's compatibility promise. Admin's internals are still expected to evolve, so this surface may change in any minor release without a Deprecation window; the changelog still lists every change.
+`Widget`, the `Options` fields this section and the one above describe, the built-in widgets other than `admin.JSON()` and `admin.Markdown(...)` (including `admin.Lookup` and `admin.File`), [admin pages](#admin-pages), and `Branding` are **best-effort**: they are [not covered](../compatibility.md#what-is-not-covered) by tanGO's compatibility promise. Admin's internals are still expected to evolve, so this surface may change in any minor release without a Deprecation window; the changelog still lists every change.
