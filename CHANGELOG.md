@@ -4,7 +4,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-11-24
+## [0.11.0] - 2026-11-28
 
 ### Added
 
@@ -17,6 +17,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 - **Staff-only admin pages.** `admin.RegisterPage(registry, admin.Page{Path, Title, View, Nav})` serves a host's own page at `/admin/<path>/` behind the admin's session gate: a visitor who is not signed in is sent to the login and brought back, and an account without staff access gets the admin's 403 page. A reusable app registers a page from its own registration function, as it registers a model, and registers it before the admin is installed. `Nav: true` lists the page in the sidebar after the models. Inside the View, `admin.CurrentUser(ctx)` returns the signed-in username, `admin.CSRFToken(ctx)` the token a form posts as `csrf_token`, and `admin.RenderPage(ctx, title, body)` wraps the body in the admin layout. A POST to a page needs that token, as the admin's own forms do. A path that is empty, not one lowercase segment, reserved by the admin, repeated, or also a model's admin path is refused with `admin.ErrInvalidPage`, `admin.ErrReservedPagePath` or `admin.ErrDuplicatePage`.
 - **Composite indexes and unique tuples.** `model.Index(fields...)` and `model.Unique(fields...)` (each with `.Named(name)`) are extra arguments to `Register`: an index or unique constraint over two or more fields, in the order given, by Go field name. `ModelMeta.Indexes` lists them as `IndexMeta`, and `model.ErrInvalidIndex` is the refusal for fewer than two fields, a repeated, unknown, relation or primary-key field, a bad or colliding name, a derived name over 63 bytes, a tuple declared twice, or an ordinary index over a tuple that is already unique. `tango makemigrations` writes the new steps `CreateCompositeIndex`, `DropCompositeIndex` and `RenameCompositeIndex`, drops an index before a field it uses, renames a derived name after table and field renames, and writes nothing when only the order of the declarations changed. A new unique tuple is checked against existing rows before any DDL, on apply and on rollback, reporting the number of repeated groups and one primary key and never the values; rows with a `NULL` member never collide on any database. A hand-written `DropColumn` on a column a multi-column index holds is refused. When MySQL refuses to drop a composite index that a foreign key needs (error 1553), the error names the index and column and says how to get past it. A registration with no options, and every existing migration, behave as before; nothing needs to be migrated. See [composite indexes](docs/guides/models-and-tags.md#composite-indexes-and-unique-tuples) and the [limits](docs/limitations.md#composite-index-limits). The `board` example indexes a comment's post and creation time.
 - **`tango check` reports a page registered after the admin was installed**, as it does for a model. The check's description now reads "admin lists every model and page registered with it".
+
+### Changed
+
+- **Dependencies:** `github.com/go-sql-driver/mysql` v1.10.2, `github.com/jackc/pgx/v5` v5.13.0, `github.com/traefik/yaegi` v0.16.3, `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, `golang.org/x/sys` v0.50.0, `golang.org/x/term` v0.48.0 and `modernc.org/sqlite` v1.63.0 in the root module; `google.golang.org/api` v0.317.0 and `cloud.google.com/go/storage` v1.71.0 in `storage/gcs`; `aws-sdk-go-v2` v1.48.0 and its `config` v1.33.21 in `storage/s3`; and `go-redis` v9.24.0 in `cache/redis`.
 
 ## [0.10.0] - 2026-11-14
 
