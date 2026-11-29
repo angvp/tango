@@ -47,12 +47,14 @@ func relatedLabel(ctx context.Context, store *db.Store, models *model.Registry, 
 	return formatFieldValue(instancePtr.Elem().FieldByName(labelField))
 }
 
-// relatedSelectOptions lists every row of the related model targetName as
-// select options, labeled via relatedLabel, with currentValue's option
-// marked Selected. Returns (nil, false) if targetName isn't a registered
+// relatedSelectOptions lists every row of the model the foreign key field
+// points at as select options, labeled via relatedLabel, with currentValue's
+// option marked Selected, after an empty choice. A notnull field has no empty
+// choice while a listed row is selected. Returns (nil, false) if the target isn't a registered
 // model at all — callers fall back to an ordinary numeric input in that
 // case, which should only happen if ValidateForeignKeys was skipped.
-func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, targetName string, currentValue string) ([]SelectOption, bool) {
+func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, currentValue string) ([]SelectOption, bool) {
+	targetName := field.ForeignKey
 	relatedMeta, ok := models.Get(targetName)
 	if !ok {
 		return nil, false
@@ -69,25 +71,32 @@ func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Re
 		// The form still renders, with only the empty choice, so an unrelated
 		// outage on the related table does not hide the whole page.
 		slog.ErrorContext(ctx, "admin: listing related rows for a foreign key select failed", "model", targetName, "error", err)
-		return []SelectOption{noneOption(ctx, currentValue, noun)}, true
+		return []SelectOption{emptyOption(ctx, field, currentValue, noun)}, true
 	}
 
 	labelField := labelFieldFor(adminReg, targetName)
 
 	sliceValue := destPtr.Elem()
-	// A foreign key at its zero value is unset (stored as NULL), so every
-	// foreign key select offers an explicit way to leave it that way.
-	options := make([]SelectOption, 1+sliceValue.Len())
-	options[0] = noneOption(ctx, currentValue, noun)
+	options := make([]SelectOption, sliceValue.Len())
+	chosen := false
 	for i := 0; i < sliceValue.Len(); i++ {
 		elem := sliceValue.Index(i)
 		pkValue := elem.FieldByName(relatedPKField.Name).Interface()
 		value := fmt.Sprint(pkValue)
+		selected := value == currentValue
 
-		options[i+1] = SelectOption{Value: value, Text: relatedChoiceText(elem, labelField, value), Selected: value == currentValue}
+		options[i] = SelectOption{Value: value, Text: relatedChoiceText(elem, labelField, value), Selected: selected}
+		chosen = chosen || (selected && !unsetKey(currentValue))
 	}
 
-	return options, true
+	// A foreign key at its zero value is unset (stored as NULL). A nullable
+	// one always offers an explicit way to leave it that way. A notnull one
+	// offers the empty choice only while no listed row is selected, so the
+	// browser never chooses a row by itself.
+	if field.NotNull && chosen {
+		return options, true
+	}
+	return append([]SelectOption{emptyOption(ctx, field, currentValue, noun)}, options...), true
 }
 
 // targetNoun is the display noun of the related model, which names the
@@ -100,14 +109,20 @@ func targetNoun(adminReg *adminregistry.Registry, targetName string, meta model.
 	return displayNoun(meta, opts)
 }
 
-// noneOption is the blank choice that leaves a foreign key unset; it is
-// selected while the current value is empty or zero.
-func noneOption(ctx context.Context, currentValue, noun string) SelectOption {
-	return SelectOption{
-		Value:    "",
-		Text:     i18n.T(ctx, "admin.fk.none_selected", "No %s selected", noun),
-		Selected: currentValue == "" || currentValue == "0",
+// unsetKey reports whether a foreign key's form value means no row.
+func unsetKey(value string) bool {
+	return value == "" || value == "0"
+}
+
+// emptyOption is a foreign key select's blank choice, selected while the
+// current value is unset. On a nullable field it leaves the key unset; on a
+// notnull field it only asks for a choice, since saving it is refused.
+func emptyOption(ctx context.Context, field model.FieldMeta, currentValue, noun string) SelectOption {
+	text := i18n.T(ctx, "admin.fk.none_selected", "No %s selected", noun)
+	if field.NotNull {
+		text = i18n.T(ctx, "admin.fk.choose", "Choose %s", noun)
 	}
+	return SelectOption{Value: "", Text: text, Selected: unsetKey(currentValue)}
 }
 
 // relatedChoiceText is the text shown for one related row: its labelField

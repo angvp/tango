@@ -70,7 +70,7 @@ type FieldContext struct {
 	// LookupURL is the absolute admin URL a lookup widget searches the
 	// related model at; empty for a widget that is not a lookup.
 	LookupURL string
-	// Required reports whether the field is declared notnull, so a lookup
+	// Required reports whether the field is declared notnull. A lookup then
 	// offers no way to clear it.
 	Required bool
 	// FileURL is where the field's current file is served, for a file widget

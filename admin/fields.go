@@ -198,7 +198,7 @@ func buildFieldContext(ctx context.Context, store *db.Store, models *model.Regis
 		fc = withLookupCurrentRow(ctx, store, models, adminReg, field.ForeignKey, fc)
 	} else {
 		var options []SelectOption
-		options, ok = relatedSelectOptions(ctx, store, models, adminReg, field.ForeignKey, fc.Value)
+		options, ok = relatedSelectOptions(ctx, store, models, adminReg, field, fc.Value)
 		fc.SelectOptions = options
 	}
 	if registration, adminRegistered := adminReg.Get(field.ForeignKey); adminRegistered && formOpts.CurrentURL != "" {
@@ -284,6 +284,17 @@ func formatFieldValue(v reflect.Value) string {
 	return fmt.Sprint(v.Interface())
 }
 
+// missingRequiredValue reports whether a notnull field holds a value the
+// store writes as NULL: an unset foreign key, time or date. Saving it would be
+// refused by the database, so the form refuses it first. An empty string,
+// false and zero are ordinary values of their columns.
+func missingRequiredValue(field model.FieldMeta, value reflect.Value) bool {
+	if field.PrimaryKey || !field.NotNull || !value.IsZero() {
+		return false
+	}
+	return field.ForeignKey != "" || field.Type == reflect.TypeFor[time.Time]() || field.Type == dateType
+}
+
 // populateFromForm parses form values into dest's editable fields (skipping
 // the primary key) via each field's Widget, returning an error naming the
 // first field that fails to parse. A field listed in opts.ReadOnly is never
@@ -319,6 +330,16 @@ func populateFromForm(ctx context.Context, store *db.Store, models *model.Regist
 			}
 			fieldErrors[field.Name] = parseErrorMessage(ctx, fc, err)
 		}
+	}
+
+	for _, field := range meta.Fields {
+		if _, refused := fieldErrors[field.Name]; refused || !missingRequiredValue(field, dest.FieldByName(field.Name)) {
+			continue
+		}
+		if fieldErrors == nil {
+			fieldErrors = map[string]string{}
+		}
+		fieldErrors[field.Name] = i18n.T(ctx, "admin.error.required", "This field is required.")
 	}
 
 	if fieldErrors != nil {

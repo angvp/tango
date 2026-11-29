@@ -98,7 +98,7 @@ func TestRelatedSelectOptionsFalseForUnregisteredTargetModel(t *testing.T) {
 	models := model.NewRegistry()
 	adminReg := adminregistry.NewRegistry(models)
 
-	options, ok := relatedSelectOptions(context.Background(), store, models, adminReg, "NoSuchModel", "")
+	options, ok := relatedSelectOptions(context.Background(), store, models, adminReg, model.FieldMeta{ForeignKey: "NoSuchModel"}, "")
 	if ok {
 		t.Fatalf("relatedSelectOptions ok = true, want false for an unregistered target model")
 	}

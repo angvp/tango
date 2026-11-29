@@ -59,7 +59,7 @@ registry.Admin().Register(Book{}, admin.Options{
 - Do not reach into admin internals for custom behavior.
 - Do not treat `ReadOnly` as an authorization system; it only controls the admin form.
 - Do not set a foreign-key `Label` to a secret or unstable value just to make a select look nicer.
-- Do not expect a Required marker on form fields. None exists, `tango:"notnull"` included; only `admin.Lookup` treats a `notnull` field differently, by offering no **Remove** button.
+- Do not expect a Required marker on form fields. None exists. An empty `notnull` foreign key, `time.Time` or `model.Date` is refused on save beside the field (a `ReadOnly` one therefore blocks create); a `notnull` foreign key's select drops its empty choice once a row is selected, and `admin.Lookup` offers no **Remove** button for it. An empty `notnull` string is saved.
 
 ## Check
 

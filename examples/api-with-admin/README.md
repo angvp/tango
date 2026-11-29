@@ -38,7 +38,7 @@ Logging in to `/admin/` lands on a dashboard: the database's reachability, diale
 
 ## The admin in Spanish
 
-The admin ships English only; this example supplies the rest. `catalog_es.go` is an `es` catalog for every key this example's admin pages use (a project with an `admin.File` field or a foreign key select adds the `admin.file.*` and `admin.fk.none_selected` keys) and a small `es-MX` that overrides three of them (a request for `es-MX` gets the `es` text for the rest). A request picks its language from `?lang=`, then the `lang` cookie, then `Accept-Language` (`i18n.Chain(i18n.FromQuery("lang"), i18n.FromCookie("lang"))` in `apps/locale`), and `POST /language/` with `lang` and `next` remembers a choice in the cookie. Try `http://localhost:8000/admin/?lang=es`.
+The admin ships English only; this example supplies the rest. `catalog_es.go` is an `es` catalog for every key this example's admin pages use (a project with an `admin.File` field or a foreign key select adds the `admin.file.*`, `admin.fk.none_selected`, `admin.fk.choose` and `admin.error.required` keys) and a small `es-MX` that overrides three of them (a request for `es-MX` gets the `es` text for the rest). A request picks its language from `?lang=`, then the `lang` cookie, then `Accept-Language` (`i18n.Chain(i18n.FromQuery("lang"), i18n.FromCookie("lang"))` in `apps/locale`), and `POST /language/` with `lang` and `next` remembers a choice in the cookie. Try `http://localhost:8000/admin/?lang=es`.
 
 `i18n_test.go` walks the admin pages in `es` and `es-MX`, fails on any key the catalog lacks, and checks `i18n.Validate`. It is the pattern to copy for your own catalogs. See the [i18n guide](../../docs/guides/i18n.md).
 

@@ -25,6 +25,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 - **The admin's message for an integer field** (`admin.error.not_whole_number`) now reads "Enter a number without decimals." instead of "Enter a whole number.". The key does not change, so a catalog that translates it keeps working.
 - **Dependencies:** `github.com/go-sql-driver/mysql` v1.10.2, `github.com/jackc/pgx/v5` v5.13.0, `github.com/traefik/yaegi` v0.16.3, `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, `golang.org/x/sys` v0.50.0, `golang.org/x/term` v0.48.0 and `modernc.org/sqlite` v1.63.0 in the root module; `google.golang.org/api` v0.317.0 and `cloud.google.com/go/storage` v1.71.0 in `storage/gcs`; `aws-sdk-go-v2` v1.48.0 and its `config` v1.33.21 in `storage/s3`; and `go-redis` v9.24.0 in `cache/redis`.
 
+### Fixed
+
+- **Saving an empty `notnull` foreign key, time or date in the admin no longer answers `500`.** The form shows "This field is required." (`admin.error.required`) beside the field and writes nothing, also for a `ReadOnly` one left empty on create. A `notnull` foreign key's select now reads "Choose …" (`admin.fk.choose`) while no row is chosen and has no empty choice once one is selected; a custom widget receives the same `SelectOptions`. A host catalog should add both keys.
+
 ## [0.10.0] - 2026-11-14
 
 ### Added
