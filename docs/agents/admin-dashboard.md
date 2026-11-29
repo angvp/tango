@@ -18,3 +18,9 @@ Canonical files: `admin/dashboard.go` (config, state helper), `admin/dashboard_s
 - Every activity number carries the source's `Scope` label. A `Window` is "this instance only"; it resets on restart and is not a history. Point people at an external monitoring system for history, alerts and several instances.
 - `Snapshot.Since` (activity window start) and `DashboardStatus.Started` (process start) are different things; do not conflate them.
 - `Multi` does not recover panics.
+
+## Check
+
+- Compare wiring with `examples/api-with-admin/main.go` and `examples/api-with-admin/dashboard.go`.
+- Exercise `/admin/` with a failing `Status` callback: the card reads as unavailable and no error text appears.
+- Run the shared checklist: `docs/agents/checklist.md`.

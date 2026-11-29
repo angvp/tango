@@ -38,6 +38,8 @@ registry.Admin().Register(Book{}, admin.Options{
 
 ## Pages And File Fields
 
+`admin.RegisterPage`, `admin.File` and `admin.Lookup` (below) are best-effort: a minor release may change them (`docs/compatibility.md`).
+
 - A page of your own: `admin.RegisterPage(registry, admin.Page{Path, Title, View, Nav})` before `admin.New` is installed. The view runs only for signed-in staff; a POST needs the session's token (`admin.CSRFToken(ctx)` in a `csrf_token` field, first in a multipart form). Wrap output with `admin.RenderPage(ctx, title, template.HTML(...))` and escape what you put in it; `admin.CurrentUser(ctx)` gives the username.
 - A file on a `string` field: `Widgets: {"Logo": admin.File(admin.FileOptions{Put: storage.PutOptions{MaxSize: …}})}`. The row holds the generated key. The store is `FileOptions.Store`, else `registry.SetStorage(store)`, else a local `./storage` that fails `tango check`. The link comes from `FileOptions.URL`, else the store's `PublicURL`.
 - Replace and Remove delete the old object after the row is saved; do not delete it yourself.
@@ -57,7 +59,7 @@ registry.Admin().Register(Book{}, admin.Options{
 - Do not reach into admin internals for custom behavior.
 - Do not treat `ReadOnly` as an authorization system; it only controls the admin form.
 - Do not set a foreign-key `Label` to a secret or unstable value just to make a select look nicer.
-- Do not expect a Required marker on form fields. None exists: the model package has no required or blank metadata, so blank values are accepted as before.
+- Do not expect a Required marker on form fields. None exists, `tango:"notnull"` included; only `admin.Lookup` treats a `notnull` field differently, by offering no **Remove** button.
 
 ## Check
 
