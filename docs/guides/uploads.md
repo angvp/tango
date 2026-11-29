@@ -1,6 +1,6 @@
 # Guide: file uploads and storage
 
-`github.com/angvp/tango/storage` keeps uploaded bytes outside your database. It is deliberately small: an object store you call from ordinary Views. There is no `FileField`, no model tag and no admin widget. You keep the metadata in your own model, you authorize every access in your own View, and tanGO's two helpers (`storage.Upload`, `storage.Serve`) do the parts that are easy to get wrong.
+`github.com/angvp/tango/storage` keeps uploaded bytes outside your database. It is deliberately small: an object store you call from ordinary Views. There is no `FileField` and no model tag; in the admin, [`admin.File`](admin-registration.md#file-fields) makes a `string` field take a file. You keep the metadata in your own model, you authorize every access in your own View, and tanGO's two helpers (`storage.Upload`, `storage.Serve`) do the parts that are easy to get wrong.
 
 The runnable proof is [`examples/uploads`](../../examples/uploads).
 
@@ -10,10 +10,11 @@ The runnable proof is [`examples/uploads`](../../examples/uploads).
 |---|---|
 | `storage.Store` | The object store: `Put`, `Stat`, `Open` (a byte range), `Delete`. No listing. |
 | `storage.Upload` | Reads one file from a multipart request and `Put`s it. |
+| `storage.ReadForm` | Reads a multipart form with text fields and files, and `Put`s each file. |
 | `storage.Serve` | Delivers an object to a request your View has already authorized. |
 | `storage/local` | A filesystem `Store`. |
 | `storage/s3` | An S3-compatible `Store`, in its own Go module. |
-| `storage/gcs` | A Google Cloud Storage `Store`, in its own Go module. Experimental, released as `v0.1.0`; see [Google Cloud Storage (experimental)](#google-cloud-storage-experimental). |
+| `storage/gcs` | A Google Cloud Storage `Store`, in its own Go module. Experimental, tagged on its own; see [Google Cloud Storage (experimental)](#google-cloud-storage-experimental). |
 | `storagetest` | `NewMemory()` for tests, and `Run`, the conformance suite every `Store` passes. |
 
 ## Choosing a backend
@@ -45,7 +46,7 @@ objects, err := s3.New(ctx, s3.Config{
 
 ## Google Cloud Storage (experimental)
 
-`storage/gcs` (`github.com/angvp/tango/storage/gcs`) is a `Store` on Google Cloud Storage, released as `storage/gcs/v0.1.0` and still experimental. It passes the shared `storagetest` conformance suite and its own tests against an in-process Google Cloud Storage emulator (`fake-gcs-server`), and has not been run against a real Google Cloud Storage bucket, so behaviour specific to Google's service is unverified. The module is versioned and tagged separately as `storage/gcs/vA.B.C`, after the root tag it requires. The two ways to put uploads in GCS are:
+`storage/gcs` (`github.com/angvp/tango/storage/gcs`) is a `Store` on Google Cloud Storage, still experimental. It passes the shared `storagetest` conformance suite and its own tests against an in-process Google Cloud Storage emulator (`fake-gcs-server`), and has not been run against a real Google Cloud Storage bucket, so behaviour specific to Google's service is unverified. The module is versioned and tagged separately as `storage/gcs/vA.B.C`, after the root tag it requires. The two ways to put uploads in GCS are:
 
 | Path | Use it when | Configure with |
 |---|---|---|
@@ -140,6 +141,33 @@ tango.Path("GET", "/{id}/download/", download, tango.Use(tango.MaxBodySize(64<<1
 
 A strict limit set further out, as global middleware or on an enclosing group, still applies to the upload route, which cannot raise it: keep the large limit on the upload route and do not put a small one around it. `Upload` also enforces its own per-file cap, so a generous route limit never buffers a whole upload.
 
+## Reading a form with text fields and files
+
+`Upload` reads one file. For a form that also carries text, or several file fields, use `storage.ReadForm`:
+
+```go
+form, err := storage.ReadForm(objects, ctx.Request(), storage.FormOptions{
+	Files: map[string]storage.PutOptions{
+		"logo": {MaxSize: 2 << 20, AllowedTypes: []string{"image/png", "image/jpeg"}},
+	},
+	TokenField: "csrf_token",
+	CheckToken: func(value string) bool { return auth.VerifyCSRFToken(value, secret) },
+})
+switch {
+case errors.Is(err, storage.ErrFileRefused):
+	// show the form again: form.Values holds the text, form.Refused the reasons
+case err != nil:
+	// nothing is left stored
+}
+```
+
+- **Declare every file field** in `Files`, each with its own `PutOptions`. A file in any other field is `storage.ErrUnexpectedFile`, and a second file in one field is `storage.ErrMultipleFiles`. A field where no file was chosen has no entry in `form.Files`.
+- **The token comes first.** With `TokenField` set (it needs `CheckToken`), the form's first part must be that field with an accepted value, checked before any file is read, so a forged request stores nothing (`storage.ErrFormToken`).
+- **A refused file** (too large, or a type the field does not allow) does not stop the read. The error matches `storage.ErrFileRefused` and the store's reason, and no file stays stored.
+- **Every other failure** deletes what the call had stored, even when the request's context is done.
+- **Bounds:** 256 parts, 64 KiB per text field and 1 MiB of text in total (`storage.ErrTooManyParts`, `storage.ErrFieldTooLarge`). A body cut off by a body limit is `storage.ErrTooLarge`.
+- `FormOptions.Stores` gives one file field a store of its own.
+
 ## Keep the key and the metadata in your model
 
 ```go
@@ -197,7 +225,7 @@ A download is an **attachment** by default. Inline display happens only for a ty
 
 ## What tanGO does not do
 
-- **No signed URLs, and public URLs only when you configure them.** Every download goes through your View and `Serve`. `storage/s3` and `storage/gcs` take an optional `Config.PublicURL` (a public bucket or a CDN host) and then implement `storage.PublicURLer`; `admin.FileOptions.URL` gives the admin form a link of your own. See [Admin file fields](admin-registration.md#file-fields).
+- **No signed URLs, and public URLs only when you configure them.** A private object is delivered through your View and `Serve`. For objects anyone may read, `storage/s3` and `storage/gcs` take an optional `Config.PublicURL` (a public bucket or a CDN host) and then implement `storage.PublicURLer`, and `admin.FileOptions.URL` gives the admin form a link of your own. See [Admin file fields](admin-registration.md#file-fields).
 - **No virus scanning, thumbnails, image processing, quotas or CDN.**
 - **No listing and no sweeper** (see Orphans above).
 - **No resumable or direct-to-cloud uploads**, and no access to multipart-upload controls. The S3 adapter may use multipart transfer internally.

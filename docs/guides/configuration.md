@@ -89,3 +89,10 @@ Anything else, including a bare `app.db`, fails at startup with an error naming 
 Admin credentials don't go through an env var at all — accounts live in the database, managed by the `tango admin` CLI (see [admin registration](admin-registration.md)).
 
 `tango.LoadEnvFile(".env")` can load simple `KEY=VALUE` lines before those helpers run. Variables already set in the process environment win over `.env`, so deployment config can override local defaults.
+
+## Variables read by single features
+
+- `TANGO_SMTP_URL` is read by `mail.SMTPSenderFromEnv`; see the [mail guide](mail.md).
+- `TANGO_OPENAPI` turns on the document of an app installed with `openapi.Dev`; see the [OpenAPI guide](openapi.md).
+- `TANGO_STORAGE_DIR` moves the local fallback directory of admin file fields from `./storage`; see [file fields](admin-registration.md#file-fields).
+

@@ -16,8 +16,10 @@ Each generated file expresses a small, dialect-agnostic step vocabulary:
 - `AddColumn`, `DropColumn`
 - `AlterColumnUnique`
 - `CreateIndex`, `DropIndex`
+- `AlterColumnNotNull`, `AlterColumnDefault`, `RenameIndex` (see [exact-schema changes](#exact-schema-changes))
+- `CreateCompositeIndex`, `DropCompositeIndex`, `RenameCompositeIndex` (see [composite indexes](#composite-indexes))
 
-A field or model rename is a step (`RenameColumn`, `RenameTable`), but only when you say so: see [renaming a field or model](#renaming-a-field-or-model). A Widening type change is a step too (`AlterColumnType`): see [changing a field's type](#changing-a-fields-type). A change no step can express — any other type change (`int` to `int64` is the same column type, so it isn't a change), which field is the primary key, or a foreign key's target, including adding or removing `fk=` on an existing field — makes `tango makemigrations` fail with an error naming every such field (`shop.Widget.Stock changes type from integer to boolean, which is not a widening type change`) and write nothing, rather than leave the database silently out of step with your models.
+A field or model rename is a step (`RenameColumn`, `RenameTable`), but only when you say so: see [renaming a field or model](#renaming-a-field-or-model). A Widening type change is a step too (`AlterColumnType`): see [changing a field's type](#changing-a-fields-type). A change no step can express — any other type change (`int` to `int64` is the same column type, so it isn't a change; removing `int4` or `naive` is one, see [exact-schema changes](#exact-schema-changes)), which field is the primary key, or a foreign key's target, including adding or removing `fk=` on an existing field — makes `tango makemigrations` fail with an error naming every such field (`shop.Widget.Stock changes type from integer to boolean, which is not a widening type change`) and write nothing, rather than leave the database silently out of step with your models.
 
 A generated file's `var M####Xxx = []migration.Migration{...}` is for human readability of the diff — the file an app's `main.go` actually imports is `migrations/migrations.go`, whose `Migrations` slice is regenerated (aggregating every file) on each `tango makemigrations` run. Never hand-edit `migrations.go`.
 
@@ -49,7 +51,7 @@ A mapping that breaks any of these makes the run fail, naming what you asked for
 
 ## Changing a field's type
 
-`makemigrations` generates a type change only when every value the column holds converts without loss: a **Widening type change**. These are the only ones:
+`makemigrations` generates a type change only when every value the column holds converts without loss: a **Widening type change**. Apart from removing `int4` or `naive` (see [exact-schema changes](#exact-schema-changes)), these are the only ones:
 
 | From | To | Each value becomes |
 |---|---|---|
@@ -66,7 +68,7 @@ A bounded string (`tango:"varchar=n"`) has two more widening changes, and its va
 | `varchar(n)` | `text` (the tag removed) | the same string |
 | `varchar(n)` | `varchar(m)`, `m > n` | the same string |
 
-`NULL` stays `NULL`. Every other type change — anything from `timestamp` or `date`, `text` to anything but a bounded string, and any change to a primary key's type — fails `makemigrations` before anything is written; do it by hand in steps you control (add a new field, copy and convert the data, then rename and drop).
+`NULL` stays `NULL`. Every other type change — anything from `date`, anything from `timestamp` except gaining a time zone, `text` to anything but a bounded string, and any change to a primary key's type except `int4` to `integer` — fails `makemigrations` before anything is written; do it by hand in steps you control (add a new field, copy and convert the data, then rename and drop).
 
 ### Dates
 
