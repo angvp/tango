@@ -129,7 +129,7 @@ func parseErrorMessage(ctx context.Context, f FieldContext, err error) string {
 		switch parseErr.kind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-			return i18n.T(ctx, "admin.error.not_whole_number", "Enter a whole number.")
+			return i18n.T(ctx, "admin.error.not_whole_number", "Enter a number without decimals.")
 		case reflect.Float32, reflect.Float64:
 			return i18n.T(ctx, "admin.error.not_number", "Enter a number.")
 		case reflect.Struct:
