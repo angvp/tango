@@ -8,6 +8,10 @@ This page lists what a host application changes when it upgrades from v0.10.x to
 
 Every v0.11.0 addition is opt-in: `admin.Lookup`, `admin.File`, `admin.RegisterPage`, `storage.ReadForm`, `Registry.SetStorage`, `lifecycletest.Start`, and `model.Index` and `model.Unique`. A registration with no composite options generates what it did before, and no migration file you already have changes.
 
+### `model.Registry.Register` takes options
+
+`Register` is now `Register(value any, opts ...model.RegisterOption) error`. A call such as `registry.Models().Register(Post{})` compiles unchanged. Code that uses the method as a value of type `func(any) error`, or declares an interface with the old signature that `*model.Registry` must satisfy, no longer compiles: wrap it, `func(v any) error { return models.Register(v) }`, or add the variadic parameter to the interface.
+
 ### Composite indexes need the new library and CLI together
 
 `tango makemigrations` writes the steps `CreateCompositeIndex`, `DropCompositeIndex` and `RenameCompositeIndex` only when a model declares `model.Index` or `model.Unique`. A reader older than v0.11.0 refuses those files by name ("unknown migration step kind"), so upgrade the library before you declare one. The CLI passes `tango-composite-index-v1` when it asks the app for its models, and an app that declares a composite index refuses to dump without it. See [composite indexes](guides/models-and-tags.md#composite-indexes-and-unique-tuples).

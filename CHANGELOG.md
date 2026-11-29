@@ -21,6 +21,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- **`model.Registry.Register` is variadic** (`Register(value any, opts ...RegisterOption) error`) to take `model.Index` and `model.Unique`. Calls compile unchanged; code that stores the method as a `func(any) error` or requires the old signature through an interface needs a one-line adjustment. See [upgrading](docs/upgrading.md#v010x-to-v0110).
 - **`tango shell` runs Yaegi v0.16.3, up from v0.16.2.** What the interpreter cannot run is unchanged, and `help()` and the shell guide name the new version.
 - **The admin's message for an integer field** (`admin.error.not_whole_number`) now reads "Enter a number without decimals." instead of "Enter a whole number.". The key does not change, so a catalog that translates it keeps working.
 - **Dependencies:** `github.com/go-sql-driver/mysql` v1.10.2, `github.com/jackc/pgx/v5` v5.13.0, `github.com/traefik/yaegi` v0.16.3, `golang.org/x/crypto` v0.59.0, `golang.org/x/net` v0.63.0, `golang.org/x/sys` v0.50.0, `golang.org/x/term` v0.48.0 and `modernc.org/sqlite` v1.63.0 in the root module; `google.golang.org/api` v0.317.0 and `cloud.google.com/go/storage` v1.71.0 in `storage/gcs`; `aws-sdk-go-v2` v1.48.0 and its `config` v1.33.21 in `storage/s3`; and `go-redis` v9.24.0 in `cache/redis`.
