@@ -68,6 +68,16 @@ curl http://localhost:8000/greetings/World/
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).
 - **A CLI** (`tango run/check/makemigrations/openapi/migrate/newproject/newapp/tui/shell/admin`) that wraps ordinary `go build` and `go run` rather than replacing them.
 
+## Logging in production
+
+`slog.Default()` writes plain text to standard error, which some hosting platforms show as an error. For JSON on standard output with a `level` and a `message` key, add one line before you serve:
+
+```go
+slog.SetDefault(tango.NewLogger())
+```
+
+`TANGO_LOG_FORMAT`, `TANGO_LOG_STREAM` and `TANGO_LOG_LEVEL` change its defaults. See [logging in production](docs/guides/observability.md#logging-in-production).
+
 ## Principles
 
 > If writing normal Go is simpler than invoking tanGO, write normal Go.

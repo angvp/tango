@@ -17,6 +17,38 @@ An omitted logger uses `slog.Default()`. `WithLogger(nil)` is a configuration er
 
 `WithRecorder` covers matched HTTP routes and scheduler jobs. Realtime is an independent package and receives its recorder through `realtime.Options{Recorder: recorder}`. Both host/bot `Dispatch` and transport-facing `DispatchPeer` calls contribute to the bounded `dispatch` outcome metric.
 
+## Logging in production
+
+`slog.Default()` writes plain text to standard error. Some hosting platforms read the stream to decide severity, so every line of it, tanGO's `tango.http.access` lines included, is shown as an error and a real error cannot be told apart. [Railway](https://docs.railway.com/guides/structured-logging-production) is one: it gives a plain line from stderr the level `error`, and reads the level of a line that is one JSON object with a `level` key and a `message` key.
+
+`tango.NewLogger` makes that logger. It is opt-in: tanGO never replaces the process-wide default on its own, so an application that wants it says so once, before it serves:
+
+```go
+slog.SetDefault(tango.NewLogger())
+```
+
+Everything that falls back to `slog.Default()` (`ServeContext`, `RequestID`, `Recoverer`, `AccessLogger`, the scheduler, `ctx.Logger()`) then writes one JSON object per line to standard output, with a `time`, a lowercase `level` (`debug`, `info`, `warn`, `error`), a `message` and the call's own attributes. Attributes inside a group keep their names.
+
+The environment sets the defaults, and an option passed to `NewLogger` wins over it:
+
+| Variable | Values | Default | Option |
+|---|---|---|---|
+| `TANGO_LOG_FORMAT` | `json`, `text` | `json` | `tango.WithLogFormat(tango.LogFormatText)` |
+| `TANGO_LOG_STREAM` | `stdout`, `stderr` | `stdout` | `tango.WithLogWriter(w)` |
+| `TANGO_LOG_LEVEL` | `debug`, `info`, `warn`, `error` | `info` | `tango.WithLogLevel(slog.LevelDebug)` |
+
+Values are not case sensitive. `NewLogger` never fails: a value it does not recognise falls back to its default, and the logger writes one `warn` line, `tango.logger.invalid_setting`, with a `problems` attribute that names each one. That line is written whatever the level, so a mistyped variable is never hidden. The `text` format is slog's own `key=value` text, unchanged.
+
+Two things it does not do:
+
+- **Another severity key.** A platform that reads `severity` rather than `level` (Google Cloud Logging does) needs a different key, which this version does not offer. Use `slog.NewJSONHandler` with a `ReplaceAttr` of your own and pass the result to `slog.SetDefault`.
+- **Exit with a level.** After `slog.SetDefault`, the standard library's `log.Fatal` and `log.Fatalf` write at `info` and then exit. To stop a program on a startup error and have the line reported as an error, log it and exit yourself:
+
+  ```go
+  slog.Error("cannot open the database", "error", err)
+  os.Exit(1)
+  ```
+
 ## Request middleware
 
 The recommended order is:

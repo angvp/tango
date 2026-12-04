@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **`tango.NewLogger`**, an opt-in logger for platforms that infer severity from the stream a line is written to or read a JSON `level` key. `slog.SetDefault(tango.NewLogger())` makes everything that falls back to `slog.Default()` write one JSON object per line to standard output, with a `time`, a lowercase `level` and a `message`. `TANGO_LOG_FORMAT` (`json` or `text`), `TANGO_LOG_STREAM` (`stdout` or `stderr`) and `TANGO_LOG_LEVEL` (`debug`, `info`, `warn` or `error`) set its defaults, and `WithLogFormat`, `WithLogLevel` and `WithLogWriter` override them. It never fails: a value it does not recognise falls back to its default and one `tango.logger.invalid_setting` warning names each, whatever the level. tanGO does not call `slog.SetDefault` itself, so an application that does not call `NewLogger` logs as before. It does not write a `severity` key, which Google Cloud Logging reads instead of `level`. See [logging in production](docs/guides/observability.md#logging-in-production).
+
 ## [0.11.0] - 2026-11-29
 
 ### Added

@@ -57,6 +57,7 @@ Everything below is covered unless it is named under [what is not covered](#what
   - their attribute keys: `route`, `method`, `request_id`, `status`, `duration_seconds`, `error`, `recovered`, `stack`, `job`, `panicked`, `event`, `outcome` and `purpose`;
   - their enumerated values: a scheduler job's `outcome` is `success`, `error`, `canceled` or `panic`; a realtime room event's `event` is `join`, `leave` or `dispatch`, and its `outcome` is `success` or `error`; an `accounts` mail event's `purpose` is `password_reset` or `email_verification`;
   - the `route` value `"(unmatched)"`, which every Unmatched request reports under `MiddlewareScopeAll`.
+- **The opt-in logger**: `tango.NewLogger`, `LoggerOption`, `WithLogFormat`, `WithLogLevel`, `WithLogWriter`, `LogFormat`, `LogFormatJSON` and `LogFormatText`; the variables `TANGO_LOG_FORMAT`, `TANGO_LOG_STREAM` and `TANGO_LOG_LEVEL` with the values the [observability guide](guides/observability.md#logging-in-production) lists; the default output (one JSON object per line on standard output, a lowercase `level`, `message` in place of `msg`, `time` kept); that `NewLogger` never fails and never sets the process-wide default; and the log event name `tango.logger.invalid_setting` with its `problems` attribute. A new release may add an option, a variable or a value.
 
 A new release may add to any of these: a new function, a new optional flag, a new JSON key, a new attribute. Code and tools that ignore what they don't recognise keep working.
 
