@@ -331,7 +331,7 @@ func createPost(store *db.Store, meta, accountMeta model.ModelMeta) tango.View {
 		}
 		post.ID = 0                 // the database assigns IDs, never the client
 		post.AccountID = account.ID // the poster is whoever the token belongs to
-		post.CreatedAt = time.Now().UTC()
+		post.CreatedAt = time.Time{} // the store stamps it, never the client
 		if err := store.Create(ctx.Context(), meta, &post); err != nil {
 			return err
 		}

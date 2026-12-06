@@ -17,7 +17,7 @@ type Post struct {
 	// cannot leave through a post.
 	Account   *accounts.Account `tango:"belongs_to=AccountID" json:"-"`
 	Comments  []Comment         `tango:"has_many=PostID" json:"-"`
-	CreatedAt time.Time
+	CreatedAt time.Time         `tango:"created"`
 }
 
 type Comment struct {
@@ -25,5 +25,5 @@ type Comment struct {
 	PostID    int64 `tango:"fk=Post,index"`
 	Author    string
 	Body      string
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }

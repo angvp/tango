@@ -16,7 +16,7 @@ type Post struct {
 	ID        int64 `tango:"pk"`
 	Title     string
 	Body      string
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }
 
 type Comment struct {
@@ -24,9 +24,11 @@ type Comment struct {
 	PostID    int64 `tango:"fk=Post,index"`
 	Author    string
 	Body      string
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }
 ```
+
+`tango:"created"` makes `CreatedAt` tanGO's to write: `Store.Create` sets it to the current UTC time, so no view has to, and a row created in the admin has it too. Adding the tag to a model you already migrated makes `tango makemigrations` write a step that gives the column a default of the current time; run it and apply it as in part 2.
 
 Tags combine with commas: `fk=Post,index` declares the relationship and indexes the column, since every "comments for this post" lookup filters on it. tanGO has exactly one relationship shape — many-to-one — so there's no `post.Comments` accessor to declare on the other side. You ask for a post's comments explicitly, which you'll do below.
 
@@ -118,7 +120,7 @@ func getPost(store *db.Store, meta model.ModelMeta) tango.View {
 }
 ```
 
-`createPost` gets the same treatment, and fixes something parts 2 and 3 quietly left out: nothing ever set `CreatedAt`, so every post was created at the zero time, which is stored as `NULL`. A view should also never let the client choose fields the server owns, like the ID:
+`createPost` gets the same treatment, and fixes something parts 2 and 3 quietly left out: nothing ever set `CreatedAt`, so every post was created at the zero time, which is stored as `NULL`. The `created` tag above fixes that, and the view clears the field so the client cannot choose it: a value the host supplies on create is kept, which is how you import old rows, so a view that binds a request body must reset it. A view should also never let the client choose fields the server owns, like the ID:
 
 ```go
 // apps/posts/views.go (as of part 4)
@@ -131,8 +133,8 @@ func createPost(store *db.Store, meta model.ModelMeta) tango.View {
 		if post.Title == "" {
 			return badRequest(ctx, "title is required")
 		}
-		post.ID = 0 // the database assigns IDs, never the client
-		post.CreatedAt = time.Now().UTC()
+		post.ID = 0                  // the database assigns IDs, never the client
+		post.CreatedAt = time.Time{} // the store stamps it, never the client
 		if err := store.Create(ctx.Context(), meta, &post); err != nil {
 			return err
 		}
@@ -164,7 +166,7 @@ func createComment(store *db.Store, meta model.ModelMeta) tango.View {
 		}
 		comment.ID = 0
 		comment.PostID = postID // from the URL, never the body
-		comment.CreatedAt = time.Now().UTC()
+		comment.CreatedAt = time.Time{} // the store stamps it, never the client
 
 		err = store.Create(ctx.Context(), meta, &comment)
 		if errors.Is(err, db.ErrInvalidForeignKey) {

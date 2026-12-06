@@ -67,4 +67,14 @@ var Migrations = []migration.Migration{
 			migration.DropCompositeIndex{Table: "comment", Columns: []string{"post_id", "created_at"}},
 		},
 	},
+	{App: "posts", Name: "0008_auto_20261206162915", Reversible: true,
+		Up: []migration.Step{
+			migration.AlterColumnDefault{Table: "post", Column: "created_at", DefaultKind: "now", DefaultValue: ""},
+			migration.AlterColumnDefault{Table: "comment", Column: "created_at", DefaultKind: "now", DefaultValue: ""},
+		},
+		Down: []migration.Step{
+			migration.AlterColumnDefault{Table: "comment", Column: "created_at"},
+			migration.AlterColumnDefault{Table: "post", Column: "created_at"},
+		},
+	},
 }

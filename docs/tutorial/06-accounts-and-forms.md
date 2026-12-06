@@ -29,7 +29,7 @@ type Post struct {
 	Title     string
 	Body      string
 	AccountID int64 `tango:"fk=Account,index"`
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }
 
 type Comment struct {
@@ -37,7 +37,7 @@ type Comment struct {
 	PostID    int64 `tango:"fk=Post,index"`
 	Author    string
 	Body      string
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }
 ```
 
@@ -74,7 +74,7 @@ type Post struct {
 	// cannot leave through a post.
 	Account   *accounts.Account `tango:"belongs_to=AccountID" json:"-"`
 	Comments  []Comment         `tango:"has_many=PostID" json:"-"`
-	CreatedAt time.Time
+	CreatedAt time.Time         `tango:"created"`
 }
 
 type Comment struct {
@@ -82,7 +82,7 @@ type Comment struct {
 	PostID    int64 `tango:"fk=Post,index"`
 	Author    string
 	Body      string
-	CreatedAt time.Time
+	CreatedAt time.Time `tango:"created"`
 }
 ```
 
@@ -241,7 +241,7 @@ func createPost(store *db.Store, meta model.ModelMeta) tango.View {
 		}
 		post.ID = 0                // the database assigns IDs, never the client
 		post.AccountID = accountID // the poster is whoever is logged in
-		post.CreatedAt = time.Now().UTC()
+		post.CreatedAt = time.Time{} // the store stamps it, never the client
 		if err := store.Create(ctx.Context(), meta, &post); err != nil {
 			return err
 		}
@@ -450,7 +450,6 @@ func (p *pages) createPost(ctx *tango.Context) error {
 		Title:     data.Form.Title,
 		Body:      data.Form.Body,
 		AccountID: accountID,
-		CreatedAt: time.Now().UTC(),
 	}
 	if err := p.store.Create(ctx.Context(), p.postMeta, &post); err != nil {
 		return err
@@ -528,7 +527,6 @@ func (p *pages) createComment(ctx *tango.Context) error {
 		PostID:    postID,
 		Author:    displayName(account.Email),
 		Body:      body,
-		CreatedAt: time.Now().UTC(),
 	}
 	err = p.store.Create(ctx.Context(), p.commentMeta, &comment)
 	if errors.Is(err, db.ErrInvalidForeignKey) {

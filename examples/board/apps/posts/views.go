@@ -108,9 +108,9 @@ func createPost(store *db.Store, meta, accountMeta model.ModelMeta, feed *live.F
 		if post.Title == "" {
 			return badRequest(ctx, "title is required")
 		}
-		post.ID = 0                 // the database assigns IDs, never the client
-		post.AccountID = account.ID // the poster is whoever the token belongs to
-		post.CreatedAt = time.Now().UTC()
+		post.ID = 0                  // the database assigns IDs, never the client
+		post.AccountID = account.ID  // the poster is whoever the token belongs to
+		post.CreatedAt = time.Time{} // the store stamps it, never the client
 		if err := store.Create(ctx.Context(), meta, &post); err != nil {
 			return err
 		}
@@ -183,8 +183,8 @@ func createComment(store *db.Store, meta model.ModelMeta) tango.View {
 			return badRequest(ctx, "body is required")
 		}
 		comment.ID = 0
-		comment.PostID = postID // from the URL, never the body
-		comment.CreatedAt = time.Now().UTC()
+		comment.PostID = postID         // from the URL, never the body
+		comment.CreatedAt = time.Time{} // the store stamps it, never the client
 
 		err = store.Create(ctx.Context(), meta, &comment)
 		if errors.Is(err, db.ErrInvalidForeignKey) {

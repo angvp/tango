@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/accounts"
@@ -116,7 +115,6 @@ func (p *pages) createPost(ctx *tango.Context) error {
 		Title:     data.Form.Title,
 		Body:      data.Form.Body,
 		AccountID: accountID,
-		CreatedAt: time.Now().UTC(),
 	}
 	if err := p.store.Create(ctx.Context(), p.postMeta, &post); err != nil {
 		return err
@@ -153,10 +151,9 @@ func (p *pages) createComment(ctx *tango.Context) error {
 		return ctx.Redirect(target) // nothing to add
 	}
 	comment := posts.Comment{
-		PostID:    postID,
-		Author:    displayName(account.Email),
-		Body:      body,
-		CreatedAt: time.Now().UTC(),
+		PostID: postID,
+		Author: displayName(account.Email),
+		Body:   body,
 	}
 	err = p.store.Create(ctx.Context(), p.commentMeta, &comment)
 	if errors.Is(err, db.ErrInvalidForeignKey) {
