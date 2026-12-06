@@ -672,6 +672,9 @@ func writeColumnFields(builder *strings.Builder, c migration.Column) {
 // writeExactColumnFields writes the exact-schema fields of c that are set,
 // so a column without them is written exactly as before they existed.
 func writeExactColumnFields(builder *strings.Builder, c migration.Column) {
+	if c.Type == "decimal" {
+		fmt.Fprintf(builder, ", Precision: %d, Scale: %d", c.Precision, c.Scale)
+	}
 	if c.Width != 0 {
 		fmt.Fprintf(builder, ", Width: %d", c.Width)
 	}
