@@ -251,6 +251,8 @@ func bulkDeleteView(store *db.Store, registration ModelRegistration, nav []navIt
 		switch {
 		case errors.Is(err, errBulkKeyMissing):
 			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_selected_missing", "Nothing was deleted. One selected %s no longer exists.", displayNoun(meta, registration.Options))
+		case errors.Is(err, db.ErrHasDependents):
+			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_dependents", "Nothing was deleted. Other rows still use a selected %s.", displayNoun(meta, registration.Options))
 		case err != nil:
 			return err
 		}

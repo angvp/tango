@@ -54,6 +54,7 @@ var flashOutcomes = map[string]flashOutcome{
 	"admin.outcome.created":   {fallback: "The %s was added.", args: 1},
 	"admin.outcome.saved":     {fallback: "The %s was saved.", args: 1},
 	"admin.outcome.deleted":   {fallback: "The %s was deleted.", args: 1},
+	"admin.outcome.restored":  {fallback: "The %s was restored.", args: 1},
 	"admin.bulk.outcome_one":  {fallback: "1 %s deleted", args: 1},
 	"admin.bulk.outcome_many": {fallback: "%d %s deleted", args: 2, counted: true},
 }

@@ -68,7 +68,7 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
-				if isForeignKeyViolation(err) {
+				if isForeignKeyViolation(err) || errors.Is(err, db.ErrHasDependents) {
 					return deleteRefused(ctx, meta, registration.Options, basePath, nav, brand)
 				}
 				return err

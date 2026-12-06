@@ -3,7 +3,9 @@ package admin
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strconv"
 
@@ -25,6 +27,11 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		page := parsePage(ctx.Query("page"))
 		q := ctx.Query("q")
 		query := db.Query{OrderBy: registration.Options.Ordering}
+		_, softDeletes := deletedFieldOf(meta)
+		trash := softDeletes && ctx.Query(trashParam) == "1"
+		if trash {
+			query.Deleted = db.OnlyDeleted
+		}
 		if q != "" {
 			for _, field := range registration.Options.Search {
 				query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpLike, Value: "%" + q + "%"})
@@ -76,6 +83,12 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		pageStart := (page - 1) * pageSize
 
 		params := listParams(q, filters.Params)
+		clearSearch, clearFilters := filters.Params, listParams(q, nil)
+		if trash {
+			params.Set(trashParam, "1")
+			clearSearch = withTrash(clearSearch)
+			clearFilters = withTrash(clearFilters)
+		}
 
 		data := listPageData{
 			chrome:           chrome{Nav: nav, Active: meta.Name, Brand: brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))),
@@ -88,11 +101,11 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			DensityPath:      densityBasePath,
 			Rows:             rows,
 			SearchQuery:      q,
-			ClearSearchHref:  changelistHref(basePath, filters.Params),
+			ClearSearchHref:  changelistHref(basePath, clearSearch),
 			Filters:          filters.Controls,
 			HasLookupFilter:  hasLookupFilter(filters.Controls),
 			AppliedFilters:   appliedFilterSummary(filters.Controls),
-			ClearFiltersHref: changelistHref(basePath, listParams(q, nil)),
+			ClearFiltersHref: changelistHref(basePath, clearFilters),
 			ResultFirst:      pageStart + 1,
 			ResultLast:       pageStart + len(rows),
 			Criteria:         hasCriteria(q, filters),
@@ -105,7 +118,10 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			PrevHref:         pageHref(params, page-1),
 			HasNext:          hasNext,
 			NextHref:         pageHref(params, page+1),
-			BulkDelete:       registration.Options.BulkDelete,
+			BulkDelete:       registration.Options.BulkDelete && !trash,
+			HasTrash:         softDeletes,
+			Trash:            trash,
+			TrashHref:        basePath + "?" + trashParam + "=1",
 			ReturnTo:         basePath + pageHref(params, page),
 		}
 
@@ -215,4 +231,12 @@ func paginationLinks(current, totalPages int) []pageLink {
 		links[i] = pageLink{Number: n, Current: n == current}
 	}
 	return links
+}
+
+// withTrash returns a copy of params that also asks for the trash.
+func withTrash(params url.Values) url.Values {
+	copied := make(url.Values, len(params)+1)
+	maps.Copy(copied, params)
+	copied.Set(trashParam, "1")
+	return copied
 }

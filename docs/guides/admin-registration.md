@@ -499,3 +499,7 @@ Known limits:
 ## Stability
 
 `Widget`, the `Options` fields this section and the one above describe, the built-in widgets other than `admin.JSON()` and `admin.Markdown(...)` (including `admin.Lookup` and `admin.File`), [admin pages](#admin-pages), and `Branding` are **best-effort**: they are [not covered](../compatibility.md#what-is-not-covered) by tanGO's compatibility promise. Admin's internals are still expected to evolve, so this surface may change in any minor release without a Deprecation window; the changelog still lists every change.
+
+## Soft-deleted models
+
+When a registered model has a `tango:"deleted"` field, the admin soft-deletes it: Delete and Delete selected mark the rows, the changelist leaves marked rows out, and a Trash button opens `?trash=1`, which lists only marked rows with a Restore button each. Restoring a row whose parent is still in the trash is refused with a 409 page; restore the parent first. A row another model still references, where that model cannot be soft-deleted, is refused like a foreign key violation. Foreign key selects and lookups never offer a marked row. See [soft delete](./models-and-tags.md#soft-delete).

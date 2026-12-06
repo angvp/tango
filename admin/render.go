@@ -18,7 +18,10 @@ var listTemplate = cloneWithContent(`{{define "content"}}
     {{template "menuBtn" .}}
     <h1 class="topbar-title">{{.Heading}}</h1>
   </div>
-  <a href="{{.BasePath}}new/" class="btn-primary">{{.T "admin.button.add_model" "+ Add %s" .Singular}}</a>
+  <div class="inline-row">
+    {{if .HasTrash}}{{if .Trash}}<a href="{{.BasePath}}" class="btn-secondary">{{.T "admin.list.back_to_list" "Back to %s" .Plural}}</a>{{else}}<a href="{{.TrashHref}}" class="btn-secondary">{{.T "admin.list.trash" "Trash"}}</a>{{end}}{{end}}
+    <a href="{{.BasePath}}new/" class="btn-primary">{{.T "admin.button.add_model" "+ Add %s" .Singular}}</a>
+  </div>
 </header>
 <div class="content-body">
   <div class="card changelist-card">
@@ -80,8 +83,9 @@ var listTemplate = cloneWithContent(`{{define "content"}}
           {{range .Cells}}<td{{if .Numeric}} class="cell-num"{{end}}><span class="cell-label">{{.Label}}</span>{{if .Href}}<a href="{{.Href}}" rel="noopener noreferrer">{{.Text}}</a>{{else if eq .Badge "yes"}}<span class="badge-true">{{$.T "admin.boolean.yes" "Yes"}}</span>{{else if eq .Badge "no"}}<span class="badge-false">{{$.T "admin.boolean.no" "No"}}</span>{{else}}{{.Text}}{{end}}</td>{{end}}
           <td class="cell-actions">
             <div class="table-actions">
+              {{if $.Trash}}<form method="post" action="{{$.BasePath}}{{.PK}}/restore/"><input type="hidden" name="csrf_token" value="{{$.SignedIn.CSRFToken}}"><button type="submit" class="btn-ghost" aria-label="{{$.T "admin.list.restore_row" "Restore %s" .Identity}}">{{$.T "admin.button.restore" "Restore"}}</button></form>{{else}}
               <a href="{{$.BasePath}}{{.PK}}/" class="btn-ghost" aria-label="{{$.T "admin.list.edit_row" "Edit %s" .Identity}}">{{$.T "admin.button.edit" "Edit"}}</a>
-              <a href="{{$.BasePath}}{{.PK}}/delete/" class="btn-ghost text-danger-fg hover:bg-danger-bg" aria-label="{{$.T "admin.list.delete_row" "Delete %s" .Identity}}">{{$.T "admin.button.delete" "Delete"}}</a>
+              <a href="{{$.BasePath}}{{.PK}}/delete/" class="btn-ghost text-danger-fg hover:bg-danger-bg" aria-label="{{$.T "admin.list.delete_row" "Delete %s" .Identity}}">{{$.T "admin.button.delete" "Delete"}}</a>{{end}}
             </div>
           </td>
         </tr>{{end}}
@@ -113,6 +117,9 @@ var listTemplate = cloneWithContent(`{{define "content"}}
       {{else if .Criteria}}
       <p class="empty-state-title">{{.T "admin.list.empty_no_filter_match" "No %s match the selected filters." .Plural}}</p>
       <a href="{{.ClearFiltersHref}}" class="btn-secondary mt-3">{{.T "admin.list.clear_filters" "Clear filters"}}</a>
+      {{else if .Trash}}
+      <p class="empty-state-title">{{.T "admin.list.trash_empty" "The trash is empty."}}</p>
+      <a href="{{.BasePath}}" class="btn-secondary mt-3">{{.T "admin.list.back_to_list" "Back to %s" .Plural}}</a>
       {{else}}
       <p class="empty-state-title">{{.T "admin.list.empty_title" "No %s yet." .Plural}}</p>
       <p class="empty-state-body">{{.T "admin.list.empty_first" "Add the first %s to see it here." .Singular}}</p>
@@ -242,6 +249,11 @@ type listPageData struct {
 	NextHref   string
 	BulkDelete bool
 	ReturnTo   string
+	// HasTrash reports that the model soft-deletes, so the page links to the
+	// trash. Trash reports that this page is the trash. TrashHref is its link.
+	HasTrash  bool
+	Trash     bool
+	TrashHref string
 }
 
 type formField struct {

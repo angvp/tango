@@ -214,6 +214,7 @@ func modelRoutes(modelPath string, store *db.Store, models *model.Registry, admi
 	create := htmlPage(brandOnly, requireSession(store, page, createView(store, models, adminReg, registration, nav, brand, files)))
 	edit := htmlPage(brandOnly, requireSession(store, page, editView(store, models, adminReg, registration, nav, brand, files)))
 	del := htmlPage(brandOnly, requireSession(store, page, deleteView(store, models, adminReg, registration, nav, brand)))
+	_, softDeletes := deletedFieldOf(registration.Model)
 
 	urls := tango.URLs{
 		tango.Path(http.MethodGet, modelPath, list, hiddenPage),
@@ -223,6 +224,11 @@ func modelRoutes(modelPath string, store *db.Store, models *model.Registry, admi
 		tango.Path(http.MethodPost, modelPath+"{pk}/", edit, hiddenPage),
 		tango.Path(http.MethodGet, modelPath+"{pk}/delete/", del, hiddenPage),
 		tango.Path(http.MethodPost, modelPath+"{pk}/delete/", del, hiddenPage),
+	}
+	if softDeletes {
+		restore := htmlPage(brandOnly, requireSession(store, page, restoreView(store, registration, nav, brand)))
+		urls = append(urls, tango.Path(http.MethodPost, modelPath+"{pk}/restore/", restore, hiddenPage))
+		urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/restore/", brand, http.MethodPost)...)
 	}
 	if registration.Options.BulkDelete {
 		bulk := htmlPage(brandOnly, requireSession(store, page, bulkDeleteView(store, registration, nav, brand)))
