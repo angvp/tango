@@ -112,7 +112,8 @@ type FieldMeta struct {
 	NotNull bool
 	// DefaultKind and DefaultValue are the typed column default from
 	// tango:"default=v": kind "string", "boolean" or "integer", and "" for
-	// no default.
+	// no default. A created or updated field carries kind "now" (or
+	// "now_naive" with tango:"naive") and no value.
 	DefaultKind  string
 	DefaultValue string
 	// UniqueName and IndexName are explicit index names from

@@ -299,7 +299,7 @@ func typeChangeProblems(name, table string, current ColumnState, column Column, 
 	if !isWidening(from, current.Length, to, column.Length) && !isNarrowing(from, current.Length, to, column.Length) {
 		return []string{fmt.Sprintf("%s changes type from %s to %s, which is not a widening type change", name, fromLabel, toLabel)}
 	}
-	if current.DefaultKind != "" && defaultKindForType[column.Type] != current.DefaultKind {
+	if current.DefaultKind != "" && !kindFitsType(column.Type, current.DefaultKind) {
 		return []string{fmt.Sprintf("%s changes type from %s to %s, but its default kind %s does not fit the new type; drop the default first", name, fromLabel, toLabel, current.DefaultKind)}
 	}
 	if _, ok := convertDefault(from, to, current.Default); !ok {

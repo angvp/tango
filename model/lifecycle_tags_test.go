@@ -138,3 +138,35 @@ func TestLifecycleTagsAreRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestCreatedAndUpdatedCarryTheNowDefault(t *testing.T) {
+	type Event struct {
+		ID        int       `tango:"pk"`
+		CreatedAt time.Time `tango:"created"`
+		UpdatedAt time.Time `tango:"updated,naive"`
+		DeletedAt time.Time `tango:"deleted"`
+		Seen      time.Time
+	}
+	registry := NewRegistry()
+	if err := registry.Register(Event{}); err != nil {
+		t.Fatalf("Register error = %v", err)
+	}
+	meta, _ := registry.Get("Event")
+	want := map[string]string{"CreatedAt": "now", "UpdatedAt": "now_naive", "DeletedAt": "", "Seen": "", "ID": ""}
+	for _, field := range meta.Fields {
+		if field.DefaultKind != want[field.Name] || field.DefaultValue != "" {
+			t.Errorf("%s default = %q/%q, want kind %q", field.Name, field.DefaultKind, field.DefaultValue, want[field.Name])
+		}
+	}
+}
+
+func TestCreatedWithAnExplicitDefaultIsRefused(t *testing.T) {
+	type Clash struct {
+		ID int       `tango:"pk"`
+		At time.Time `tango:"created,default=x"`
+	}
+	err := NewRegistry().Register(Clash{})
+	if err == nil || !errors.Is(err, ErrInvalidFieldTag) || !strings.Contains(err.Error(), "Clash.At") {
+		t.Fatalf("Register error = %v, want an ErrInvalidFieldTag naming Clash.At", err)
+	}
+}

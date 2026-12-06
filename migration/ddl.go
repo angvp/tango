@@ -28,6 +28,11 @@ func ApplyStep(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, step Step
 // preflightMigration for the whole migration, so a narrowing is not scanned
 // a second time; a direct ApplyStep always passes false and keeps its guard.
 func applyStep(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, step Step, dataChecked bool) error {
+	if dialect == db.MySQL {
+		if err := checkMySQLNowDefault(ctx, sqlDB, step); err != nil {
+			return err
+		}
+	}
 	switch s := step.(type) {
 	case CreateTable:
 		for _, c := range s.Columns {

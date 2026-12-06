@@ -2,6 +2,7 @@ package migration
 
 import (
 	"fmt"
+	"github.com/angvp/tango/model"
 	"math"
 	"regexp"
 	"strconv"
@@ -26,6 +27,22 @@ var defaultKindForType = map[string]string{
 	"varchar": "string",
 	"boolean": "boolean",
 	"integer": "integer",
+}
+
+// isNowKind reports whether kind is one of the two "current UTC instant"
+// defaults the created and updated tags produce.
+func isNowKind(kind string) bool {
+	return kind == model.NowDefaultKind || kind == model.NowNaiveDefaultKind
+}
+
+// kindFitsType reports whether a column of columnType accepts a default of
+// kind. The now kinds fit timestamp columns only.
+func kindFitsType(columnType, kind string) bool {
+	if columnType == "timestamp" {
+		return isNowKind(kind)
+	}
+	want, ok := defaultKindForType[columnType]
+	return ok && want == kind
 }
 
 // columnUniqueName is the name of c's unique index: UniqueName, or the
@@ -70,8 +87,26 @@ func defaultSQL(dialect db.Dialect, columnType, kind, value string) string {
 		return defaultLiteralSQL(dialect, columnType, "'"+strings.ReplaceAll(value, "'", "''")+"'")
 	case "boolean":
 		return strings.ToUpper(value)
+	case model.NowDefaultKind, model.NowNaiveDefaultKind:
+		return nowDefaultSQL(dialect, kind)
 	}
 	return value
+}
+
+// nowDefaultSQL is the current UTC instant as a column default. SQLite and
+// MySQL need an expression default in parentheses; SQLite's has millisecond
+// precision, MySQL's and PostgreSQL's microsecond.
+func nowDefaultSQL(dialect db.Dialect, kind string) string {
+	switch dialect {
+	case db.Postgres:
+		if kind == model.NowNaiveDefaultKind {
+			return "(now() AT TIME ZONE 'utc')"
+		}
+		return "now()"
+	case db.MySQL:
+		return "(UTC_TIMESTAMP(6))"
+	}
+	return "(strftime('%Y-%m-%d %H:%M:%f','now'))"
 }
 
 // validateExact checks the exact-schema fields of c.
@@ -113,14 +148,19 @@ func validateDefault(c Column) error {
 		}
 		return nil
 	}
-	want, ok := defaultKindForType[c.Type]
 	switch {
-	case c.DefaultKind != "string" && c.DefaultKind != "boolean" && c.DefaultKind != "integer":
+	case c.DefaultKind != "string" && c.DefaultKind != "boolean" && c.DefaultKind != "integer" && !isNowKind(c.DefaultKind):
 		return fmt.Errorf("unknown default kind %q", c.DefaultKind)
-	case !ok || want != c.DefaultKind:
+	case !kindFitsType(c.Type, c.DefaultKind):
 		return fmt.Errorf("a %s default does not fit a %s column", c.DefaultKind, c.Type)
 	case c.PrimaryKey:
 		return fmt.Errorf("a primary key cannot carry a default")
+	case isNowKind(c.DefaultKind) && c.DefaultValue != "":
+		return fmt.Errorf("a %s default takes no value, got %q", c.DefaultKind, c.DefaultValue)
+	case c.DefaultKind == model.NowNaiveDefaultKind && !c.Naive:
+		return fmt.Errorf("a now_naive default needs a naive timestamp column")
+	case c.DefaultKind == model.NowDefaultKind && c.Naive:
+		return fmt.Errorf("a naive timestamp column takes a now_naive default, not now")
 	}
 	switch c.DefaultKind {
 	case "string":
@@ -227,6 +267,10 @@ func validateTypedDefault(table, column, kind, value string) error {
 	case "integer":
 		if _, err := strconv.ParseInt(value, 10, 64); err != nil {
 			return fmt.Errorf("tango migration: %s.%s: an integer default must be a base-10 integer, got %q", table, column, value)
+		}
+	case model.NowDefaultKind, model.NowNaiveDefaultKind:
+		if value != "" {
+			return fmt.Errorf("tango migration: %s.%s: a %s default takes no value, got %q", table, column, kind, value)
 		}
 	default:
 		return fmt.Errorf("tango migration: %s.%s: unknown default kind %q", table, column, kind)

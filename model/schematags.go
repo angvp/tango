@@ -172,6 +172,16 @@ func schemaTags(tag string, t reflect.Type, maxLength int) (schemaAttrs, error) 
 		return attrs, err
 	}
 
+	if attrs.Created || attrs.Updated {
+		if _, hasDefault := tagValue(tag, "default"); hasDefault {
+			return attrs, fmt.Errorf("created and updated carry their own default and cannot be combined with default=")
+		}
+		attrs.DefaultKind = NowDefaultKind
+		if attrs.Naive {
+			attrs.DefaultKind = NowNaiveDefaultKind
+		}
+	}
+
 	if value, ok := tagValue(tag, "default"); ok {
 		switch {
 		case value == "":
@@ -299,3 +309,12 @@ func checkLifecycleCombination(attrs schemaAttrs) error {
 	}
 	return nil
 }
+
+// NowDefaultKind and NowNaiveDefaultKind are the DefaultKind of a created or
+// updated field: the column defaults to the current UTC instant, as a time
+// zone aware column ("now") or a timestamp without time zone ("now_naive").
+// They are produced only by the lifecycle tags, never by tango:"default=".
+const (
+	NowDefaultKind      = "now"
+	NowNaiveDefaultKind = "now_naive"
+)
