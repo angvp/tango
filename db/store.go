@@ -135,6 +135,13 @@ type Query struct {
 	// *QueryError before any SQL, as is any request on a Store without
 	// UseModels.
 	Preload []string
+	// Deleted says how a model with a tango:"deleted" field treats its
+	// soft-deleted rows. The zero value, ExcludeDeleted, leaves them out of
+	// every read; IncludeDeleted returns live and deleted rows together;
+	// OnlyDeleted returns the deleted rows alone. A model without the tag
+	// ignores IncludeDeleted and refuses OnlyDeleted with a *QueryError.
+	// Relations loaded by Preload always leave deleted rows out.
+	Deleted DeletedMode
 }
 
 // Store is tanGO's persistence boundary over a database/sql connection.
@@ -590,6 +597,9 @@ func (s *Store) Get(ctx context.Context, meta model.ModelMeta, pk any, dest any)
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, 1),
 	)
+	if deleted, ok := deletedField(meta); ok {
+		query += " AND " + s.ident(deleted.Name) + " IS NULL"
+	}
 
 	row := s.conn().QueryRowContext(ctx, query, pk)
 	if err := scanFieldsInto(row, structValue, meta.Fields); err != nil {

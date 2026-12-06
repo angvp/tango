@@ -48,6 +48,13 @@ func (s *Store) whereClause(meta model.ModelMeta, query Query) (string, []any, e
 	if len(args) > MaxQueryArgs {
 		return "", nil, &QueryLimitError{Limit: limitBindValues, Max: MaxQueryArgs, Got: len(args)}
 	}
+	deletedGroup, err := s.deletedPredicate(meta, query.Deleted)
+	if err != nil {
+		return "", nil, err
+	}
+	if deletedGroup != "" {
+		groups = append(groups, deletedGroup)
+	}
 	if len(groups) == 0 {
 		return "", nil, nil
 	}
