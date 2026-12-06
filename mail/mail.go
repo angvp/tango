@@ -24,13 +24,17 @@ type Sender interface {
 	Send(ctx context.Context, message Message) error
 }
 
-// Message is one plain-text email to one recipient. From and To are single
+// Message is one email to one recipient, plain text with an optional HTML
+// alternative. From and To are single
 // addresses, optionally with a display name ("Shop <noreply@example.com>").
 type Message struct {
-	From        string
-	To          string
-	Subject     string
-	Text        string
+	From    string
+	To      string
+	Subject string
+	Text    string
+	// HTML, when set, is sent as an alternative to Text, which is then
+	// required: a client that cannot show HTML, and spam filters, read Text.
+	HTML        string
 	Attachments []Attachment
 }
 
@@ -39,7 +43,11 @@ type Message struct {
 type Attachment struct {
 	Filename    string
 	ContentType string
-	Data        []byte
+	// ContentID, when set, makes the attachment an inline image the HTML
+	// refers to as <img src="cid:ID">. It is bare, with no angle brackets,
+	// spaces or control characters, and the message needs an HTML body.
+	ContentID string
+	Data      []byte
 }
 
 // ErrInvalidMessage is returned for a message no sender will send: a

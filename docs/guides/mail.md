@@ -1,6 +1,6 @@
 # Guide: sending email with `mail`
 
-`github.com/angvp/tango/mail` sends outgoing email: one plain-text message to one recipient, optionally with attachments. It's what [`accounts`](accounts.md#password-reset-and-email-verification) uses for password reset and email verification, and any app can use it directly.
+`github.com/angvp/tango/mail` sends outgoing email: one message to one recipient: plain text, optionally with an HTML alternative, inline images and attachments. It's what [`accounts`](accounts.md#password-reset-and-email-verification) uses for password reset and email verification, and any app can use it directly.
 
 ```go
 sender, err := mail.SMTPSenderFromEnv()
@@ -76,10 +76,32 @@ Every sender validates a message the same way before sending anything:
 
 By default a message's attachments may total 10 MiB of raw bytes; `mail.WithMaxAttachmentSize(n)` changes that, and over the limit is `mail.ErrMessageTooLarge`. Base64 makes attachments about a third larger on the wire. The limit bounds what is sent, not the memory your `Data` already uses.
 
+## HTML and inline images
+
+Set `HTML` next to `Text` and the message is sent as `multipart/alternative`, the text first and the HTML last. `Text` is required with `HTML`: clients that cannot show HTML and spam filters read it. An attachment with a `ContentID` is an inline image: the HTML refers to it as `<img src="cid:ID">`, and it travels in a `multipart/related` with the HTML. Attachments without a `ContentID` are wrapped around the whole in `multipart/mixed`.
+
+```go
+err := sender.Send(ctx, mail.Message{
+	From: "tickets@example.com", To: buyer, Subject: "Your ticket",
+	Text: "Your ticket QR code is attached.\n",
+	HTML: `<p>Your ticket:</p><img src="cid:qr" alt="Ticket QR code">`,
+	Attachments: []mail.Attachment{
+		{Filename: "qr.png", ContentType: "image/png", ContentID: "qr", Data: qrPNG},
+		{Filename: "ticket.pdf", ContentType: "application/pdf", Data: pdf},
+	},
+})
+```
+
+`ContentID` is bare: a space, angle bracket or control character in it, or a `ContentID` without `HTML`, fails with `mail.ErrInvalidAttachment`. The HTML is not sanitised; escape what you put in it with `html/template`. Header injection through the HTML body is not possible, because the body is encoded quoted-printable.
+
+## One recipient per send
+
+A `Message` still has one `To`. Sending to several people is a loop of `Send` calls, so each person sees only their own address, one failure does not hide the others, and you decide whether to retry. `Cc`, `Bcc` and a recipient list are not planned.
+
 ## Translated accounts emails
 
 The verification and reset emails that [`accounts`](accounts.md#email-language) sends follow the language of the request that asked for them. Mail you send yourself is yours to render: call `i18n.T` with the context you captured when the request arrived (a background worker has no request, so keep the locale string and restore it with `i18n.WithLocale`).
 
 ## Not included
 
-HTML mail, inline images, streamed or file-path attachments, more than one recipient, DKIM signing, queueing and retries, delivery receipts and bounce handling. `accounts` queues its own emails; a `Send` that fails returns the error, and nothing retries it.
+Streamed or file-path attachments, more than one recipient, DKIM signing, queueing and retries, delivery receipts and bounce handling. `accounts` queues its own emails; a `Send` that fails returns the error, and nothing retries it.

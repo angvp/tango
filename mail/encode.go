@@ -41,61 +41,115 @@ func encode(message Message, o options) (encoded, error) {
 	if err != nil {
 		return encoded{}, err
 	}
-	raw, err := serialize(message.Subject, message.Text, from, to, attachments)
+	if err := checkBodies(message.Text, message.HTML, attachments); err != nil {
+		return encoded{}, err
+	}
+	raw, err := serialize(message, from, to, attachments)
 	if err != nil {
 		return encoded{}, err
 	}
 	return encoded{raw: raw, from: from.Address, to: to.Address}, nil
 }
 
-// serialize writes a validated message in wire format.
-func serialize(subject, text string, from, to *mail.Address, attachments []Attachment) ([]byte, error) {
+// serialize writes a validated message in wire format. The tree is
+// mixed[ alternative[ text, related[ html, inline... ] ], attachment... ],
+// and each wrapper is left out when it would hold a single part.
+func serialize(message Message, from, to *mail.Address, attachments []Attachment) ([]byte, error) {
+	var inline, regular []Attachment
+	for _, a := range attachments {
+		if a.ContentID != "" {
+			inline = append(inline, a)
+		} else {
+			regular = append(regular, a)
+		}
+	}
+	body := textPart(textContentType, message.Text)
+	if message.HTML != "" {
+		html := textPart(htmlContentType, message.HTML)
+		if len(inline) > 0 {
+			related := []mimePart{html}
+			for _, a := range inline {
+				related = append(related, attachmentPart(a))
+			}
+			html = multipartOf("related", related)
+		}
+		body = multipartOf("alternative", []mimePart{body, html})
+	}
+	if len(regular) > 0 {
+		parts := []mimePart{body}
+		for _, a := range regular {
+			parts = append(parts, attachmentPart(a))
+		}
+		body = multipartOf("mixed", parts)
+	}
+
 	var b bytes.Buffer
 	header := func(name, value string) { fmt.Fprintf(&b, "%s: %s\r\n", name, value) }
 	header("From", from.String())
 	header("To", to.String())
-	header("Subject", mime.QEncoding.Encode("utf-8", subject))
+	header("Subject", mime.QEncoding.Encode("utf-8", message.Subject))
 	header("Date", time.Now().Format(time.RFC1123Z))
 	header("Message-ID", messageID(from.Address))
 	header("MIME-Version", "1.0")
-	if len(attachments) == 0 {
-		header("Content-Type", textContentType)
-		header("Content-Transfer-Encoding", "quoted-printable")
-		b.WriteString("\r\n")
-		writeText(&b, text)
-		return b.Bytes(), nil
+	header("Content-Type", body.header.Get("Content-Type"))
+	if cte := body.header.Get("Content-Transfer-Encoding"); cte != "" {
+		header("Content-Transfer-Encoding", cte)
 	}
-
-	body := multipart.NewWriter(&b)
-	// Folded, so the long boundary doesn't push the line past 78 characters.
-	header("Content-Type", "multipart/mixed;\r\n boundary="+body.Boundary())
 	b.WriteString("\r\n")
-	textPart, err := body.CreatePart(textproto.MIMEHeader{
-		"Content-Type":              {textContentType},
-		"Content-Transfer-Encoding": {"quoted-printable"},
-	})
-	if err != nil {
-		return nil, err
-	}
-	writeText(textPart, text)
-	for _, a := range attachments {
-		part, err := body.CreatePart(textproto.MIMEHeader{
-			"Content-Type":              {a.ContentType},
-			"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename})},
-			"Content-Transfer-Encoding": {"base64"},
-		})
-		if err != nil {
-			return nil, err
-		}
-		writeBase64(part, a.Data)
-	}
-	if err := body.Close(); err != nil {
-		return nil, err
-	}
+	b.Write(body.body)
 	return b.Bytes(), nil
 }
 
-const textContentType = "text/plain; charset=utf-8"
+// mimePart is one MIME entity: its headers and its encoded body.
+type mimePart struct {
+	header textproto.MIMEHeader
+	body   []byte
+}
+
+func textPart(contentType, text string) mimePart {
+	var body bytes.Buffer
+	writeText(&body, text)
+	return mimePart{textproto.MIMEHeader{
+		"Content-Type":              {contentType},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	}, body.Bytes()}
+}
+
+func attachmentPart(a Attachment) mimePart {
+	header := textproto.MIMEHeader{
+		"Content-Type":              {a.ContentType},
+		"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename})},
+		"Content-Transfer-Encoding": {"base64"},
+	}
+	if a.ContentID != "" {
+		header["Content-Disposition"] = []string{mime.FormatMediaType("inline", map[string]string{"filename": a.Filename})}
+		header["Content-Id"] = []string{"<" + a.ContentID + ">"}
+	}
+	var body bytes.Buffer
+	writeBase64(&body, a.Data)
+	return mimePart{header, body.Bytes()}
+}
+
+// multipartOf wraps parts in a multipart entity of the given subtype. It
+// writes only to an in-memory buffer, which can't fail.
+func multipartOf(subtype string, parts []mimePart) mimePart {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for _, p := range parts {
+		out, _ := w.CreatePart(p.header)
+		_, _ = out.Write(p.body)
+	}
+	_ = w.Close()
+	// Folded, so the long boundary doesn't push the line past 78 characters.
+	return mimePart{textproto.MIMEHeader{
+		"Content-Type": {"multipart/" + subtype + ";\r\n boundary=" + w.Boundary()},
+	}, body.Bytes()}
+}
+
+const (
+	textContentType = "text/plain; charset=utf-8"
+	htmlContentType = "text/html; charset=utf-8"
+)
 
 // parseAddress parses one address for header field, refusing line breaks
 // (header injection) and lists.
@@ -137,9 +191,30 @@ func checkAttachments(attachments []Attachment, limit int64) ([]Attachment, erro
 		if total > limit {
 			return nil, fmt.Errorf("%w: attachments exceed %d bytes", ErrMessageTooLarge, limit)
 		}
-		checked = append(checked, Attachment{Filename: a.Filename, ContentType: contentType, Data: a.Data})
+		checked = append(checked, Attachment{Filename: a.Filename, ContentType: contentType, ContentID: a.ContentID, Data: a.Data})
 	}
 	return checked, nil
+}
+
+// checkBodies validates the HTML body and the inline images against each
+// other: HTML needs a Text alternative, and an inline image needs HTML to
+// refer to it. An attachment's ContentID is checked here too.
+func checkBodies(text, html string, attachments []Attachment) error {
+	if html != "" && strings.TrimSpace(text) == "" {
+		return fmt.Errorf("%w: HTML needs a Text alternative", ErrInvalidMessage)
+	}
+	for _, a := range attachments {
+		if a.ContentID == "" {
+			continue
+		}
+		if html == "" {
+			return invalidAttachment("an inline image needs an HTML body")
+		}
+		if strings.ContainsFunc(a.ContentID, func(r rune) bool { return isControl(r) || r == ' ' || r == '<' || r == '>' }) {
+			return invalidAttachment("a ContentID contains a space, angle bracket or control character")
+		}
+	}
+	return nil
 }
 
 func invalidAttachment(reason string) error {

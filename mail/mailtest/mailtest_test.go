@@ -46,3 +46,19 @@ func TestSenderCanBeToldToFail(t *testing.T) {
 		t.Fatal("a failed send was recorded")
 	}
 }
+
+func TestSenderRecordsHTMLAndRefusesHTMLWithoutText(t *testing.T) {
+	var sender mailtest.Sender
+	ok := mail.Message{From: "a@example.com", To: "b@example.com", Subject: "s", Text: "t", HTML: "<p>t</p>"}
+	if err := sender.Send(context.Background(), ok); err != nil {
+		t.Fatal(err)
+	}
+	if got := sender.Messages(); len(got) != 1 || got[0].HTML != "<p>t</p>" {
+		t.Errorf("messages = %+v", got)
+	}
+	bad := ok
+	bad.Text = ""
+	if err := sender.Send(context.Background(), bad); !errors.Is(err, mail.ErrInvalidMessage) {
+		t.Errorf("err = %v, want ErrInvalidMessage", err)
+	}
+}

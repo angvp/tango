@@ -26,8 +26,8 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
   - **No CLI:** there's no dedicated CLI for managing accounts either; the generic admin CRUD is the whole operational story, once you've manually registered `Account` with `admin`.
 
   See [the accounts guide](guides/accounts.md#password-reset-and-email-verification). For more than one instance, see [running more than one instance](guides/running-more-than-one-instance.md).
-- **`mail` sends plain text to one recipient over SMTP.**
-  - **Out of scope:** HTML mail, inline images, streamed attachments, DKIM, queueing, retries and bounce handling.
+- **`mail` sends one message to one recipient over SMTP.** Plain text, with an optional HTML alternative, inline images and attachments.
+  - **Out of scope:** `Cc`/`Bcc` and recipient lists, streamed attachments, DKIM, queueing, retries and bounce handling.
   - **Attachments:** they live in memory, 10 MiB of raw bytes per message by default.
   - **Trusted certificates:** an SMTP server's certificate must chain to the system's trusted roots; there's no option for a private CA.
 

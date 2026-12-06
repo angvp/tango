@@ -15,6 +15,7 @@ Canonical files: `mail/mail.go`, `mail/smtp.go`, `mail/writer.go`, and `mail/mai
 - A custom `Sender` must return promptly once `ctx` is done.
 - Tests: use `&mailtest.Sender{}` and read `Messages()`; set `Err` to simulate a failing relay.
 - `From` is application configuration, not an environment variable.
+- HTML: set `Message.HTML` and keep `Text` (required with it). An inline image is an `Attachment` with a bare `ContentID`, referenced as `cid:ID`. Escape HTML you build with `html/template`. One recipient per `Message`: loop to send to several.
 
 Tiny shape:
 
