@@ -124,7 +124,7 @@ for _, g := range groups {
 }
 ```
 
-Both take the same `Query` as `Count` (`Where`, `Any`, `Filter`, `Deleted`), so soft-deleted rows are left out unless you ask for them. The summed field must be a stored integer column: a float is refused with `ErrInvalidQuery` because float sums are not exact, and money belongs in integer cents. `Sum` over no rows is 0. `GroupBy` with an empty sum field only counts, and returns groups in ascending key order. A count with a hold that expires (rows with an `ExpiresAt` after now) is an ordinary `Where` condition.
+Both take the same `Query` as `Count` (`Where`, `Any`, `Filter`, `Deleted`), so soft-deleted rows are left out unless you ask for them. The summed field must be a stored integer column: a float is refused with `ErrInvalidQuery` because float sums are not exact. Add a `model.Decimal` column with `Store.SumDecimal`; `GroupBy` accepts either kind, filling `Group.Sum` or `Group.DecimalSum`. `Sum` over no rows is 0. `GroupBy` with an empty sum field only counts, and returns groups in ascending key order. A count with a hold that expires (rows with an `ExpiresAt` after now) is an ordinary `Where` condition.
 
 A join, a second grouping field, an average, a `HAVING` or a sum over a related model's column is `Store.Query` below. Many-to-many stays out: model the link as its own table with two foreign keys.
 

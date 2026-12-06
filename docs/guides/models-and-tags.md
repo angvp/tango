@@ -189,6 +189,7 @@ func invalidSettings(ctx context.Context, store *db.Store, meta model.ModelMeta)
 - `float32`, `float64`
 - `time.Time`, a datetime (`TIMESTAMP`, `TIMESTAMPTZ` or `DATETIME(6)`)
 - `model.Date`, a calendar date with no time of day and no zone (`DATE`)
+- `model.Decimal`, an exact fixed-point number up to 18 digits (`NUMERIC(p,s)` or `DECIMAL(p,s)`); see [money and exact decimals](#money-and-exact-decimals)
 
 A `model.Date` field takes the `unique` and `index` tags. It cannot take `pk`: registration fails with `ErrInvalidFieldTag`, because a zero date is stored as `NULL`. A zero `model.Date` and a zero `time.Time` are both stored as `NULL`, so several unset values do not conflict under a unique constraint. Build dates with `model.NewDate`, `model.MustDate` or `model.ParseDate`; `model.DateOf(t)` takes the calendar date `t` shows in its own location, and returns `ErrInvalidDate` for a year outside 0001 through 9999.
 
@@ -196,39 +197,45 @@ Anything else — including an embedded/anonymous struct field — fails `Regist
 
 ## Money and exact decimals
 
-tanGO has no decimal type. Store money as an integer count of the currency's smallest unit (cents) in an `int64` field, with the currency in a separate `string` field when a model holds more than one. An integer column round-trips exactly on SQLite, PostgreSQL and MySQL, sums and compares in SQL without a cast, and never passes through `float64`, which cannot hold 0.10 exactly.
+Use `model.Decimal` for money and any other exact fractional number. It is a fixed-point value, an `int64` of digits and a scale, so it never passes through `float64`, which cannot hold 0.10. The field declares its size with `decimal=precision:scale`:
 
 ```go
 type Ticket struct {
-	ID         int64  `tango:"pk"`
-	PriceCents int64  `tango:"notnull,default=0"`
-	Currency   string `tango:"varchar=3,notnull,default=CAD"`
+	ID       int64         `tango:"pk"`
+	Price    model.Decimal `tango:"decimal=10:2,notnull,default=0"`
+	Currency string        `tango:"varchar=3,notnull,default=CAD"`
 }
 ```
 
-Rules to keep:
+The separator is a colon because a comma already ends a tag option. `decimal=10:2` is a `NUMERIC(10,2)` column on SQLite and PostgreSQL and `DECIMAL(10,2)` on MySQL. The precision is 1 through 18 digits, and the scale is 0 through the precision. A `model.Decimal` field with no `decimal=` tag fails `Register`.
 
-- Convert at the edge. Parse "12.34" into 1234 when you read input, and format 1234 as "12.34" when you print. Do the arithmetic on integers in between.
-- Round once, in your own code, with an explicit rule (half away from zero is the usual one for prices). Multiply before you divide: `cents * percent / 100`, never `float64(cents) * 0.13`.
-- Keep the currency next to the amount. Never add amounts of different currencies.
-- Divide by 10^2 only for two-decimal currencies; JPY has none and KWD has three. Keep the exponent in one place.
+- **Building values.** `model.ParseDecimal("12.50")`, `model.MustDecimal`, `model.NewDecimal(1250, 2)`. Input is plain digits with an optional sign and point: no exponent, separators or currency symbol.
+- **Arithmetic is exact or an error.** `Add`, `Sub` and `MulInt` keep every digit and return `ErrInvalidDecimal` on overflow. `Rescale(n)` changes the scale only when no digit is lost; `Round(n)` rounds half away from zero, the usual rule for prices. Multiply before you round: `price.MulInt(qty)`, then `Round`.
+- **Compare with `Cmp` and `Equal`, not `==`.** `1.5` and `1.50` are the same amount but differ as Go structs.
+- **Writes are checked.** Create and Update refuse a value the column cannot hold exactly (too many places or too many digits) with `db.ErrDecimalOutOfRange`, the same on every dialect, before any SQL. A value is written at the column's scale.
+- **Reads and queries.** `Where` takes a `model.Decimal` with `=`, `!=`, `<`, `<=`, `>` and `>=`, and `OrderBy` sorts by value. `Store.SumDecimal` and the sum in `Store.GroupBy` (`Group.DecimalSum`) add the column exactly; `Store.Sum` refuses a decimal field and points to `SumDecimal`.
+- **JSON, forms and OpenAPI.** A Decimal is a JSON string (`"12.50"`); a JSON number is also accepted on input. The admin shows a text input, the changelist shows the value, and the OpenAPI schema is a string with a pattern. In the shell, pass a decimal as a string.
+- **Defaults.** `default=` takes a whole number (`default=0`); set fractional values in code.
+- **No primary key.** A `model.Decimal` cannot be `pk`.
+- **Changing the size.** `makemigrations` does not reshape a decimal column. Alter the column with your database's tools and keep the tag in step.
 
-The changelist shows the raw integer by default. Add a synthetic column with `Options.Display` to show it as money:
+SQLite stores NUMERIC values as integers or floats, so a value with more than about 15 significant digits is not exact there; `Rescale`, `Round` and the write check still hold, and sums are rounded to the column's scale. PostgreSQL and MySQL are exact for the full 18 digits. Develop and test money logic on the database you deploy to.
+
+Integer minor units (an `int64` of cents) remain a good choice when you only add, subtract and compare whole units: they sum in SQL with `Store.Sum`. The tradeoff is converting at the edge and keeping the exponent (JPY has none, KWD has three) in one place. Keep the currency in its own field next to either representation, and never add amounts of different currencies.
+
+To show a Decimal with a currency in the changelist, add a synthetic column with `Options.Display`:
 
 ```go
 admin.Options{
 	ListDisplay: []string{"ID", "Price"},
-	Labels:      map[string]string{"Price": "Price"},
 	Display: map[string]admin.DisplayFunc{
 		"Price": func(_ context.Context, row any) admin.Display {
 			t := row.(*Ticket)
-			return admin.Display{Text: fmt.Sprintf("%d.%02d %s", t.PriceCents/100, t.PriceCents%100, t.Currency)}
+			return admin.Display{Text: t.Price.String() + " " + t.Currency}
 		},
 	},
 }
 ```
-
-A legacy `DECIMAL(10,2)` column cannot be mapped to a model field without going through `float64`, so a model that owns such a column should either migrate it to integer cents or leave the column out of the model and read it with `Store.Query` and `CAST`. This was a decision, not an omission: a fixed-point type would need its own column type, default, migration step, admin widget and OpenAPI schema on three dialects, and the integer convention covers every case the first consumer has.
 
 ## Naming
 

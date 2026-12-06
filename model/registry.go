@@ -98,6 +98,11 @@ type FieldMeta struct {
 	// MaxLength is the most runes a bounded string may hold, from
 	// tango:"varchar=n"; 0 means unbounded (a bare string or tango:"text").
 	MaxLength int
+	// DecimalPrecision and DecimalScale are the digits a model.Decimal field
+	// holds and how many follow the point, from tango:"decimal=10:2"; both
+	// are 0 for every other field.
+	DecimalPrecision int
+	DecimalScale     int
 	// JSON is true for a string field declared tango:"json": it holds JSON
 	// text, which Store.Create and Store.Update check is valid. The column is
 	// ordinary text.
@@ -213,12 +218,20 @@ func (r *Registry) Register(value any, opts ...RegisterOption) error {
 			if field.Type == dateType {
 				return fmt.Errorf("%w: %s.%s: a model.Date cannot be the primary key, because a zero date is stored as NULL", ErrInvalidFieldTag, name, field.Name)
 			}
+			if field.Type == decimalType {
+				return fmt.Errorf("%w: %s.%s: a model.Decimal cannot be the primary key", ErrInvalidFieldTag, name, field.Name)
+			}
 			primaryKeyFields = append(primaryKeyFields, field.Name)
 		}
 
 		fk, _ := tagValue(tag, "fk")
 
 		maxLength, err := lengthTag(tag, field.Type)
+		if err != nil {
+			return fmt.Errorf("%w: %s.%s: %v", ErrInvalidFieldTag, name, field.Name, err)
+		}
+
+		precision, scale, err := decimalTag(tag, field.Type)
 		if err != nil {
 			return fmt.Errorf("%w: %s.%s: %v", ErrInvalidFieldTag, name, field.Name, err)
 		}
@@ -234,25 +247,27 @@ func (r *Registry) Register(value any, opts ...RegisterOption) error {
 		}
 
 		meta.Fields = append(meta.Fields, FieldMeta{
-			Name:         field.Name,
-			Type:         field.Type,
-			PrimaryKey:   primaryKey,
-			Unique:       hasTagOption(tag, "unique") || attrs.UniqueName != "",
-			Indexed:      hasTagOption(tag, "index") || attrs.IndexName != "",
-			Editable:     !primaryKey,
-			ForeignKey:   fk,
-			MaxLength:    maxLength,
-			JSON:         isJSON,
-			Int4:         attrs.Int4,
-			Naive:        attrs.Naive,
-			NotNull:      attrs.NotNull,
-			DefaultKind:  attrs.DefaultKind,
-			DefaultValue: attrs.DefaultValue,
-			UniqueName:   attrs.UniqueName,
-			IndexName:    attrs.IndexName,
-			Created:      attrs.Created,
-			Updated:      attrs.Updated,
-			Deleted:      attrs.Deleted,
+			Name:             field.Name,
+			Type:             field.Type,
+			PrimaryKey:       primaryKey,
+			Unique:           hasTagOption(tag, "unique") || attrs.UniqueName != "",
+			Indexed:          hasTagOption(tag, "index") || attrs.IndexName != "",
+			Editable:         !primaryKey,
+			ForeignKey:       fk,
+			MaxLength:        maxLength,
+			DecimalPrecision: precision,
+			DecimalScale:     scale,
+			JSON:             isJSON,
+			Int4:             attrs.Int4,
+			Naive:            attrs.Naive,
+			NotNull:          attrs.NotNull,
+			DefaultKind:      attrs.DefaultKind,
+			DefaultValue:     attrs.DefaultValue,
+			UniqueName:       attrs.UniqueName,
+			IndexName:        attrs.IndexName,
+			Created:          attrs.Created,
+			Updated:          attrs.Updated,
+			Deleted:          attrs.Deleted,
 		})
 	}
 
@@ -308,7 +323,7 @@ func supportedFieldType(t reflect.Type) bool {
 		reflect.Float32, reflect.Float64:
 		return true
 	case reflect.Struct:
-		return t == timeType || t == dateType
+		return t == timeType || t == dateType || t == decimalType
 	default:
 		return false
 	}
@@ -553,7 +568,7 @@ func relationTag(model string, field reflect.StructField) (RelationMeta, bool, e
 // isModelStruct reports whether t can be the related struct of a relation: a
 // named struct that is not one of the column types time.Time or Date.
 func isModelStruct(t reflect.Type) bool {
-	return t.Kind() == reflect.Struct && t.Name() != "" && t != timeType && t != dateType
+	return t.Kind() == reflect.Struct && t.Name() != "" && t != timeType && t != dateType && t != decimalType
 }
 
 func invalidRelation(model, field, format string, args ...any) error {
@@ -594,4 +609,34 @@ func checkSingleLifecycleFields(meta ModelMeta) error {
 		}
 	}
 	return nil
+}
+
+// decimalTag reads tango:"decimal=precision:scale" for a field of type t. A
+// model.Decimal field must declare it, with a precision from 1 to 18 and a
+// scale from 0 to the precision; every other field type refuses it. The
+// separator is a colon because a comma already ends a tag option.
+func decimalTag(tag string, t reflect.Type) (precision, scale int, err error) {
+	value, declared := tagValue(tag, "decimal")
+	if t != decimalType {
+		if declared {
+			return 0, 0, fmt.Errorf("decimal applies to model.Decimal fields, not %s", t)
+		}
+		return 0, 0, nil
+	}
+	if !declared || value == "" {
+		return 0, 0, fmt.Errorf("a model.Decimal field needs its size, as decimal=10:2 (10 digits, 2 after the point)")
+	}
+	left, right, ok := strings.Cut(value, ":")
+	p, perr := strconv.Atoi(left)
+	s, serr := strconv.Atoi(right)
+	if !ok || perr != nil || serr != nil || strings.Trim(left+right, "0123456789") != "" {
+		return 0, 0, fmt.Errorf("decimal needs precision and scale as decimal=10:2, got %q", value)
+	}
+	if p < 1 || p > MaxDecimalPrecision {
+		return 0, 0, fmt.Errorf("decimal precision must be from 1 to %d, got %d", MaxDecimalPrecision, p)
+	}
+	if s > p {
+		return 0, 0, fmt.Errorf("decimal scale %d is larger than its precision %d", s, p)
+	}
+	return p, s, nil
 }

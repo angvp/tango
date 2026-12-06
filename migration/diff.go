@@ -19,6 +19,10 @@ var timeType = reflect.TypeOf(time.Time{})
 // dateType is the Go type of model.Date, whose column is a DATE.
 var dateType = reflect.TypeFor[model.Date]()
 
+// decimalType is the Go type of model.Decimal, whose column is a NUMERIC or
+// DECIMAL of the declared precision and scale.
+var decimalType = reflect.TypeFor[model.Decimal]()
+
 // Model is the SQL-relevant model shape makemigrations needs from an app. It
 // is exported so tango's app-side "-tango-dump-models" JSON payload and CLI can
 // share a type; do not treat it as a hand-authored application API.
@@ -60,6 +64,8 @@ func sqlType(t reflect.Type) string {
 		return "timestamp"
 	case t == dateType:
 		return "date"
+	case t == decimalType:
+		return "decimal"
 	case t.Kind() == reflect.String:
 		return "text"
 	case t.Kind() == reflect.Bool:
@@ -88,6 +94,8 @@ func desiredColumn(field model.FieldMeta) Column {
 		Name:         db.ColumnName(field.Name),
 		Type:         columnType,
 		Length:       length,
+		Precision:    field.DecimalPrecision,
+		Scale:        field.DecimalScale,
 		PrimaryKey:   field.PrimaryKey,
 		Unique:       field.Unique,
 		Indexed:      field.Indexed,
@@ -286,6 +294,9 @@ func referencedBy(state SchemaState) map[string]string {
 // returns nothing for a Widening type change whose default converts.
 func typeChangeProblems(name, table string, current ColumnState, column Column, referenced map[string]string) []string {
 	from, to := stateToken(current), columnToken(column)
+	if from == "decimal" || to == "decimal" {
+		return []string{fmt.Sprintf("%s changes to or from a decimal column, or changes its precision or scale; makemigrations does not reshape decimal columns, so alter the column with your database's own tools and keep the tag in step", name)}
+	}
 	fromLabel, toLabel := tokenLabel(from, current.Length), tokenLabel(to, column.Length)
 	if current.PrimaryKey || column.PrimaryKey {
 		if !(current.PrimaryKey && column.PrimaryKey && from == "int4" && to == "integer") {

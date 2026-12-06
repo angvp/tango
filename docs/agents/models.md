@@ -37,12 +37,12 @@ type Book struct {
 
 ## Supported Field Direction
 
-Stick to simple scalar Go fields, `time.Time` for a datetime and `model.Date` for a calendar date (`model.NewDate`, `model.MustDate` or `model.ParseDate` builds one) unless the public model guide says otherwise. A `model.Date` field can take `unique` or `index`, not `pk`. For relationships, use `docs/agents/relationships.md`.
+Stick to simple scalar Go fields, `time.Time` for a datetime and `model.Date` for a calendar date (`model.NewDate`, `model.MustDate` or `model.ParseDate` builds one) unless the public model guide says otherwise. A `model.Date` field can take `unique` or `index`, not `pk`. Use `model.Decimal` with `tango:"decimal=10:2"` (precision:scale, colon not comma) for money: exact, no floats, never `pk`, `default=` whole numbers only, sum with `Store.SumDecimal`, compare with `Cmp`/`Equal` not `==`. For relationships, use `docs/agents/relationships.md`.
 
 ## Store Filtering
 
 - Use `db.Query{Where: []db.Condition{...}}` with `Store.List` for AND conditions on the model's own fields. `Any` adds one OR group; the groups combine with AND. See `examples/api-with-admin/apps/posts/views.go` for a working `Where` (`author_id`) + `Any`/`OpLike` (`q`, across `Title`/`Body`) composition.
-- Use `db.OpEq`/`OpNe` on any supported field; `OpGt`/`OpGte`/`OpLt`/`OpLte` only on numeric, `time.Time` or `model.Date` fields. Match `Value` to the field's Go kind. `nil` is invalid; `false`, `0`, and `""` are literal values. Repeating a field permits a range.
+- Use `db.OpEq`/`OpNe` on any supported field; `OpGt`/`OpGte`/`OpLt`/`OpLte` only on numeric, `time.Time`, `model.Date` or `model.Decimal` fields. Match `Value` to the field's Go kind. `nil` is invalid; `false`, `0`, and `""` are literal values. Repeating a field permits a range.
 - `db.OpLike` accepts SQL wildcard patterns on string fields. `Store.Count(ctx, meta, query)` counts matching rows without pagination. See `admin/list.go` for the `Any` + `OpLike` + `Count` composition, and `docs/guides/persistence-crud-and-raw-sql.md` for dialect differences.
 - Use `Query.Filter` (`db.Cond`, `db.And`, `db.Or`, `db.Not`) for nested groups, `db.In(field, slice)` for a list of values (nil or empty matches nothing; at most 1,000 values), and `db.IsNull`/`db.IsNotNull` for unset foreign keys. `Store.First(ctx, meta, query, &row)` reads one row (primary-key order by default, `db.ErrNotFound` when none); `Store.Exists` answers yes or no.
 - For automatic wildcard escaping, joins, cross-model filtering, or non-PK `Get` semantics, use `Store.Query`/`QueryRow` with explicit SQL.

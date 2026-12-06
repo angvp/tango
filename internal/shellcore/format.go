@@ -70,9 +70,10 @@ func unwrap(rv reflect.Value) reflect.Value {
 }
 
 var (
-	timeType  = reflect.TypeOf(time.Time{})
-	dateType  = reflect.TypeOf(model.Date{})
-	errorType = reflect.TypeOf((*error)(nil)).Elem()
+	timeType    = reflect.TypeOf(time.Time{})
+	dateType    = reflect.TypeOf(model.Date{})
+	decimalType = reflect.TypeOf(model.Decimal{})
+	errorType   = reflect.TypeOf((*error)(nil)).Elem()
 )
 
 func formatValue(rv reflect.Value) string {
@@ -86,6 +87,9 @@ func formatValue(rv reflect.Value) string {
 			return "nil"
 		}
 		return date.String()
+	}
+	if rv.Type() == decimalType {
+		return rv.Interface().(model.Decimal).String()
 	}
 	if rv.Type() == timeType {
 		return rv.Interface().(time.Time).Format(time.RFC3339Nano)

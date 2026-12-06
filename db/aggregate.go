@@ -17,7 +17,10 @@ type Group struct {
 	// column is the type's zero value.
 	Key   any
 	Count int64
-	Sum   int64
+	// Sum is the sum of an integer sum field. DecimalSum is the sum of a
+	// model.Decimal sum field, at the column's scale; the other is 0.
+	Sum        int64
+	DecimalSum model.Decimal
 }
 
 // Sum adds an integer field over the rows query matches, and returns 0 when
@@ -42,6 +45,33 @@ func (s *Store) Sum(ctx context.Context, meta model.ModelMeta, field string, que
 	return total.Int64, nil
 }
 
+// SumDecimal adds a model.Decimal field over the rows query matches, exactly,
+// at the column's scale, and returns 0 when none match. It honours the query
+// like Sum.
+func (s *Store) SumDecimal(ctx context.Context, meta model.ModelMeta, field string, query Query) (model.Decimal, error) {
+	column, err := decimalField(meta, field)
+	if err != nil {
+		return model.Decimal{}, err
+	}
+	whereSQL, args, err := s.whereClause(meta, query)
+	if err != nil {
+		return model.Decimal{}, err
+	}
+	sqlQuery := "SELECT COALESCE(SUM(" + s.ident(column.Name) + "), 0) FROM " + s.ident(meta.Name) + whereSQL
+	var total model.Decimal
+	if err := s.conn().QueryRowContext(ctx, sqlQuery, args...).Scan(&total); err != nil {
+		return model.Decimal{}, err
+	}
+	return atColumnScale(column, total)
+}
+
+// atColumnScale rounds a database sum to the column's scale. SQLite adds a
+// NUMERIC column as floats, so its sum can carry noise past the scale; the
+// other dialects return the exact scale already, and rounding is then a no-op.
+func atColumnScale(column model.FieldMeta, sum model.Decimal) (model.Decimal, error) {
+	return sum.Round(column.DecimalScale)
+}
+
 // GroupBy counts the rows query matches per distinct value of groupField,
 // and, when sumField is not empty, adds that integer field over each group.
 // Groups come back in ascending key order. It honours the query like Sum.
@@ -53,10 +83,14 @@ func (s *Store) GroupBy(ctx context.Context, meta model.ModelMeta, groupField, s
 		return nil, err
 	}
 	sumSQL := "0"
+	var decimalSum *model.FieldMeta
 	if sumField != "" {
-		sum, err := integerField(meta, sumField)
+		sum, err := sumColumn(meta, sumField)
 		if err != nil {
 			return nil, err
+		}
+		if sum.Type == decimalType {
+			decimalSum = &sum
 		}
 		sumSQL = "COALESCE(SUM(" + s.ident(sum.Name) + "), 0)"
 	}
@@ -77,14 +111,26 @@ func (s *Store) GroupBy(ctx context.Context, meta model.ModelMeta, groupField, s
 	for rows.Next() {
 		keyValue := reflect.New(reflect.PointerTo(group.Type))
 		var count, sum sql.NullInt64
-		if err := rows.Scan(keyValue.Interface(), &count, &sum); err != nil {
+		var exactSum model.Decimal
+		var sumTarget any = &sum
+		if decimalSum != nil {
+			sumTarget = &exactSum
+		}
+		if err := rows.Scan(keyValue.Interface(), &count, sumTarget); err != nil {
 			return nil, err
+		}
+		if decimalSum != nil {
+			rounded, err := atColumnScale(*decimalSum, exactSum)
+			if err != nil {
+				return nil, err
+			}
+			exactSum = rounded
 		}
 		var k any = reflect.Zero(group.Type).Interface()
 		if inner := keyValue.Elem(); !inner.IsNil() {
 			k = inner.Elem().Interface()
 		}
-		groups = append(groups, Group{Key: k, Count: count.Int64, Sum: sum.Int64})
+		groups = append(groups, Group{Key: k, Count: count.Int64, Sum: sum.Int64, DecimalSum: exactSum})
 	}
 	return groups, rows.Err()
 }
@@ -108,5 +154,31 @@ func integerField(meta model.ModelMeta, name string) (model.FieldMeta, error) {
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		return field, nil
 	}
+	if field.Type == decimalType {
+		return model.FieldMeta{}, &QueryError{Model: meta.Name, Field: name, Reason: fmt.Sprintf("%q is a decimal field; use SumDecimal", name)}
+	}
 	return model.FieldMeta{}, &QueryError{Model: meta.Name, Field: name, Reason: fmt.Sprintf("%q is not an integer field", name)}
+}
+
+// sumColumn finds the field GroupBy adds: an integer or a model.Decimal.
+func sumColumn(meta model.ModelMeta, name string) (model.FieldMeta, error) {
+	field, err := storedField(meta, name)
+	if err != nil {
+		return model.FieldMeta{}, err
+	}
+	if field.Type == decimalType {
+		return field, nil
+	}
+	return integerField(meta, name)
+}
+
+func decimalField(meta model.ModelMeta, name string) (model.FieldMeta, error) {
+	field, err := storedField(meta, name)
+	if err != nil {
+		return model.FieldMeta{}, err
+	}
+	if field.Type != decimalType {
+		return model.FieldMeta{}, &QueryError{Model: meta.Name, Field: name, Reason: fmt.Sprintf("%q is not a decimal field", name)}
+	}
+	return field, nil
 }

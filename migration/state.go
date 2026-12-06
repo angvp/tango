@@ -8,6 +8,8 @@ type ColumnState struct {
 	Name       string
 	Type       string
 	Length     int
+	Precision  int `json:",omitempty"`
+	Scale      int `json:",omitempty"`
 	PrimaryKey bool
 	Unique     bool
 	Indexed    bool
@@ -31,7 +33,7 @@ type ColumnState struct {
 // columnStateOf is the replayed state of a column created or added as c.
 func columnStateOf(c Column) ColumnState {
 	return ColumnState{
-		Name: c.Name, Type: c.Type, Length: c.Length, PrimaryKey: c.PrimaryKey,
+		Name: c.Name, Type: c.Type, Length: c.Length, Precision: c.Precision, Scale: c.Scale, PrimaryKey: c.PrimaryKey,
 		Unique: c.Unique, Indexed: c.Indexed, References: c.References,
 		Width: c.Width, Naive: c.Naive, NotNull: c.NotNull,
 		DefaultKind: c.DefaultKind, DefaultValue: c.DefaultValue,

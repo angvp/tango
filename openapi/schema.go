@@ -15,6 +15,7 @@ import (
 var (
 	timeType      = reflect.TypeOf(time.Time{})
 	dateType      = reflect.TypeFor[model.Date]()
+	decimalType   = reflect.TypeFor[model.Decimal]()
 	rawJSONType   = reflect.TypeOf(json.RawMessage(nil))
 	textMarshaler = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
 )
@@ -74,6 +75,9 @@ func (s *schemas) forNonPointer(t reflect.Type) (map[string]any, error) {
 		return map[string]any{"type": "string", "format": "date-time"}, nil
 	case t == dateType:
 		return map[string]any{"type": "string", "format": "date"}, nil
+	case t == decimalType:
+		// A Decimal is a JSON string so no client reads it as a float.
+		return map[string]any{"type": "string", "pattern": `^-?[0-9]+(\.[0-9]+)?$`, "example": "12.50"}, nil
 	case t == rawJSONType:
 		return map[string]any{}, nil
 	}

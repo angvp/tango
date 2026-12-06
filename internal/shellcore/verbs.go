@@ -431,6 +431,18 @@ func coerce(value any, target reflect.Type) (reflect.Value, error) {
 			return reflect.ValueOf(date), nil
 		}
 	}
+	if target == decimalType {
+		if text, ok := value.(string); ok {
+			d, err := model.ParseDecimal(text)
+			if err != nil {
+				return reflect.Value{}, err
+			}
+			return reflect.ValueOf(d), nil
+		}
+		if isNumber(rv.Kind()) && rv.Kind() != reflect.Float32 && rv.Kind() != reflect.Float64 {
+			return reflect.Value{}, fmt.Errorf("write a decimal as a string such as \"12.50\"")
+		}
+	}
 	if isNumber(rv.Kind()) && isNumber(target.Kind()) {
 		out := reflect.New(target).Elem()
 		if ok := setNumber(out, rv); ok {

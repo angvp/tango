@@ -112,6 +112,15 @@ type dateParseError struct {
 func (e dateParseError) Error() string { return e.err.Error() }
 func (e dateParseError) Unwrap() error { return e.err }
 
+// decimalParseError is what the built-in parser returns when a submitted value
+// is not a plain decimal number that fits a model.Decimal.
+type decimalParseError struct {
+	err error
+}
+
+func (e decimalParseError) Error() string { return e.err.Error() }
+func (e decimalParseError) Unwrap() error { return e.err }
+
 // parseErrorMessage is the message beside a field whose submitted value a
 // widget refused. A FieldError keeps its own wording, a value of the wrong
 // type gets the plain form for that type, and any other error gets a generic
@@ -123,6 +132,10 @@ func parseErrorMessage(ctx context.Context, f FieldContext, err error) string {
 	var dateErr dateParseError
 	if errors.As(err, &dateErr) {
 		return i18n.T(ctx, "admin.error.not_date", "Enter a date as YYYY-MM-DD.")
+	}
+	var decimalErr decimalParseError
+	if errors.As(err, &decimalErr) {
+		return i18n.T(ctx, "admin.error.not_decimal", "Enter an amount such as 12.50, without a currency symbol or thousands separators.")
 	}
 	var parseErr valueParseError
 	if errors.As(err, &parseErr) {

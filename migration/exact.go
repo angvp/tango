@@ -27,6 +27,7 @@ var defaultKindForType = map[string]string{
 	"varchar": "string",
 	"boolean": "boolean",
 	"integer": "integer",
+	"decimal": "integer",
 }
 
 // isNowKind reports whether kind is one of the two "current UTC instant"
@@ -212,6 +213,7 @@ func stateToken(c ColumnState) string { return typeToken(c.Type, c.Width, c.Naiv
 // zone differs from its replayed state.
 func typeChanged(current ColumnState, column Column) bool {
 	return current.Type != column.Type || current.Length != column.Length ||
+		current.Precision != column.Precision || current.Scale != column.Scale ||
 		current.Width != column.Width || current.Naive != column.Naive
 }
 

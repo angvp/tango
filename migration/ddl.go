@@ -271,6 +271,8 @@ func columnTypeSQL(dialect db.Dialect, c Column) string {
 		return mysqlIndexableText
 	}
 	switch {
+	case c.Type == "decimal":
+		return pick(dialect, "NUMERIC", "NUMERIC", "DECIMAL") + fmt.Sprintf("(%d,%d)", c.Precision, c.Scale)
 	case c.Type == "integer" && c.Width == int4Width:
 		return pick(dialect, "INTEGER", "INTEGER", "INT")
 	case c.Type == "timestamp" && c.Naive:

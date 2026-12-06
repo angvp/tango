@@ -42,7 +42,7 @@ var newSchemaOptions = map[string]bool{
 
 var (
 	bareOptions  = map[string]bool{"pk": true, "unique": true, "index": true, "text": true, "json": true, "int4": true, "naive": true, "notnull": true, "created": true, "updated": true, "deleted": true}
-	keyedOptions = map[string]bool{"fk": true, "varchar": true, "default": true, "unique": true, "index": true}
+	keyedOptions = map[string]bool{"fk": true, "varchar": true, "decimal": true, "default": true, "unique": true, "index": true}
 	indexNameRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
@@ -280,7 +280,13 @@ func typedDefault(value string, t reflect.Type, maxLength int, int4 bool) (strin
 		}
 		return "integer", nil
 	}
-	return "", fmt.Errorf("default applies to string, bool and integer fields, not %s", t)
+	if t == decimalType {
+		if _, err := strconv.ParseInt(value, 10, 64); err != nil {
+			return "", fmt.Errorf("a decimal default must be a whole number such as default=0, got %q; set fractional values in code", value)
+		}
+		return "integer", nil
+	}
+	return "", fmt.Errorf("default applies to string, bool, integer and decimal fields, not %s", t)
 }
 
 // checkLifecycleTag refuses a created, updated or deleted tag on anything but

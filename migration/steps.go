@@ -16,7 +16,11 @@ type Column struct {
 	// Length is the maximum number of characters of a "varchar" column, and
 	// 0 for every other type. It is an additive field: generated files
 	// written before it existed leave it 0 and mean what they always meant.
-	Length     int `json:",omitempty"`
+	Length int `json:",omitempty"`
+	// Precision and Scale are the digits of a "decimal" column and how many
+	// follow the point, and 0 for every other type.
+	Precision  int `json:",omitempty"`
+	Scale      int `json:",omitempty"`
 	PrimaryKey bool
 	Unique     bool
 	Indexed    bool

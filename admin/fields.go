@@ -60,6 +60,25 @@ func setDateFromString(fieldValue reflect.Value, raw string) error {
 	return nil
 }
 
+// decimalType is the Go type of model.Decimal, shown as a text input because
+// a number input would round-trip the value through a float in the browser.
+var decimalType = reflect.TypeFor[model.Decimal]()
+
+// setDecimalFromString parses raw into a model.Decimal field. An empty value
+// is zero; anything but a plain decimal number is a decimalParseError.
+func setDecimalFromString(fieldValue reflect.Value, raw string) error {
+	if raw == "" {
+		fieldValue.Set(reflect.ValueOf(model.Decimal{}))
+		return nil
+	}
+	d, err := model.ParseDecimal(strings.TrimSpace(raw))
+	if err != nil {
+		return decimalParseError{err: err}
+	}
+	fieldValue.Set(reflect.ValueOf(d))
+	return nil
+}
+
 // inputTypeForKind returns the HTML input type for a supported Go kind.
 func inputTypeForKind(t reflect.Type) string {
 	switch t.Kind() {
@@ -72,6 +91,9 @@ func inputTypeForKind(t reflect.Type) string {
 	case reflect.Struct:
 		if t == dateType {
 			return "date"
+		}
+		if t == decimalType {
+			return "text"
 		}
 		return "datetime-local"
 	default:
@@ -288,6 +310,9 @@ func formatFieldValue(v reflect.Value) string {
 	if d, ok := v.Interface().(model.Date); ok {
 		return d.String()
 	}
+	if d, ok := v.Interface().(model.Decimal); ok {
+		return d.String()
+	}
 	if t, ok := v.Interface().(time.Time); ok {
 		if t.IsZero() {
 			return ""
@@ -400,6 +425,9 @@ func setFieldFromString(fieldValue reflect.Value, fieldType reflect.Type, raw st
 	case reflect.Struct:
 		if fieldType == dateType {
 			return setDateFromString(fieldValue, raw)
+		}
+		if fieldType == decimalType {
+			return setDecimalFromString(fieldValue, raw)
 		}
 		if raw == "" {
 			fieldValue.Set(reflect.ValueOf(time.Time{}))

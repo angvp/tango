@@ -409,6 +409,9 @@ func (s *Store) Create(ctx context.Context, meta model.ModelMeta, dest any) erro
 	if err := validateLengths(meta, structValue, s.dialect); err != nil {
 		return err
 	}
+	if err := validateDecimals(meta, structValue); err != nil {
+		return err
+	}
 	if err := validateJSON(meta, structValue); err != nil {
 		return err
 	}
@@ -625,6 +628,9 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	structValue := value.Elem()
 
 	if err := validateLengths(meta, structValue, s.dialect); err != nil {
+		return err
+	}
+	if err := validateDecimals(meta, structValue); err != nil {
 		return err
 	}
 	if err := validateJSON(meta, structValue); err != nil {
@@ -941,6 +947,13 @@ func scanFieldsInto(scanner rowScanner, structValue reflect.Value, fields []mode
 func columnValue(field model.FieldMeta, fieldValue reflect.Value, dialect Dialect) any {
 	if field.ForeignKey != "" && fieldValue.IsZero() {
 		return nil
+	}
+	if field.Type == decimalType {
+		// validateDecimals has already refused a value that does not fit, so
+		// this writes the number at the column's scale: "12.50" for 12.5.
+		if exact, fits := columnDecimal(field, fieldValue.Interface().(model.Decimal)); fits {
+			return exact.String()
+		}
 	}
 	return argumentValue(dialect, fieldValue.Interface())
 }

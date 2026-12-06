@@ -16,7 +16,25 @@ func validateColumn(table string, c Column) error {
 	if err := validateLength(table, c.Name, c.Type, c.Length); err != nil {
 		return err
 	}
+	if err := validateDecimal(table, c); err != nil {
+		return err
+	}
 	return validateExact(table, c)
+}
+
+// validateDecimal checks that only a decimal column carries a precision and
+// scale, and that a decimal column's are within what a Decimal holds.
+func validateDecimal(table string, c Column) error {
+	if c.Type != "decimal" {
+		if c.Precision != 0 || c.Scale != 0 {
+			return fmt.Errorf("tango migration: %s.%s: a %s column cannot have a precision or scale", table, c.Name, c.Type)
+		}
+		return nil
+	}
+	if c.Precision < 1 || c.Precision > model.MaxDecimalPrecision || c.Scale < 0 || c.Scale > c.Precision {
+		return fmt.Errorf("tango migration: %s.%s: decimal needs a precision from 1 to %d and a scale from 0 to the precision, got (%d,%d)", table, c.Name, model.MaxDecimalPrecision, c.Precision, c.Scale)
+	}
+	return nil
 }
 
 func validateLength(table, column, columnType string, length int) error {
