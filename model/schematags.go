@@ -22,6 +22,12 @@ type schemaAttrs struct {
 	DefaultValue string
 	UniqueName   string
 	IndexName    string
+	// Created, Updated and Deleted are the row-lifecycle tags: a time.Time
+	// field tanGO fills on create, fills on every write, or marks when the
+	// row is soft-deleted.
+	Created bool
+	Updated bool
+	Deleted bool
 }
 
 // newSchemaOptions are the options whose presence switches a tag to strict
@@ -31,10 +37,11 @@ type schemaAttrs struct {
 var newSchemaOptions = map[string]bool{
 	"int4": true, "naive": true, "notnull": true,
 	"default": true, "unique=": true, "index=": true,
+	"created": true, "updated": true, "deleted": true,
 }
 
 var (
-	bareOptions  = map[string]bool{"pk": true, "unique": true, "index": true, "text": true, "json": true, "int4": true, "naive": true, "notnull": true}
+	bareOptions  = map[string]bool{"pk": true, "unique": true, "index": true, "text": true, "json": true, "int4": true, "naive": true, "notnull": true, "created": true, "updated": true, "deleted": true}
 	keyedOptions = map[string]bool{"fk": true, "varchar": true, "default": true, "unique": true, "index": true}
 	indexNameRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
@@ -95,7 +102,7 @@ func schemaTags(tag string, t reflect.Type, maxLength int) (schemaAttrs, error) 
 		}
 		counts[key]++
 	}
-	for _, opt := range []string{"int4", "naive", "notnull", "default", "unique=", "index="} {
+	for _, opt := range []string{"int4", "naive", "notnull", "default", "unique=", "index=", "created", "updated", "deleted"} {
 		if counts[opt] > 1 {
 			return attrs, fmt.Errorf("%s is declared more than once", strings.TrimSuffix(opt, "="))
 		}
@@ -136,6 +143,18 @@ func schemaTags(tag string, t reflect.Type, maxLength int) (schemaAttrs, error) 
 				return attrs, fmt.Errorf("notnull is redundant on a primary key: a primary key is always NOT NULL")
 			}
 			attrs.NotNull = true
+		case p.name == "created" || p.name == "updated" || p.name == "deleted":
+			if err := checkLifecycleTag(p.name, t, primaryKey); err != nil {
+				return attrs, err
+			}
+			switch p.name {
+			case "created":
+				attrs.Created = true
+			case "updated":
+				attrs.Updated = true
+			default:
+				attrs.Deleted = true
+			}
 		case p.name == "unique" && p.hasValue:
 			if err := checkIndexName(p.value); err != nil {
 				return attrs, err
@@ -147,6 +166,10 @@ func schemaTags(tag string, t reflect.Type, maxLength int) (schemaAttrs, error) 
 			}
 			attrs.IndexName = p.value
 		}
+	}
+
+	if err := checkLifecycleCombination(attrs); err != nil {
+		return attrs, err
 	}
 
 	if value, ok := tagValue(tag, "default"); ok {
@@ -243,4 +266,36 @@ func typedDefault(value string, t reflect.Type, maxLength int, int4 bool) (strin
 		return "integer", nil
 	}
 	return "", fmt.Errorf("default applies to string, bool and integer fields, not %s", t)
+}
+
+// checkLifecycleTag refuses a created, updated or deleted tag on anything but
+// a plain time.Time field: the model layer has no pointer fields, and a zero
+// time.Time is already stored as NULL.
+func checkLifecycleTag(name string, t reflect.Type, primaryKey bool) error {
+	if t != timeType {
+		return fmt.Errorf("%s applies to time.Time fields, not %s", name, t)
+	}
+	if primaryKey {
+		return fmt.Errorf("%s cannot be combined with pk: a primary key is not a lifecycle timestamp", name)
+	}
+	return nil
+}
+
+// checkLifecycleCombination refuses a field that carries more than one
+// lifecycle tag, and a deleted field declared notnull (it must hold NULL while
+// the row is live).
+func checkLifecycleCombination(attrs schemaAttrs) error {
+	count := 0
+	for _, set := range []bool{attrs.Created, attrs.Updated, attrs.Deleted} {
+		if set {
+			count++
+		}
+	}
+	if count > 1 {
+		return fmt.Errorf("created, updated and deleted cannot be combined on one field")
+	}
+	if attrs.Deleted && attrs.NotNull {
+		return fmt.Errorf("deleted cannot be notnull: a live row holds NULL in it")
+	}
+	return nil
 }

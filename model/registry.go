@@ -119,6 +119,13 @@ type FieldMeta struct {
 	// tango:"unique=name" and tango:"index=name"; "" means the derived name.
 	UniqueName string
 	IndexName  string
+	// Created, Updated and Deleted are true for a time.Time field declared
+	// tango:"created", tango:"updated" or tango:"deleted": the creation time,
+	// the last-write time and the soft-delete mark. A model has at most one
+	// field of each.
+	Created bool
+	Updated bool
+	Deleted bool
 }
 
 // Registry stores model metadata by Go type name.
@@ -242,6 +249,9 @@ func (r *Registry) Register(value any, opts ...RegisterOption) error {
 			DefaultValue: attrs.DefaultValue,
 			UniqueName:   attrs.UniqueName,
 			IndexName:    attrs.IndexName,
+			Created:      attrs.Created,
+			Updated:      attrs.Updated,
+			Deleted:      attrs.Deleted,
 		})
 	}
 
@@ -252,6 +262,10 @@ func (r *Registry) Register(value any, opts ...RegisterOption) error {
 		// exactly one primary key, as required
 	default:
 		return fmt.Errorf("%w: %q has fields %s", ErrMultiplePrimaryKeys, name, strings.Join(primaryKeyFields, ", "))
+	}
+
+	if err := checkSingleLifecycleFields(meta); err != nil {
+		return err
 	}
 
 	indexes, err := indexesFor(meta, declared.indexes)
@@ -561,4 +575,22 @@ func primaryKey(meta ModelMeta) FieldMeta {
 		}
 	}
 	return FieldMeta{}
+}
+
+// checkSingleLifecycleFields refuses a model with two created, two updated or
+// two deleted fields, naming both.
+func checkSingleLifecycleFields(meta ModelMeta) error {
+	first := map[string]string{}
+	for _, field := range meta.Fields {
+		for tag, set := range map[string]bool{"created": field.Created, "updated": field.Updated, "deleted": field.Deleted} {
+			if !set {
+				continue
+			}
+			if other, dup := first[tag]; dup {
+				return fmt.Errorf("%w: %s: both %s and %s are declared %s; a model has at most one", ErrInvalidFieldTag, meta.Name, other, field.Name, tag)
+			}
+			first[tag] = field.Name
+		}
+	}
+	return nil
 }
