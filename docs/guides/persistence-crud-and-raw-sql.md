@@ -88,6 +88,10 @@ Before this rule, a zero `time.Time` was written as year 0001 on SQLite and Post
 
 A `Where` condition compares with `=`, and `NULL` never equals anything. A zero time or zero date is not a value to compare with, so it is rejected rather than matched against `NULL`. Use `db.OpIsNull` (or `db.IsNull` in a `Filter`) to find `NULL` rows, and `db.OpIsNotNull` (or `db.IsNotNull`) to find set ones. A raw-SQL destination that needs to tell `NULL` from zero can use a pointer or `sql.Null*` field; those keep their usual meaning.
 
+## Timestamps
+
+`Create` and `Update` fill the fields tagged `created` and `updated`; see [created and updated timestamps](models-and-tags.md#created-and-updated-timestamps). `Store.UseClock(func() time.Time)` sets the clock they read, and `UseClock(nil)` restores `time.Now`. `InTx` keeps the clock.
+
 ## Raw SQL
 
 When the CRUD surface isn't enough, `Store` exposes two raw-SQL methods that reuse its scan-into-`dest` machinery:

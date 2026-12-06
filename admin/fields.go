@@ -247,6 +247,9 @@ func buildFormFields(ctx context.Context, store *db.Store, models *model.Registr
 	var fields []formField
 
 	for _, field := range orderedEditableFields(meta, opts.FieldOrder) {
+		if hiddenUntilStored(field, instance) {
+			continue
+		}
 		fc, fkResolved := buildFieldContext(ctx, store, models, adminReg, field, opts, instance, formOpts)
 		widget := widgetForField(field, opts, fc, fkResolved)
 		if _, ok := widget.(PreviewWidget); ok {
@@ -269,6 +272,16 @@ func buildFormFields(ctx context.Context, store *db.Store, models *model.Registr
 	}
 
 	return fields
+}
+
+// hiddenUntilStored reports whether the form leaves out field: one of the
+// created, updated or deleted fields that holds no value yet, which is every
+// field of a row being created. They show, read-only, once the row has them.
+func hiddenUntilStored(field model.FieldMeta, instance reflect.Value) bool {
+	if !(field.Created || field.Updated || field.Deleted) {
+		return false
+	}
+	return !instance.IsValid() || instance.FieldByName(field.Name).IsZero()
 }
 
 func formatFieldValue(v reflect.Value) string {

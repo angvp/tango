@@ -132,6 +132,8 @@ func (r *Registry) Register(value any, opts Options) error {
 		return err
 	}
 
+	opts.ReadOnly = withLifecycleFields(meta, opts.ReadOnly)
+
 	r.registrations[name] = ModelRegistration{
 		Model:   meta,
 		Options: opts,
@@ -256,4 +258,28 @@ func modelName(value any) string {
 		modelType = modelType.Elem()
 	}
 	return modelType.Name()
+}
+
+// withLifecycleFields returns readOnly plus every field the created, updated or
+// deleted tags make tanGO's to write, so the admin shows them non-editably and
+// never takes a submitted value for them. It builds a new slice and leaves the
+// caller's untouched.
+func withLifecycleFields(meta model.ModelMeta, readOnly []string) []string {
+	merged := append([]string(nil), readOnly...)
+	for _, field := range meta.Fields {
+		if !(field.Created || field.Updated || field.Deleted) {
+			continue
+		}
+		listed := false
+		for _, name := range merged {
+			if name == field.Name {
+				listed = true
+				break
+			}
+		}
+		if !listed {
+			merged = append(merged, field.Name)
+		}
+	}
+	return merged
 }

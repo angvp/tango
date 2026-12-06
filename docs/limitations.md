@@ -67,6 +67,15 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - A `--rename` of a field or model with an explicitly named index is refused, because the rename would rename that index wrongly.
 - Giving a `naive` timestamp its time zone reads the stored values as UTC.
 
+## Created and updated limits
+
+- Only `Store.Create` and `Store.Update` fill the fields. A raw `UPDATE` through `Store.Query` does not touch `updated`, and a raw `INSERT` gets the column's default instead.
+- Adding the tags to a table that has rows sets only a default: existing `NULL` values stay `NULL`.
+- The default is the database's own clock. SQLite's has millisecond precision, PostgreSQL's and MySQL's have microseconds, and a `Store` write is always microseconds.
+- The default needs MySQL 8.0.13 or newer; an older server refuses the step with a message instead of a syntax error.
+- A tag is only valid on a `time.Time` field. Pointer fields do not exist in tanGO models, so a nullable timestamp is a zero `time.Time`, stored as `NULL`.
+- A tanGO CLI older than the release that added these tags cannot read the default and fails on it; update the CLI before running `tango makemigrations`.
+
 ## Composite-index limits
 
 - Only plain ordered columns: no partial (`WHERE`), expression, included (`INCLUDE`) or descending parts, and no `NULLS NOT DISTINCT`.

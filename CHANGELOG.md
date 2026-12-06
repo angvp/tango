@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **`tango:"created"` and `tango:"updated"`**, two tags for a `time.Time` field that tanGO fills. `Store.Create` sets both to one instant, keeping a non-zero value the host set; `Store.Update` sets `updated` every time and never writes the `created` column; both are written back into the struct, in UTC truncated to microseconds. `Store.UseClock` replaces the clock for tests. The admin shows the fields read-only and leaves them out of the create form. The columns default to the current UTC time in the database, so a raw `INSERT` is stamped too, and adding a tag to a migrated model makes `tango makemigrations` write one reversible `AlterColumnDefault` step per field and nothing on the next run; rows that already exist keep their `NULL`. `Register` refuses a tag on any other type, a second `created` or `updated` in a model, both tags on one field, a primary key, and `default=` beside a tag. The default needs MySQL 8.0.13 or newer. `FieldMeta` gains `Created`, `Updated` and `Deleted` (the last is reserved for a following change). See [created and updated timestamps](docs/guides/models-and-tags.md#created-and-updated-timestamps).
+
 ## [0.11.1] - 2026-12-04
 
 ### Added

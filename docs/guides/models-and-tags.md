@@ -29,11 +29,34 @@ The `tango` struct tag takes a comma-separated list of options:
 | `naive` | A timestamp without time zone (`TIMESTAMP` on PostgreSQL). Only on a `time.Time` field. |
 | `notnull` | `NOT NULL`. Not on a primary key, which is always `NOT NULL`. |
 | `default=v` | A column default: a string, `true`/`false`, or a base-10 integer, whichever fits the field. Not on a primary key or a foreign key, and no backslash or NUL in a string. |
+| `created`, `updated` | A `time.Time` field tanGO fills: `created` once, when the row is created, and `updated` on every `Store.Create` and `Store.Update`. See [created and updated timestamps](#created-and-updated-timestamps). |
 | `unique=name`, `index=name` | The same as `unique` and `index`, with an explicit index name instead of `uniq_<table>_<column>` or `idx_<table>_<column>`. `[A-Za-z_][A-Za-z0-9_]*`, at most 63 bytes, unique across the schema. |
 | `belongs_to=Field` | A relation field: a pointer to a named struct, holding the one related row that the owner's foreign key `Field` points at. It is not a column, and it is the field's only tango option. Loaded by `Query.Preload` or `Store.Related`. See [loading related rows](relationships-and-admin-foreign-keys.md#loading-related-rows). |
 | `has_many=Field` | A relation field: a slice of named structs, holding the children whose foreign key `Field` refers back to this model. It is not a column, and it is the field's only tango option. Loaded by `Query.Preload` or `Store.RelatedMany`. See [loading related rows](relationships-and-admin-foreign-keys.md#loading-related-rows). |
 
 Combine them: `tango:"pk,unique"` is valid, though redundant (a primary key is already unique).
+
+## Created and updated timestamps
+
+Tag a `time.Time` field `created` and another `updated`, and tanGO keeps them for you:
+
+```go
+type Post struct {
+	ID        int64 `tango:"pk"`
+	Title     string
+	CreatedAt time.Time `tango:"created"`
+	UpdatedAt time.Time `tango:"updated"`
+}
+```
+
+- `Store.Create` sets both to the same instant. A value you set yourself on either field is kept, which is how you import old rows.
+- `Store.Update` sets `updated` to the current time every time, whatever the struct holds. It never writes the `created` column, so a struct built from scratch cannot erase it.
+- After either call the struct holds the stored values.
+- The instant is UTC, truncated to microseconds. `Store.UseClock` replaces the clock, so a test can make the values exact.
+- The admin shows both fields read-only on edit and leaves them out of the create form, so a row made there has them too.
+- The column gets a database default of the current UTC time, so a raw `INSERT` that leaves them out is stamped too. Adding a tag to a model you have already migrated makes `tango makemigrations` write one `AlterColumnDefault` step for each tagged field; the next run writes nothing. The step only sets the default: rows that already exist keep their `NULL`, and a backfill is yours to write.
+- A model has at most one `created` and one `updated` field, each only on a `time.Time`, never on a primary key, never both on one field, and never with `default=`. `Register` fails, naming the field, otherwise.
+- A raw `UPDATE` does not touch `updated`. See [limits](../limitations.md#created-and-updated-limits).
 
 ## Exact schema
 
