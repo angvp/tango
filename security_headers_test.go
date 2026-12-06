@@ -126,6 +126,7 @@ func TestSecurityHeadersUnsafeInlineStyleOutsideStyleSrcIsRejected(t *testing.T)
 		{"form-action", tango.CSP{FormAction: []tango.Source{tango.Self(), tango.UnsafeInlineStyle()}}},
 		{"object-src", tango.CSP{ObjectSrc: []tango.Source{tango.UnsafeInlineStyle()}}},
 		{"base-uri", tango.CSP{BaseURI: []tango.Source{tango.Self(), tango.UnsafeInlineStyle()}}},
+		{"frame-src", tango.CSP{FrameSrc: []tango.Source{tango.Self(), tango.UnsafeInlineStyle()}}},
 		{"frame-ancestors", tango.CSP{FrameAncestors: []tango.Source{tango.Self(), tango.UnsafeInlineStyle()}}},
 	}
 	for _, tt := range tests {

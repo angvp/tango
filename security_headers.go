@@ -141,6 +141,7 @@ func cloneCSP(p CSP) CSP {
 		ImgSrc:         append([]Source(nil), p.ImgSrc...),
 		FontSrc:        append([]Source(nil), p.FontSrc...),
 		ConnectSrc:     append([]Source(nil), p.ConnectSrc...),
+		FrameSrc:       append([]Source(nil), p.FrameSrc...),
 		FormAction:     append([]Source(nil), p.FormAction...),
 		ObjectSrc:      append([]Source(nil), p.ObjectSrc...),
 		BaseURI:        append([]Source(nil), p.BaseURI...),
@@ -151,12 +152,17 @@ func cloneCSP(p CSP) CSP {
 // CSP is a Content-Security-Policy built from typed directive values. The
 // package alone renders it to a header string, in one fixed directive order.
 type CSP struct {
-	DefaultSrc     []Source
-	ScriptSrc      []Source
-	StyleSrc       []Source
-	ImgSrc         []Source
-	FontSrc        []Source
-	ConnectSrc     []Source
+	DefaultSrc []Source
+	ScriptSrc  []Source
+	StyleSrc   []Source
+	ImgSrc     []Source
+	FontSrc    []Source
+	ConnectSrc []Source
+	// FrameSrc is frame-src: where a frame or iframe may load from. Without
+	// it a browser falls back to default-src, so a page that embeds one
+	// third-party frame would have to widen default-src. StrictCSP leaves it
+	// empty.
+	FrameSrc       []Source
 	FormAction     []Source
 	ObjectSrc      []Source
 	BaseURI        []Source
@@ -193,6 +199,7 @@ func (p CSP) directives() []cspDirective {
 		{"img-src", p.ImgSrc},
 		{"font-src", p.FontSrc},
 		{"connect-src", p.ConnectSrc},
+		{"frame-src", p.FrameSrc},
 		{"form-action", p.FormAction},
 		{"object-src", p.ObjectSrc},
 		{"base-uri", p.BaseURI},

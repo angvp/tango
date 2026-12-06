@@ -30,7 +30,7 @@ Place `SecurityHeaders` outside `Recoverer`, as shown above. A 500 produced by a
 
 ## Write a policy
 
-A policy is a `tango.CSP` value with one field per directive: `DefaultSrc`, `ScriptSrc`, `StyleSrc`, `ImgSrc`, `FontSrc`, `ConnectSrc`, `FormAction`, `ObjectSrc`, `BaseURI` and `FrameAncestors`. Each field is a list of typed sources:
+A policy is a `tango.CSP` value with one field per directive: `DefaultSrc`, `ScriptSrc`, `StyleSrc`, `ImgSrc`, `FontSrc`, `ConnectSrc`, `FrameSrc`, `FormAction`, `ObjectSrc`, `BaseURI` and `FrameAncestors`. Each field is a list of typed sources:
 
 | Constructor | Renders |
 | --- | --- |
@@ -192,3 +192,16 @@ From v0.8.0 the Content-Security-Policy API is part of the [Covered API](../comp
 ## Checking a policy
 
 Enable the policy on a staging deployment, then exercise each page in a browser with its developer console open. Each violation names the directive it broke. Fix the page, or loosen the policy for that one directive, before you deploy it.
+
+## Embedding a third-party frame
+
+`FrameSrc` renders `frame-src`, which says where a frame or iframe may load from. Without it a browser falls back to `child-src`, then `default-src`, so allowing one embedded origin would mean adding it to `DefaultSrc`, which also opens fonts, media and workers. `StrictCSP` leaves `FrameSrc` empty. To allow one origin, start from the baseline and set it, for example for a bot-check widget that loads a script and renders in a frame from `challenges.cloudflare.com`:
+
+```go
+policy := tango.StrictCSP()
+policy.ScriptSrc = append(policy.ScriptSrc, tango.Host("https://challenges.cloudflare.com"))
+policy.FrameSrc = []tango.Source{tango.Host("https://challenges.cloudflare.com")}
+formRoutes := tango.SecurityHeaders(tango.WithContentSecurityPolicy(policy))
+```
+
+Check the provider's current documentation for the origins it needs. `child-src`, `media-src`, `worker-src` and `manifest-src` are not available yet; the admin's own policy does not use frames and is unchanged.
