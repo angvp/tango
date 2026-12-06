@@ -55,7 +55,7 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - No cleanup of existing orphan objects, and no listing. A failed delete of a replaced object is logged and leaves an orphan.
 - Two staff users editing one row at once is last-writer-wins on the file key; the other's object is left behind.
 - A form shown again after an error does not keep the file that was picked.
-- No per-page permissions: every admin page is open to any staff account, and no `robots.txt` is added.
+- No per-page permissions: every admin page is open to any staff account, and the admin adds no `robots.txt` of its own; `seo.Robots` disallows `/admin/` for you (see [sitemap, robots.txt and structured data](guides/seo.md)).
 - The local fallback store is for development: it loses files on an ephemeral disk and is per instance, so `tango check` fails while a file field uses it.
 
 ## Exact-schema limits

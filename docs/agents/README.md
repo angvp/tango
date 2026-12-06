@@ -22,6 +22,8 @@ Read in this order:
 - Reusable package: `reusable-apps.md`.
 - Request cross-cutting concern: `middleware.md`; use `ratelimit.md` for quotas and `observability.md` for logs/metrics.
 - Security headers, a Content-Security-Policy, or inline script and style under a nonce, including the admin under a policy: `content-security-policy.md`; pair with `middleware.md`.
+- A host-owned HTML form that needs CSRF protection, with or without login: see `middleware.md` ("CSRF For Host Forms") and `docs/guides/csrf.md`.
+- `sitemap.xml`, `robots.txt`, hreflang alternates or JSON-LD: `seo.md`.
 - An operational overview at `/admin/` (database and migration status, recent request and job activity): `admin-dashboard.md`; pair with `observability.md`.
 - Publishing or exporting an OpenAPI document or Swagger UI for the routes: `openapi.md`.
 - Locale-aware text: `i18n.md`.
