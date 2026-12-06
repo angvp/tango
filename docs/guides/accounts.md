@@ -66,7 +66,7 @@ config := tango.Config{
 
 Both `register` and `login` accept a `next` query parameter/form value, validated against any same-origin path (not restricted to `/accounts/`, since accounts's login can be reached from protecting any page across your site) — an off-site or malformed `next` falls back to `/`.
 
-Both endpoints are CSRF-protected and rate-limited (a small per-IP, in-memory limiter — not distributed, no CAPTCHA, no configurable policy).
+Both endpoints are CSRF-protected (for your own forms, see [CSRF protection for your own forms](csrf.md)) and rate-limited (a small per-IP, in-memory limiter — not distributed, no CAPTCHA, no configurable policy).
 
 ## Translating the pages
 

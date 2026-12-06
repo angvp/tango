@@ -18,6 +18,7 @@ sqlite-only ./cache
 sqlite-only ./cache/local
 sqlite-only ./cachetest
 sqlite-only ./cmd/tango
+sqlite-only ./csrf
 sensitive ./db
 sqlite-only ./i18n
 sqlite-only ./i18n/i18ntest
