@@ -76,6 +76,15 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - A tag is only valid on a `time.Time` field. Pointer fields do not exist in tanGO models, so a nullable timestamp is a zero `time.Time`, stored as `NULL`.
 - A tanGO CLI older than the release that added these tags cannot read the default and fails on it; update the CLI before running `tango makemigrations`.
 
+## Soft-delete limits
+
+- A marked row keeps its unique values and its place in unique tuples, so a new row cannot reuse them until the old one is purged with `Store.HardDelete`. Partial unique indexes are not available.
+- `Store.Query`, `QueryRow` and any SQL you write yourself see marked rows; only the typed reads leave them out.
+- Every read adds `deleted IS NULL`. tanGO does not index the column; add `tango:"index"` on a large table.
+- The cascade follows foreign keys between registered models and needs `Store.UseModels`. A referencing model without a `deleted` field makes `Delete` return `db.ErrHasDependents`.
+- `Delete` and `Restore` change only the `deleted` field: they do not touch an `updated` field.
+- The admin's changelist lists live rows only and its delete marks the row; it has no trash view or restore action yet.
+
 ## Composite-index limits
 
 - Only plain ordered columns: no partial (`WHERE`), expression, included (`INCLUDE`) or descending parts, and no `NULLS NOT DISTINCT`.

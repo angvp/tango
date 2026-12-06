@@ -30,6 +30,7 @@ The `tango` struct tag takes a comma-separated list of options:
 | `notnull` | `NOT NULL`. Not on a primary key, which is always `NOT NULL`. |
 | `default=v` | A column default: a string, `true`/`false`, or a base-10 integer, whichever fits the field. Not on a primary key or a foreign key, and no backslash or NUL in a string. |
 | `created`, `updated` | A `time.Time` field tanGO fills: `created` once, when the row is created, and `updated` on every `Store.Create` and `Store.Update`. See [created and updated timestamps](#created-and-updated-timestamps). |
+| `deleted` | A `time.Time` field that marks the row as soft-deleted: `Store.Delete` sets it instead of removing the row, and every read leaves marked rows out. See [soft delete](#soft-delete). |
 | `unique=name`, `index=name` | The same as `unique` and `index`, with an explicit index name instead of `uniq_<table>_<column>` or `idx_<table>_<column>`. `[A-Za-z_][A-Za-z0-9_]*`, at most 63 bytes, unique across the schema. |
 | `belongs_to=Field` | A relation field: a pointer to a named struct, holding the one related row that the owner's foreign key `Field` points at. It is not a column, and it is the field's only tango option. Loaded by `Query.Preload` or `Store.Related`. See [loading related rows](relationships-and-admin-foreign-keys.md#loading-related-rows). |
 | `has_many=Field` | A relation field: a slice of named structs, holding the children whose foreign key `Field` refers back to this model. It is not a column, and it is the field's only tango option. Loaded by `Query.Preload` or `Store.RelatedMany`. See [loading related rows](relationships-and-admin-foreign-keys.md#loading-related-rows). |
@@ -57,6 +58,24 @@ type Post struct {
 - The column gets a database default of the current UTC time, so a raw `INSERT` that leaves them out is stamped too. Adding a tag to a model you have already migrated makes `tango makemigrations` write one `AlterColumnDefault` step for each tagged field; the next run writes nothing. The step only sets the default: rows that already exist keep their `NULL`, and a backfill is yours to write.
 - A model has at most one `created` and one `updated` field, each only on a `time.Time`, never on a primary key, never both on one field, and never with `default=`. `Register` fails, naming the field, otherwise.
 - A raw `UPDATE` does not touch `updated`. See [limits](../limitations.md#created-and-updated-limits).
+
+## Soft delete
+
+Tag one `time.Time` field `deleted`, and `Store.Delete` marks the row instead of removing it:
+
+```go
+type Post struct {
+	ID        int64 `tango:"pk"`
+	Title     string
+	DeletedAt time.Time `tango:"deleted"`
+}
+```
+
+- The field holds the instant of the delete in UTC, and `NULL` while the row is live. `Register` fails, naming the field, for any other type, a second `deleted` field, a field that also carries `created`, `updated` or `pk`, a `notnull` field, or `default=`.
+- `Get`, `List`, `First`, `Exists`, `Count`, `Related`, `RelatedMany` and `Preload` leave marked rows out. `Query.Deleted` asks for `db.IncludeDeleted` or `db.OnlyDeleted`. See [persistence](persistence-crud-and-raw-sql.md#soft-delete).
+- The tag changes no column and adds no default, so adding it to a migrated model generates no migration. Put an index on the column on a large table: every read now filters on it, and `tango:"index"` on the field is good practice.
+- A marked row keeps its unique values, so a new row cannot reuse them. Purge the old one with `Store.HardDelete` first. See [limits](../limitations.md#soft-delete-limits).
+- The admin shows the field read-only, and its changelist lists live rows only.
 
 ## Exact schema
 

@@ -172,6 +172,11 @@ func schemaTags(tag string, t reflect.Type, maxLength int) (schemaAttrs, error) 
 		return attrs, err
 	}
 
+	if attrs.Deleted {
+		if _, hasDefault := tagValue(tag, "default"); hasDefault {
+			return attrs, fmt.Errorf("deleted cannot carry default=: a live row holds NULL in it")
+		}
+	}
 	if attrs.Created || attrs.Updated {
 		if _, hasDefault := tagValue(tag, "default"); hasDefault {
 			return attrs, fmt.Errorf("created and updated carry their own default and cannot be combined with default=")

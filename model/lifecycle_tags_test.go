@@ -98,6 +98,10 @@ func TestLifecycleTagsAreRefused(t *testing.T) {
 		ID int       `tango:"pk"`
 		A  time.Time `tango:"deleted,notnull"`
 	}
+	type DeletedWithDefault struct {
+		ID int       `tango:"pk"`
+		A  time.Time `tango:"deleted,default=x"`
+	}
 	type PrimaryKeyCreated struct {
 		ID time.Time `tango:"pk,created"`
 	}
@@ -119,6 +123,7 @@ func TestLifecycleTagsAreRefused(t *testing.T) {
 		{"created and updated on one field", CreatedAndUpdated{}, "CreatedAndUpdated.A"},
 		{"created and deleted on one field", CreatedAndDeleted{}, "CreatedAndDeleted.A"},
 		{"deleted notnull", DeletedNotNull{}, "DeletedNotNull.A"},
+		{"deleted with a default", DeletedWithDefault{}, "DeletedWithDefault.A"},
 		{"primary key", PrimaryKeyCreated{}, "PrimaryKeyCreated.ID"},
 		{"tag with a value", WithValue{}, "WithValue.A"},
 	}

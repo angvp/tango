@@ -16,7 +16,8 @@ Every method takes the model's `model.ModelMeta` (from `registry.Models().Get("P
 - **`First(ctx, meta, query db.Query, dest *T) error`** — the first matching row into `dest`, a pointer to one model struct. With no `OrderBy` it orders by the primary key, so the answer is deterministic; `Offset` is honoured, `Limit` is ignored. No match returns `db.ErrNotFound` (wrapped, naming the model), and `dest` is left untouched on any error.
 - **`Exists(ctx, meta, query db.Query) (bool, error)`** — whether any row matches; `Limit`, `Offset` and `OrderBy` are ignored.
 - **`Update(ctx, meta, dest any) error`** — writes `dest`'s current field values to the row matching its primary key. Returns `db.ErrNotFound` if no row matches.
-- **`Delete(ctx, meta, pk any) error`** — deletes the row matching `pk`. Returns `db.ErrNotFound` if no row matches.
+- **`Delete(ctx, meta, pk any) error`** — deletes the row matching `pk`. Returns `db.ErrNotFound` if no row matches. On a model with a `deleted` field it marks the row instead; see [soft delete](#soft-delete).
+- **`HardDelete(ctx, meta, pk any) error`** and **`Restore(ctx, meta, pk any) error`** — for a model with a `deleted` field: remove the row for good, or unmark it. See [soft delete](#soft-delete).
 
 Table and column names are derived automatically (snake_case of the Go type/field names) — you never configure this mapping.
 
@@ -87,6 +88,19 @@ Before this rule, a zero `time.Time` was written as year 0001 on SQLite and Post
 `model.Date` is a calendar date with no time of day and no zone. It is stored as `DATE`, and its zero value means no date. Several zero dates are several `NULL` values, and they do not conflict under a `unique` constraint.
 
 A `Where` condition compares with `=`, and `NULL` never equals anything. A zero time or zero date is not a value to compare with, so it is rejected rather than matched against `NULL`. Use `db.OpIsNull` (or `db.IsNull` in a `Filter`) to find `NULL` rows, and `db.OpIsNotNull` (or `db.IsNotNull`) to find set ones. A raw-SQL destination that needs to tell `NULL` from zero can use a pointer or `sql.Null*` field; those keep their usual meaning.
+
+## Soft delete
+
+A model with a `tango:"deleted"` field (see [soft delete](models-and-tags.md#soft-delete)) is deleted by marking:
+
+- `Delete` sets the field to the `Store` clock's instant and the row disappears from every read. A row that is missing or already marked is `db.ErrNotFound`.
+- `Restore` clears the mark. A row that is live or missing is `db.ErrNotFound`.
+- `HardDelete` removes the row for good, marked or not, and is how you purge. On a model without the field, `HardDelete` and `Restore` return an error saying so, and `Delete` removes the row as it always has.
+- `Get` of a marked row is `db.ErrNotFound`. To read one, ask `First` with `Query{Deleted: db.IncludeDeleted}` and a key condition. `db.OnlyDeleted` lists the marked rows alone, for a trash view. A model without the field ignores `IncludeDeleted` and refuses `OnlyDeleted` with a `*db.QueryError`.
+- With `UseModels`, `Delete` also marks, recursively and with the same instant, the live rows that reference the row. If a referencing row belongs to a model without a `deleted` field, `Delete` returns `db.ErrHasDependents` and changes nothing: it will not remove rows for good behind a reversible delete. `Restore` unmarks the row and the rows marked with exactly its instant, and leaves the ones deleted earlier on their own. `HardDelete` cascades physically, through marked rows too. Without `UseModels` nothing cascades.
+- `Create` and `Update` treat a marked parent as missing (`db.ErrInvalidForeignKey`), and `Restore` of a row whose parent is still marked is refused the same way.
+- `Preload`, `Related` and `RelatedMany` leave marked rows out whatever `Query.Deleted` says, so a live row whose parent is marked loads with no parent.
+- `Store.Query` and `QueryRow` are raw SQL: they see marked rows.
 
 ## Timestamps
 
