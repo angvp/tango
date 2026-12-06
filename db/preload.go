@@ -142,7 +142,7 @@ func (s *Store) withPreloadTx(ctx context.Context, tree preloadTree, read func(*
 			err = errors.Join(err, fmt.Errorf("roll back preload read: %w", rbErr))
 		}
 	}()
-	if err := read(&Store{db: s.db, tx: tx, dialect: s.dialect, models: s.models}); err != nil {
+	if err := read(&Store{db: s.db, tx: tx, dialect: s.dialect, models: s.models, clock: s.clock}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

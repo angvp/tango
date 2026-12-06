@@ -143,6 +143,7 @@ type Store struct {
 	tx      *sql.Tx // set on the Store InTx hands its callback
 	dialect Dialect
 	models  *model.Registry
+	clock   func() time.Time // nil means time.Now
 }
 
 // conn is where the Store's statements run: the transaction on a Store
@@ -184,7 +185,7 @@ func (s *Store) InTx(ctx context.Context, fn func(tx *Store) error) (err error) 
 			panic(r)
 		}
 	}()
-	bound := &Store{db: s.db, tx: tx, dialect: s.dialect, models: s.models}
+	bound := &Store{db: s.db, tx: tx, dialect: s.dialect, models: s.models, clock: s.clock}
 	if err := fn(bound); err != nil {
 		_ = tx.Rollback()
 		return err
@@ -211,6 +212,24 @@ func NewStore(sqlDB *sql.DB, dialect Dialect) *Store {
 // Registry/Serve flow get cascading deletes with no code change.
 func (s *Store) UseModels(models *model.Registry) {
 	s.models = models
+}
+
+// UseClock sets the clock Store reads for the created, updated and deleted
+// lifecycle tags, so a test can make them deterministic. A nil clock restores
+// time.Now. Store converts what the clock returns to UTC and truncates it to
+// microseconds, the precision of every dialect's time column.
+func (s *Store) UseClock(clock func() time.Time) {
+	s.clock = clock
+}
+
+// now is the instant a lifecycle tag records: the Store's clock in UTC,
+// truncated to microseconds.
+func (s *Store) now() time.Time {
+	read := s.clock
+	if read == nil {
+		read = time.Now
+	}
+	return read().UTC().Truncate(time.Microsecond)
 }
 
 // execer is the subset of *sql.DB / *sql.Tx that Delete's cascade needs, so
@@ -384,6 +403,9 @@ func (s *Store) Create(ctx context.Context, meta model.ModelMeta, dest any) erro
 		return err
 	}
 	if err := s.validateForeignKeys(ctx, meta, structValue); err != nil {
+		return err
+	}
+	if err := fillCreateTimestamps(meta, structValue, s.now()); err != nil {
 		return err
 	}
 
@@ -598,6 +620,9 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	if err := s.validateForeignKeys(ctx, meta, structValue); err != nil {
 		return err
 	}
+	if err := fillUpdateTimestamp(meta, structValue, s.now()); err != nil {
+		return err
+	}
 
 	primaryKeyField, err := findPrimaryKeyField(meta)
 	if err != nil {
@@ -608,8 +633,8 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	var assignments []string
 	var args []any
 	for _, field := range meta.Fields {
-		if field.PrimaryKey {
-			continue
+		if field.PrimaryKey || field.Created {
+			continue // a creation time is written once, by Create
 		}
 		fieldValue := structValue.FieldByName(field.Name)
 		if !fieldValue.IsValid() {
