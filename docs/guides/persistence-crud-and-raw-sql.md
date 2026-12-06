@@ -106,6 +106,28 @@ A model with a `tango:"deleted"` field (see [soft delete](models-and-tags.md#sof
 
 `Create` and `Update` fill the fields tagged `created` and `updated`; see [created and updated timestamps](models-and-tags.md#created-and-updated-timestamps). `Store.UseClock(func() time.Time)` sets the clock they read, and `UseClock(nil)` restores `time.Now`. `InTx` keeps the clock.
 
+## Sums and counts per key
+
+`Store.Sum` and `Store.GroupBy` cover the two aggregate reads most apps need, without SQL:
+
+```go
+// Tickets sold for one event.
+sold, err := store.Sum(ctx, orderMeta, "Quantity", db.Query{Where: []db.Condition{
+	{Field: "EventID", Op: db.OpEq, Value: eventID},
+	{Field: "Status", Op: db.OpEq, Value: "paid"},
+}})
+
+// Rows and tickets per event, in key order.
+groups, err := store.GroupBy(ctx, orderMeta, "EventID", "Quantity", db.Query{})
+for _, g := range groups {
+	fmt.Println(g.Key, g.Count, g.Sum) // g.Key has the field's Go type
+}
+```
+
+Both take the same `Query` as `Count` (`Where`, `Any`, `Filter`, `Deleted`), so soft-deleted rows are left out unless you ask for them. The summed field must be a stored integer column: a float is refused with `ErrInvalidQuery` because float sums are not exact, and money belongs in integer cents. `Sum` over no rows is 0. `GroupBy` with an empty sum field only counts, and returns groups in ascending key order. A count with a hold that expires (rows with an `ExpiresAt` after now) is an ordinary `Where` condition.
+
+A join, a second grouping field, an average, a `HAVING` or a sum over a related model's column is `Store.Query` below. Many-to-many stays out: model the link as its own table with two foreign keys.
+
 ## Raw SQL
 
 When the CRUD surface isn't enough, `Store` exposes two raw-SQL methods that reuse its scan-into-`dest` machinery:

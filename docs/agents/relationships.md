@@ -43,6 +43,7 @@ Canonical relation declarations: `examples/api-with-admin/apps/posts/models.go` 
 
 - Do not use an unregistered target model name.
 - Do not assume FK fields automatically create custom joins or serializers.
+- For "total per foreign key" (tickets sold per event) use `Store.Sum` and `Store.GroupBy` with a `Query`, which respects soft delete; anything with a join is `Store.Query`.
 - Do not bypass `db.Store` referential checks unless raw SQL is genuinely needed.
 - Do not write a relation field. `Create` and `Update` ignore it; set the foreign key instead.
 - Do not combine `belongs_to` or `has_many` with another `tango` option: `Register` refuses it with `model.ErrInvalidRelation`. Do not give a key a named type that differs from the primary key type, such as `type AuthorID int64` for an `int64` key: the startup check refuses it with `model.ErrInvalidRelation`.
