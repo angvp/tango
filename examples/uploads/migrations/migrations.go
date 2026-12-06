@@ -43,4 +43,12 @@ var Migrations = []migration.Migration{
 			migration.DropTable{Table: "folder"},
 		},
 	},
+	{App: "documents", Name: "0005_auto_20261206163048", Reversible: true,
+		Up: []migration.Step{
+			migration.AlterColumnDefault{Table: "document", Column: "created_at", DefaultKind: "now", DefaultValue: ""},
+		},
+		Down: []migration.Step{
+			migration.AlterColumnDefault{Table: "document", Column: "created_at"},
+		},
+	},
 }

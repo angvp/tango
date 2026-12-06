@@ -27,8 +27,8 @@ type Document struct {
 	Name        string `tango:"varchar=255"`
 	ContentType string `tango:"varchar=100"`
 	Size        int64
-	SHA256      string `tango:"varchar=64"`
-	CreatedAt   time.Time
+	SHA256      string    `tango:"varchar=64"`
+	CreatedAt   time.Time `tango:"created"`
 }
 
 // Limits are the host's rules for an upload.

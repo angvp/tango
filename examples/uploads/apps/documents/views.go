@@ -99,7 +99,7 @@ func (h *handlers) upload(ctx *tango.Context) error {
 
 	doc := Document{
 		OwnerID: owner, Key: file.Key, Name: file.Filename, ContentType: file.ContentType,
-		Size: file.Size, SHA256: file.SHA256, CreatedAt: time.Now().UTC(),
+		Size: file.Size, SHA256: file.SHA256,
 	}
 	err = h.store.InTx(ctx.Context(), func(tx *db.Store) error {
 		return tx.Create(ctx.Context(), h.meta, &doc)
