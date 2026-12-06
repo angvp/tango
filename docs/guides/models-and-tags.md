@@ -194,6 +194,42 @@ A `model.Date` field takes the `unique` and `index` tags. It cannot take `pk`: r
 
 Anything else — including an embedded/anonymous struct field — fails `Register` with a clear error identifying the offending field. Foreign keys are supported with `fk=Model`, and relation fields with `belongs_to=Field` and `has_many=Field`; see [relationships](relationships-and-admin-foreign-keys.md). Joins are written as raw SQL with `Store.Query` or `Store.QueryRow`.
 
+## Money and exact decimals
+
+tanGO has no decimal type. Store money as an integer count of the currency's smallest unit (cents) in an `int64` field, with the currency in a separate `string` field when a model holds more than one. An integer column round-trips exactly on SQLite, PostgreSQL and MySQL, sums and compares in SQL without a cast, and never passes through `float64`, which cannot hold 0.10 exactly.
+
+```go
+type Ticket struct {
+	ID         int64  `tango:"pk"`
+	PriceCents int64  `tango:"notnull,default=0"`
+	Currency   string `tango:"varchar=3,notnull,default=CAD"`
+}
+```
+
+Rules to keep:
+
+- Convert at the edge. Parse "12.34" into 1234 when you read input, and format 1234 as "12.34" when you print. Do the arithmetic on integers in between.
+- Round once, in your own code, with an explicit rule (half away from zero is the usual one for prices). Multiply before you divide: `cents * percent / 100`, never `float64(cents) * 0.13`.
+- Keep the currency next to the amount. Never add amounts of different currencies.
+- Divide by 10^2 only for two-decimal currencies; JPY has none and KWD has three. Keep the exponent in one place.
+
+The changelist shows the raw integer by default. Add a synthetic column with `Options.Display` to show it as money:
+
+```go
+admin.Options{
+	ListDisplay: []string{"ID", "Price"},
+	Labels:      map[string]string{"Price": "Price"},
+	Display: map[string]admin.DisplayFunc{
+		"Price": func(_ context.Context, row any) admin.Display {
+			t := row.(*Ticket)
+			return admin.Display{Text: fmt.Sprintf("%d.%02d %s", t.PriceCents/100, t.PriceCents%100, t.Currency)}
+		},
+	},
+}
+```
+
+A legacy `DECIMAL(10,2)` column cannot be mapped to a model field without going through `float64`, so a model that owns such a column should either migrate it to integer cents or leave the column out of the model and read it with `Store.Query` and `CAST`. This was a decision, not an omission: a fixed-point type would need its own column type, default, migration step, admin widget and OpenAPI schema on three dialects, and the integer convention covers every case the first consumer has.
+
 ## Naming
 
 `ModelMeta.Name` is the Go type's name exactly as declared (`"Post"`, not `"post"`) — this is the key you pass to `registry.Models().Get(name)` and the value that appears in `tango_migrations.app`-adjacent bookkeeping. Table and column names are a separate, automatic derivation: `db.ColumnName` lowercases and snake_cases both (`Post` → `post` table, `CreatedAt` → `created_at` column). You never see or configure this mapping directly — it's applied consistently by `db.Store` and the migration generator.
