@@ -151,7 +151,7 @@ func TestRelationsFollowTheLoadedModelsTag(t *testing.T) {
 	ctx := context.Background()
 
 	live := parent{Name: "live"}
-	gone := parent{Name: "gone", DeletedAt: someDay}
+	gone := parent{Name: "gone"}
 	for _, p := range []*parent{&live, &gone} {
 		if err := store.Create(ctx, parentMeta, p); err != nil {
 			t.Fatalf("Create parent: %v", err)
@@ -166,6 +166,11 @@ func TestRelationsFollowTheLoadedModelsTag(t *testing.T) {
 		if err := store.Create(ctx, childMeta, &c); err != nil {
 			t.Fatalf("Create child: %v", err)
 		}
+	}
+
+	// A store without UseModels marks the parent and leaves its child alone.
+	if err := db.NewStore(sqlDB, dialect).Delete(ctx, parentMeta, gone.ID); err != nil {
+		t.Fatalf("Delete parent: %v", err)
 	}
 
 	var parents []parent

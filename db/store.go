@@ -377,6 +377,9 @@ func (s *Store) validateForeignKeys(ctx context.Context, meta model.ModelMeta, s
 			s.ident(relatedPKField.Name),
 			placeholder(s.dialect, 1),
 		)
+		if deleted, tagged := deletedField(relatedMeta); tagged {
+			query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted parent counts as missing
+		}
 
 		var exists int
 		err = s.conn().QueryRowContext(ctx, query, fieldValue.Interface()).Scan(&exists)

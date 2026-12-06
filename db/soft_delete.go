@@ -204,6 +204,9 @@ func (s *Store) Restore(ctx context.Context, meta model.ModelMeta, pk any) error
 			return fmt.Errorf("%w: %v", ErrNotFound, pk)
 		}
 		if s.models != nil {
+			if err := s.checkParentsAreLive(ctx, tx, meta, pkField, pk); err != nil {
+				return err
+			}
 			visited := map[string]bool{cascadeKey(meta.Name, pk): true}
 			if err := s.restoreCascade(ctx, tx, meta, field, pkField, pk, visited); err != nil {
 				return err
@@ -314,4 +317,45 @@ func (s *Store) referencingPrimaryKeysWhere(ctx context.Context, tx execer, othe
 		pks = append(pks, v)
 	}
 	return pks, rows.Err()
+}
+
+// checkParentsAreLive refuses to restore a row while a row it references is
+// still soft-deleted, so a visible row never points at a hidden one. It is the
+// check Create and Update make, with the same ErrInvalidForeignKey.
+func (s *Store) checkParentsAreLive(ctx context.Context, tx execer, meta model.ModelMeta, pkField model.FieldMeta, pk any) error {
+	for _, field := range meta.Fields {
+		if field.ForeignKey == "" {
+			continue
+		}
+		parent, ok := s.models.Get(field.ForeignKey)
+		if !ok {
+			continue
+		}
+		parentDeleted, tagged := deletedField(parent)
+		parentPK, err := findPrimaryKeyField(parent)
+		if !tagged || err != nil {
+			continue
+		}
+		query := fmt.Sprintf(
+			"SELECT 1 FROM %s p WHERE p.%s IS NOT NULL AND EXISTS (SELECT 1 FROM %s c WHERE c.%s = %s AND c.%s = p.%s)",
+			s.ident(parent.Name), s.ident(parentDeleted.Name),
+			s.ident(meta.Name), s.ident(pkField.Name), placeholder(s.dialect, 1), s.ident(field.Name), s.ident(parentPK.Name),
+		)
+		rows, err := tx.QueryContext(ctx, query, pk)
+		if err != nil {
+			return err
+		}
+		found := rows.Next()
+		closeErr := rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if found {
+			return fmt.Errorf("%w: %s.%s references soft-deleted %s", ErrInvalidForeignKey, meta.Name, field.Name, field.ForeignKey)
+		}
+	}
+	return nil
 }
