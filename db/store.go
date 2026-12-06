@@ -683,7 +683,20 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 // cascades: every row of every other registered model that references this
 // one via a foreign key field is deleted first (recursively), all inside one
 // transaction, before the target row itself is removed. See UseModels.
+//
+// A model with a tango:"deleted" field is soft-deleted instead: the row is
+// marked, not removed, and the cascade marks the rows that reference it. See
+// softDelete, Restore and HardDelete.
 func (s *Store) Delete(ctx context.Context, meta model.ModelMeta, pk any) error {
+	if field, tagged := deletedField(meta); tagged {
+		return s.softDelete(ctx, meta, field, pk)
+	}
+	return s.hardDelete(ctx, meta, pk)
+}
+
+// hardDelete is the physical delete Delete has always done: the row and, with
+// UseModels, every row that references it, whether or not it is soft-deleted.
+func (s *Store) hardDelete(ctx context.Context, meta model.ModelMeta, pk any) error {
 	pkField, err := findPrimaryKeyField(meta)
 	if err != nil {
 		return err
