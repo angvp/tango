@@ -22,9 +22,10 @@ type Customers struct {
 // Invoices is the invoices table. PaidAt is nullable: an unpaid invoice has
 // none, and tango stores a zero time as NULL.
 type Invoices struct {
-	ID          int        `tango:"pk,int4"`
-	CustomerID  int        `tango:"int4,fk=Customers,notnull,index=idx_invoices_customer_id"`
-	AmountCents int        `tango:"int4,notnull,default=0"`
-	IssuedOn    model.Date `tango:"notnull"`
-	PaidAt      time.Time  `tango:"naive"`
+	ID          int           `tango:"pk,int4"`
+	CustomerID  int           `tango:"int4,fk=Customers,notnull,index=idx_invoices_customer_id"`
+	AmountCents int           `tango:"int4,notnull,default=0"`
+	Tax         model.Decimal `tango:"decimal=10:2,notnull,default=0"`
+	IssuedOn    model.Date    `tango:"notnull"`
+	PaidAt      time.Time     `tango:"naive"`
 }

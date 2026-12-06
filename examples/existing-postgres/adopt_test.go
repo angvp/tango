@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -178,7 +179,7 @@ func TestAnExistingDatabaseAdoptsTheBaselineWithoutRunningIt(t *testing.T) {
 	if _, err := sqlDB.Exec(`INSERT INTO customers (name, email, since, created_at) VALUES ('Ada', 'ada@example.com', '2019-03-04', '2019-03-04 10:00:00')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlDB.Exec(`INSERT INTO invoices (customer_id, amount_cents, issued_on) VALUES (1, 1250, '2024-02-29')`); err != nil {
+	if _, err := sqlDB.Exec(`INSERT INTO invoices (customer_id, amount_cents, tax, issued_on) VALUES (1, 1250, 1.63, '2024-02-29'), (1, 800, 0.10, '2024-03-01'), (1, 100, 0.20, '2024-03-02')`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -223,7 +224,30 @@ func TestAnExistingDatabaseAdoptsTheBaselineWithoutRunningIt(t *testing.T) {
 	if err := store.List(ctx, invoicesMeta, db.Query{}, &invoices); err != nil {
 		t.Fatal(err)
 	}
-	if len(invoices) != 1 || !invoices[0].PaidAt.IsZero() || invoices[0].IssuedOn.String() != "2024-02-29" {
-		t.Fatalf("invoices = %+v, want one unpaid invoice issued 2024-02-29", invoices)
+	if len(invoices) != 3 || !invoices[0].PaidAt.IsZero() || invoices[0].IssuedOn.String() != "2024-02-29" {
+		t.Fatalf("invoices = %+v, want three unpaid invoices, the first issued 2024-02-29", invoices)
+	}
+	// The legacy numeric(10,2) column reads back exactly, and adds exactly.
+	if got := invoices[0].Tax.String(); got != "1.63" {
+		t.Errorf("Tax = %q, want 1.63", got)
+	}
+	total, err := store.SumDecimal(ctx, invoicesMeta, "Tax", db.Query{})
+	if err != nil || total.String() != "1.93" {
+		t.Errorf("SumDecimal(Tax) = %v, %v; want 1.93", total, err)
+	}
+	// A write goes back to the same column at its scale, and one it cannot
+	// hold is refused before the database sees it.
+	extra := ledger.Invoices{CustomerID: 1, Tax: model.MustDecimal("2.5"), IssuedOn: model.MustDate(2024, 4, 1)}
+	if err := store.Create(ctx, invoicesMeta, &extra); err != nil {
+		t.Fatalf("create with a decimal tax: %v", err)
+	}
+	var stored string
+	if err := sqlDB.QueryRow(`SELECT tax::text FROM invoices WHERE id = $1`, extra.ID).Scan(&stored); err != nil || stored != "2.50" {
+		t.Errorf("stored tax = %q, %v; want 2.50", stored, err)
+	}
+	extra.ID = 0
+	extra.Tax = model.MustDecimal("1.005")
+	if err := store.Create(ctx, invoicesMeta, &extra); !errors.Is(err, db.ErrDecimalOutOfRange) {
+		t.Errorf("tax 1.005 err = %v, want ErrDecimalOutOfRange", err)
 	}
 }

@@ -1,6 +1,6 @@
 # Adopting an existing PostgreSQL database
 
-A billing database that already exists, taken over by tanGO without changing it. `legacy.sql` is that database as an older tool created it: `SERIAL` keys, `timestamp without time zone`, `NOT NULL`, column defaults, a `date` column and explicitly named indexes. The models in `ledger/models.go` describe it exactly, with the tags that make that possible:
+A billing database that already exists, taken over by tanGO without changing it. `legacy.sql` is that database as an older tool created it: `SERIAL` keys, `timestamp without time zone`, `NOT NULL`, column defaults, a `date` column, a `numeric(10,2)` column and explicitly named indexes. The models in `ledger/models.go` describe it exactly, with the tags that make that possible:
 
 | In `legacy.sql` | In the model |
 |---|---|
@@ -9,6 +9,7 @@ A billing database that already exists, taken over by tanGO without changing it.
 | `NOT NULL`, `DEFAULT 'standard'` | `tango:"notnull,default=standard"` |
 | `CREATE UNIQUE INDEX idx_customers_email` | `tango:"unique=idx_customers_email"` |
 | a `date` column | a `model.Date` field |
+| `numeric(10,2) NOT NULL DEFAULT 0` | a `model.Decimal` field, `tango:"decimal=10:2,notnull,default=0"` |
 
 `tango makemigrations` wrote `migrations/` from those models. The `ledger` migration in it rebuilds `legacy.sql` column for column, and a replay of the migrations compared with the models finds nothing to change, so adopting the database does not mean altering it. See [exact schema](../../docs/guides/models-and-tags.md#exact-schema) and the [migrations guide](../../docs/guides/migrations.md#exact-schema-changes).
 
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS tango_migrations (
     PRIMARY KEY (app, name)
 );
 INSERT INTO tango_migrations (app, name, applied_at)
-VALUES ('ledger', '0002_auto_20261122210957', now())
+VALUES ('ledger', '0002_auto_20261206173301', now())
 ON CONFLICT (app, name) DO NOTHING;
 SQL
 
