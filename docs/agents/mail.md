@@ -15,7 +15,8 @@ Canonical files: `mail/mail.go`, `mail/smtp.go`, `mail/writer.go`, and `mail/mai
 - A custom `Sender` must return promptly once `ctx` is done.
 - Tests: use `&mailtest.Sender{}` and read `Messages()`; set `Err` to simulate a failing relay.
 - `From` is application configuration, not an environment variable.
-- HTML: set `Message.HTML` and keep `Text` (required with it). An inline image is an `Attachment` with a bare `ContentID`, referenced as `cid:ID`. Escape HTML you build with `html/template`. One recipient per `Message`: loop to send to several.
+- HTML: set `Message.HTML` and keep `Text` (required with it). An inline image is an `Attachment` with a bare `ContentID`, referenced as `cid:ID`; a `ContentID` without `HTML` is refused. Escape HTML you build with `html/template`. One recipient per `Message`: loop to send to several.
+- Attachments: `Attachment.Data` is a `[]byte` held in memory. By default all of a message's attachments may total 10 MiB raw (`mail.WithMaxAttachmentSize(n)` changes it; over it is `mail.ErrMessageTooLarge`), and base64 adds about a third on the wire. There are no streamed or file-path attachments.
 
 Tiny shape:
 
@@ -32,7 +33,7 @@ err = sender.Send(ctx, mail.Message{From: from, To: to, Subject: "Hi", Text: "â€
 - Do not build email links from `Request.Host`; use a configured base URL.
 - Do not log message text, recipients, links or SMTP URLs.
 - Do not call `Send` inside a request when its timing could reveal something, such as whether an account exists. Queue the work instead, as `accounts` does.
-- Do not expect HTML mail, several recipients, retries or queueing from `mail`.
+- Do not expect several recipients, `Cc`/`Bcc`, streamed attachments, HTML sanitising, retries or queueing from `mail`.
 - Mail you render in a background worker needs the request's locale captured as a string and restored with `i18n.WithLocale`; `accounts` does this for its own emails (`examples/accounts-mail` shows them in Spanish).
 
 ## Check

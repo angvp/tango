@@ -147,7 +147,7 @@ A relation can itself be preloaded. `Query.Preload` takes dotted paths such as `
 
 ### Not shipped
 
-Joins, aggregates through relations, many-to-many, has-one, polymorphic relations, nested or cascading writes, inverse mutation APIs, lazy loading, a per-parent limit on children, and filtering parents by a related row. Each of these is raw SQL through `Store.Query` or `Store.QueryRow`, or is left out.
+Joins, aggregates through relations (a parent's label next to its children's total, a sum filtered by a related row), many-to-many, has-one, polymorphic relations, nested or cascading writes, inverse mutation APIs, lazy loading, a per-parent limit on children, and filtering parents by a related row. Each of these is raw SQL through `Store.Query` or `Store.QueryRow`, or is left out.
 
 ## Admin: the FK select and related labels
 
@@ -165,4 +165,4 @@ The changelist does not query once per row. For each foreign-key column that has
 
 ## Where `Store` stops and raw SQL begins
 
-`Store` handles single-model CRUD, one-hop foreign key integrity (schema validation, referential-integrity validation and cascade delete, all described above), and explicit relation loading with `Query.Preload`, `Related` and `RelatedMany`. That's the whole of tanGO's minimal ORM foundations, by design — not a gap waiting to be filled. Anything that needs a join, an aggregate, or filtering across models is raw SQL via `Store.Query`/`QueryRow`, same as it is for every other kind of query tanGO doesn't have a typed helper for.
+`Store` handles single-model CRUD, one-hop foreign key integrity (schema validation, referential-integrity validation and cascade delete, all described above), explicit relation loading with `Query.Preload`, `Related` and `RelatedMany`, and single-model sums and counts. That's the whole of tanGO's minimal ORM foundations, by design — not a gap waiting to be filled. Basic aggregates over one model are typed: `Store.Sum`, `Store.SumDecimal` and `Store.GroupBy` (see [sums and counts per key](persistence-crud-and-raw-sql.md#sums-and-counts-per-key)). Grouping by a foreign key column, such as `GroupBy(ctx, orderMeta, "EventID", "Quantity", query)`, gives a total per parent without a join, and leaves soft-deleted rows out. Anything that needs a join, such as the parent's name next to that total, an aggregate through a relation, or filtering by a related row, is raw SQL via `Store.Query`/`QueryRow`, same as it is for every other kind of query tanGO doesn't have a typed helper for.
