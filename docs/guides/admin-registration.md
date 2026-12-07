@@ -403,6 +403,81 @@ err := admin.RegisterPage(registry, admin.Page{
 - **Look.** `admin.RenderPage(ctx, title, body)` wraps your HTML in the admin's chrome (sidebar, theme, density, flash message). `body` is `template.HTML`: you are responsible for escaping what you put in it. The admin's content security policy applies, so no inline script or style.
 - **Path.** One lowercase segment: a letter, then letters, digits, `-` or `_`. A path the admin serves itself (`login`, `logout`, `theme`, `messages`, `density`) is refused with `admin.ErrReservedPagePath`, a repeat with `admin.ErrDuplicatePage`, and an invalid path, the path of a registered model, or a view that is not a `tango.View` with `admin.ErrInvalidPage`. A page registered after the admin is installed is reported by `tango check`, like a late model.
 
+### Enhancing an Admin page with HTMX and Alpine
+
+An Admin page works as plain HTML forms and links. You can add [htmx](https://htmx.org/) and [Alpine](https://alpinejs.dev/) on top, so a search or a toggle swaps part of the page instead of loading a new one, under the admin's content security policy. tanGO bundles neither library and promises no version of either; the steps below are the pattern tanGO's own browser test runs with htmx 2.0.11 and Alpine's CSP build 3.17.6.
+
+1. **Serve the files yourself, from your own origin.** Download pinned copies of `htmx.min.js` and Alpine's **CSP build** (the `@alpinejs/csp` package, not `alpinejs`), keep them in your repository and serve them from a route of your own, such as `/static/`. `'self'` in `admin.ContentSecurityPolicy()` allows them; a CDN would need its origin added to the policy.
+2. **Load them at the end of the page body, with `defer`.** `admin.RenderPage` has no head slot, and none is needed. Load your own script first, then htmx, then Alpine, so your components are registered before Alpine starts:
+
+   ```html
+   <script src="/static/stock.js" defer></script>
+   <script src="/static/htmx-2.0.11.min.js" defer></script>
+   <script src="/static/alpine-csp-3.17.6.min.js" defer></script>
+   ```
+
+3. **Configure htmx with a meta element that carries the nonce.** htmx adds a small `<style>` for its request indicators. Give it the response's nonce, and turn off `eval` so `hx-on` attributes are not used:
+
+   ```go
+   config, err := json.Marshal(map[string]any{
+   	"allowEval":        false,
+   	"inlineStyleNonce": tango.CSPNonce(ctx.Context()),
+   })
+   // in the body: <meta name="htmx-config" content="{{.HTMXConfig}}">
+   ```
+
+   Without the nonce the browser blocks that style and reports a violation. `admin.ContentSecurityPolicy()` allows nonce'd scripts and styles for this; it never allows an inline `style` attribute or an `on…` attribute.
+4. **Use Alpine's CSP build, with every component declared in your script.** Under a policy without `unsafe-eval`, which `tango.CSP` cannot express, the standard Alpine build does not run. The CSP build evaluates no code from markup, so declare each component with `Alpine.data` and keep the markup to property and method names:
+
+   ```js
+   document.addEventListener('alpine:init', function () {
+     window.Alpine.data('stockFilter', function () {
+       return {
+         onlyOut: false,
+         get tableClass() { return this.onlyOut ? 'only-out' : ''; },
+         toggleOnlyOut: function () { this.onlyOut = !this.onlyOut; }
+       };
+     });
+   });
+   ```
+
+   ```html
+   <div x-data="stockFilter">
+     <button type="button" x-on:click="toggleOnlyOut">Only out of stock</button>
+     <table x-bind:class="tableClass">…</table>
+   </div>
+   ```
+
+   Show or hide with classes from your own stylesheet (served under `'self'` like the scripts), not with inline `style`.
+5. **Start from a form that works without JavaScript, then add the htmx attributes.** The search is a GET form and each change a POST form with `csrf_token`. htmx sends the same request; the form's token travels with it, so the admin's CSRF check needs nothing more:
+
+   ```html
+   <form method="get" action="/admin/stock/"
+         hx-get="/admin/stock/" hx-trigger="submit, input delay:200ms" hx-target="#stock-rows" hx-swap="outerHTML">
+     <input name="q" value="{{.Query}}"> <button type="submit">Search</button>
+   </form>
+   …
+   <form method="post" action="/admin/stock/" hx-post="/admin/stock/" hx-target="closest tr" hx-swap="outerHTML">
+     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+     <input type="hidden" name="book" value="{{.ID}}">
+     <button type="submit">Mark out of stock</button>
+   </form>
+   ```
+
+6. **Answer a fragment to an HTMX request and the full page otherwise.** The view checks the `HX-Request` header. For an HTMX request it writes only the part being swapped, from the same template the full page uses; for a plain GET it calls `admin.RenderPage`, and for a plain POST it redirects back to the page:
+
+   ```go
+   if ctx.Request().Header.Get("HX-Request") == "true" {
+   	return tmpl.ExecuteTemplate(ctx.ResponseWriter(), "rows", rows)
+   }
+   return admin.RenderPage(ctx, "Stock", body)
+   ```
+
+   Use `html/template` for the fragment as for the page, so what it writes is escaped.
+7. **Leave sign-in and token failures to the admin.** As the gate rule above says, an HTMX request without a session is sent to the login with the page as `next`, and a non-staff account or an expired token reloads the page. Your view and your script do not handle either.
+
+Controls that only work with Alpine, such as a client-side filter, start with the `hidden` attribute and are shown by Alpine (`hidden x-bind:hidden="controlsHidden"` with `controlsHidden: false` in the component), so a browser without JavaScript does not show controls that do nothing.
+
 ## File fields
 
 `admin.File` makes a `string` field take an uploaded file. The staff user picks a file in the create or edit form; it goes to a `storage.Store` and the field holds the object's generated key.
