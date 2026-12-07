@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/angvp/tango"
@@ -150,7 +149,8 @@ func sessionCookieValue(r *http.Request) string {
 // authenticated, active, non-staff account instead gets 403 Forbidden: this
 // is a distinct case from "not logged in," and a redirect there would
 // wrongly imply signing in again could help. Only IsStaff is checked here;
-// IsSuperuser has no effect on this decision.
+// IsSuperuser has no effect on this decision. An HTMX request gets 401 with
+// HX-Redirect instead of the redirect, and HX-Refresh with the 403.
 func requireSession(store *db.Store, page chrome, next tango.View) tango.View {
 	return func(ctx *tango.Context) error {
 		token := sessionCookieValue(ctx.Request())
@@ -160,11 +160,10 @@ func requireSession(store *db.Store, page chrome, next tango.View) tango.View {
 			return err
 		}
 		if !ok {
-			nextPath := safeAdminNext(ctx.Request().URL.Path, "/admin/")
-			target := "/admin/login/?next=" + url.QueryEscape(nextPath)
-			return ctx.Redirect(target)
+			return redirectToLogin(ctx)
 		}
 		if !user.IsStaff {
+			markHTMXRefresh(ctx)
 			return forbidden(ctx)
 		}
 		// The navigation lists the models, so it is installed only once the

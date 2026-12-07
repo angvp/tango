@@ -396,6 +396,7 @@ err := admin.RegisterPage(registry, admin.Page{
 ```
 
 - **Gate.** Every request to the page goes through the admin's own session check first: no session redirects to the login, a non-staff account gets the forbidden page. Your view never runs for either.
+- **HTMX requests.** A request carrying `HX-Request: true` is answered so that HTMX never swaps the login or an error page into a fragment. With no session it gets `401` and `HX-Redirect` to the login, whose `next` is the path of the page the browser shows (from `HX-Current-URL`, when it is on the same host and inside the admin; `/admin/` otherwise). A non-staff account, and a page POST without a valid token, get `403` with `HX-Refresh: true`, so the browser reloads the page. The header changes only the shape of the answer: it never lets a request reach your view. This applies to every page behind the admin's sign-in.
 - **Methods.** GET and POST reach your view. Any other method gets the admin's 405 page.
 - **CSRF.** A POST is refused with 403 unless it carries the session's token in `csrf_token`; your view does not run. For a multipart form the token must be the form's first part, so it is checked before any file is read. Render the token with `admin.CSRFToken(ctx)`.
 - **Who is signed in.** `admin.CurrentUser(ctx)` returns the username and whether there is one. It is the username only, not the account row.

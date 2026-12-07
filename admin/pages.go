@@ -122,6 +122,7 @@ func pageRoutes(mounted mountedPage, store *db.Store, page, brand chrome, brandi
 func guardPagePost(view tango.View) tango.View {
 	return func(ctx *tango.Context) error {
 		if ctx.Request().Method == http.MethodPost && !verifySessionCSRF(ctx) {
+			markHTMXRefresh(ctx)
 			return forbiddenCSRF(ctx)
 		}
 		return view(ctx)
