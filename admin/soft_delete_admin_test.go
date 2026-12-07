@@ -222,3 +222,28 @@ func TestAdminModelWithoutTheTagHasNoTrash(t *testing.T) {
 		t.Errorf("restore on an untagged model status = %d, want 404", response.Code)
 	}
 }
+
+// A row whose parent is still in the trash cannot come back on its own: the
+// admin answers 409 with the reason and leaves the row marked.
+func TestAdminRestoreIsRefusedWhileTheParentIsDeleted(t *testing.T) {
+	handler, sqlDB := buildTrashAdmin(t)
+	note := seedNote(t, sqlDB, "parent")
+	tag := insertReturningID(t, sqlDB, `INSERT INTO trash_tag (note_id, label) VALUES ($1, 'child') RETURNING id`, note)
+	for _, table := range []string{"trash_note", "trash_tag"} {
+		if _, err := sqlDB.Exec(`UPDATE ` + table + ` SET deleted_at = CURRENT_TIMESTAMP`); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	response := doRequest(t, handler, http.MethodPost, fmt.Sprintf("/admin/trash_tag/%d/restore/", tag), url.Values{})
+	if response.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "cannot be restored because a row it belongs to is still deleted") {
+		t.Errorf("the refusal does not explain why: %s", response.Body.String())
+	}
+	var marked int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM trash_tag WHERE deleted_at IS NOT NULL`).Scan(&marked); err != nil || marked != 1 {
+		t.Errorf("tag marked = %d, %v; want it still in the trash", marked, err)
+	}
+}

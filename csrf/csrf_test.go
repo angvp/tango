@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/angvp/tango/csrf"
 )
@@ -162,5 +163,25 @@ func TestCustomFailureHandler(t *testing.T) {
 	h := app(csrf.OnFailure(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })))
 	if got := post(h, nil, nil, "").Code; got != http.StatusTeapot {
 		t.Errorf("status = %d", got)
+	}
+}
+
+func TestCookieOptionsSetNamePathAndLifetime(t *testing.T) {
+	h := app(csrf.WithCookieName("form_token"), csrf.WithPath("/forms"), csrf.WithMaxAge(30*time.Minute))
+	w, token := get(t, h)
+	var cookie *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "form_token" {
+			cookie = c
+		}
+	}
+	if cookie == nil || cookie.Path != "/forms" || cookie.MaxAge != 1800 {
+		t.Fatalf("cookies = %v, want form_token on /forms for 1800 seconds", w.Result().Cookies())
+	}
+	if got := post(h, cookie, url.Values{csrf.FieldName: {token}}, ""); got.Code != http.StatusNoContent {
+		t.Errorf("post with the renamed cookie = %d, want 204", got.Code)
+	}
+	if got := post(h, &http.Cookie{Name: "tango_csrf", Value: cookie.Value}, url.Values{csrf.FieldName: {token}}, ""); got.Code == http.StatusNoContent {
+		t.Error("the default cookie name was still accepted")
 	}
 }
