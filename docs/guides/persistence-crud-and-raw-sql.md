@@ -95,6 +95,7 @@ A model with a `tango:"deleted"` field (see [soft delete](models-and-tags.md#sof
 
 - `Delete` sets the field to the `Store` clock's instant and the row disappears from every read. A row that is missing or already marked is `db.ErrNotFound`.
 - `Restore` clears the mark. A row that is live or missing is `db.ErrNotFound`.
+- `Update` never writes the `deleted` field, and a marked row is `db.ErrNotFound`: a struct loaded before the delete cannot bring the row back. Use `Restore` first.
 - `HardDelete` removes the row for good, marked or not, and is how you purge. On a model without the field, `HardDelete` and `Restore` return an error saying so, and `Delete` removes the row as it always has.
 - `Get` of a marked row is `db.ErrNotFound`. To read one, ask `First` with `Query{Deleted: db.IncludeDeleted}` and a key condition. `db.OnlyDeleted` lists the marked rows alone, for a trash view. A model without the field ignores `IncludeDeleted` and refuses `OnlyDeleted` with a `*db.QueryError`.
 - With `UseModels`, `Delete` also marks, recursively and with the same instant, the live rows that reference the row. If a referencing row belongs to a model without a `deleted` field, `Delete` returns `db.ErrHasDependents` and changes nothing: it will not remove rows for good behind a reversible delete. `Restore` unmarks the row and the rows marked with exactly its instant, and leaves the ones deleted earlier on their own. `HardDelete` cascades physically, through marked rows too. Without `UseModels` nothing cascades.

@@ -343,3 +343,39 @@ func TestSoftDeleteInsideATransaction(t *testing.T) {
 		t.Errorf("live shelves after a rolled-back Restore = %v, want none", shelves)
 	}
 }
+
+// Update never writes the deleted mark: a copy loaded before the row was
+// soft-deleted cannot bring it back, and a live row cannot be marked by
+// setting the field. Only Delete and Restore move the mark.
+func TestUpdateLeavesTheDeletedMarkAlone(t *testing.T) {
+	l := newLibrary(t, false)
+	ctx := context.Background()
+	s := sdShelf{Name: "fiction"}
+	l.create(t, l.shelf, &s)
+	stale := s
+	if err := l.store.Delete(ctx, l.shelf, s.ID); err != nil {
+		t.Fatalf("Delete error = %v", err)
+	}
+
+	stale.Name = "edited"
+	if err := l.store.Update(ctx, l.shelf, &stale); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("Update of a soft-deleted row error = %v, want ErrNotFound", err)
+	}
+	var all []sdShelf
+	l.live(t, l.shelf, db.IncludeDeleted, &all)
+	if len(all) != 1 || all[0].Name != "fiction" || all[0].DeletedAt.IsZero() {
+		t.Fatalf("rows = %+v, want the row unchanged and still marked", all)
+	}
+
+	other := sdShelf{Name: "poetry"}
+	l.create(t, l.shelf, &other)
+	other.DeletedAt = l.clock.now
+	if err := l.store.Update(ctx, l.shelf, &other); err != nil {
+		t.Fatalf("Update error = %v", err)
+	}
+	var live []sdShelf
+	l.live(t, l.shelf, db.ExcludeDeleted, &live)
+	if len(live) != 1 || live[0].Name != "poetry" {
+		t.Fatalf("live rows = %+v, want poetry still live", live)
+	}
+}

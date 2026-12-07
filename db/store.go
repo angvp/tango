@@ -619,7 +619,9 @@ func (s *Store) Get(ctx context.Context, meta model.ModelMeta, pk any, dest any)
 }
 
 // Update writes dest's current field values to the row matching its
-// primary key.
+// primary key. It never writes a tango:"created" field or the
+// tango:"deleted" mark, and a soft-deleted row is ErrNotFound: only Delete
+// and Restore move the mark.
 func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) error {
 	value := reflect.ValueOf(dest)
 	if value.Kind() != reflect.Pointer || value.IsNil() {
@@ -652,8 +654,8 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	var assignments []string
 	var args []any
 	for _, field := range meta.Fields {
-		if field.PrimaryKey || field.Created {
-			continue // a creation time is written once, by Create
+		if field.PrimaryKey || field.Created || field.Deleted {
+			continue // a creation time is written once, by Create; the deleted mark only by Delete and Restore
 		}
 		fieldValue := structValue.FieldByName(field.Name)
 		if !fieldValue.IsValid() {
@@ -671,6 +673,9 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, len(assignments)+1),
 	)
+	if deleted, tagged := deletedField(meta); tagged {
+		query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted row is not found
+	}
 
 	result, err := s.conn().ExecContext(ctx, query, args...)
 	if err != nil {
