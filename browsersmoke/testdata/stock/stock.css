@@ -1,0 +1,5 @@
+/* Host stylesheet for the Stock fixture page. The Alpine filter adds
+   only-out to the table; the rows hidden here are the books in stock. */
+.only-out tr[data-in-stock="true"] {
+  display: none;
+}

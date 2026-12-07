@@ -1432,32 +1432,12 @@ func withNoncePlaceholder(header string) string {
 	return policyNonceRE.ReplaceAllString(header, "'nonce-<nonce>'")
 }
 
-func TestHeadlessBrowserReadsNoUnexpectedCSPViolations(t *testing.T) {
-	binary := chromeBinary(t)
-	if binary == "" {
-		if os.Getenv("TANGO_REQUIRE_BROWSER") == "1" {
-			t.Fatal("TANGO_REQUIRE_BROWSER=1 but no Chrome or Chromium was found; install one or set TANGO_BROWSER_PATH")
-		}
-		t.Skip("no Chrome or Chromium found locally; the headless CSP smoke did not run (set TANGO_BROWSER_PATH, or TANGO_REQUIRE_BROWSER=1 to fail instead)")
-	}
-
-	reqs := &requestLog{}
-	server := httptest.NewServer(reqs.wrap(composedSite(t)))
-
-	// The headers are checked over HTTP as well, so a page the browser loads
-	// under the wrong policy fails as a header mismatch, not only as a
-	// violation.
-	for path, want := range map[string]string{
-		"/accounts/login/": appHeader,
-		"/admin/login/":    adminHeader,
-		"/docs/":           docsHeader,
-		"/openapi.json":    appHeader,
-	} {
-		if got := withNoncePlaceholder(headerOf(t, server, path)); got != want {
-			t.Errorf("%s Content-Security-Policy = %q, want %q", path, got, want)
-		}
-	}
-
+// startSmoke starts a browser session against server that records CSP
+// violations, browser security log entries and requests to other origins, and
+// installs the violation reporter in every document. The cleanup stops the
+// browser, waits for the event readers and closes server.
+func startSmoke(t *testing.T, binary string, server *httptest.Server, reqs *requestLog) *smoke {
+	t.Helper()
 	browserCtx, cancelBrowser := startBrowser(t, binary)
 
 	rec := &recorder{origin: server.URL}
@@ -1489,7 +1469,36 @@ func TestHeadlessBrowserReadsNoUnexpectedCSPViolations(t *testing.T) {
 		t.Fatalf("install the reporter script: %v", err)
 	}
 
-	s := &smoke{t: t, ctx: browserCtx, base: server.URL, rec: rec, reqs: reqs}
+	return &smoke{t: t, ctx: browserCtx, base: server.URL, rec: rec, reqs: reqs}
+}
+
+func TestHeadlessBrowserReadsNoUnexpectedCSPViolations(t *testing.T) {
+	binary := chromeBinary(t)
+	if binary == "" {
+		if os.Getenv("TANGO_REQUIRE_BROWSER") == "1" {
+			t.Fatal("TANGO_REQUIRE_BROWSER=1 but no Chrome or Chromium was found; install one or set TANGO_BROWSER_PATH")
+		}
+		t.Skip("no Chrome or Chromium found locally; the headless CSP smoke did not run (set TANGO_BROWSER_PATH, or TANGO_REQUIRE_BROWSER=1 to fail instead)")
+	}
+
+	reqs := &requestLog{}
+	server := httptest.NewServer(reqs.wrap(composedSite(t)))
+
+	// The headers are checked over HTTP as well, so a page the browser loads
+	// under the wrong policy fails as a header mismatch, not only as a
+	// violation.
+	for path, want := range map[string]string{
+		"/accounts/login/": appHeader,
+		"/admin/login/":    adminHeader,
+		"/docs/":           docsHeader,
+		"/openapi.json":    appHeader,
+	} {
+		if got := withNoncePlaceholder(headerOf(t, server, path)); got != want {
+			t.Errorf("%s Content-Security-Policy = %q, want %q", path, got, want)
+		}
+	}
+
+	s := startSmoke(t, binary, server, reqs)
 	s.positiveControl()
 
 	s.visit("accounts login", "/accounts/login/")
