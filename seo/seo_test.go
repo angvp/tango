@@ -1,10 +1,12 @@
 package seo_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -86,7 +88,7 @@ func TestSitemapSplitsIntoAnIndexPastTheLimit(t *testing.T) {
 func TestSitemapSkipsPrivatePathsAndBadURLs(t *testing.T) {
 	h := seo.Sitemap("https://example.com", source(
 		seo.URL{Path: "/ok"}, seo.URL{Path: "/admin/"}, seo.URL{Path: "/admin/post/"}, seo.URL{Path: "/accounts/login/"},
-		seo.URL{Path: "https://evil.example/x"}, seo.URL{Path: "//evil.example/x"}, seo.URL{Path: ""},
+		seo.URL{Path: "https://evil.example/x"}, seo.URL{Path: "//evil.example/x"}, seo.URL{Path: ""}, seo.URL{Path: "/post#intro"},
 	))
 	body := serve(h, "/sitemap.xml").Body.String()
 	if strings.Count(body, "<url>") != 1 || !strings.Contains(body, "/ok") {
@@ -188,4 +190,28 @@ func between(s, a, b string) string {
 	}
 	s = s[i+len(a):]
 	return s[:strings.Index(s, b)]
+}
+
+// A failing source is logged on the server, with its error, while the client
+// sees only a bare 500.
+func TestSitemapLogsTheSourceError(t *testing.T) {
+	var logged bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logged, nil))
+	h := seo.Sitemap("https://example.com", func(context.Context) ([]seo.URL, error) { return nil, errors.New("db down") }, seo.WithLogger(logger))
+	if w := serve(h, "/sitemap.xml"); w.Code != 500 || strings.Contains(w.Body.String(), "db down") {
+		t.Fatalf("status %d body %q", w.Code, w.Body.String())
+	}
+	for _, want := range []string{"level=ERROR", "db down", "/sitemap.xml"} {
+		if !strings.Contains(logged.String(), want) {
+			t.Errorf("log %q lacks %q", logged.String(), want)
+		}
+	}
+}
+
+func TestSitemapAlternateWithAFragmentIsDropped(t *testing.T) {
+	h := seo.Sitemap("https://example.com", source(seo.URL{Path: "/post", Alternates: []seo.Alternate{{Lang: "es", Path: "/es/post#intro"}, {Lang: "it", Path: "/it/post"}}}))
+	body := serve(h, "/sitemap.xml").Body.String()
+	if strings.Contains(body, "#intro") || !strings.Contains(body, "/it/post") {
+		t.Errorf("sitemap = %s, want the it alternate only", body)
+	}
 }

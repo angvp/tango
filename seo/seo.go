@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -50,7 +51,10 @@ type Source func(ctx context.Context) ([]URL, error)
 // privatePrefixes are never listed: the admin and account pages.
 var privatePrefixes = []string{"/admin", "/accounts"}
 
-type sitemapConfig struct{ pageSize int }
+type sitemapConfig struct {
+	pageSize int
+	logger   *slog.Logger
+}
 
 // SitemapOption configures Sitemap.
 type SitemapOption func(*sitemapConfig)
@@ -65,22 +69,38 @@ func WithPageSize(n int) SitemapOption {
 	}
 }
 
+// WithLogger sets where Sitemap logs a failing Source or render, with the
+// error and the request path; the client sees only a bare 500. Nil, or no
+// option, uses slog.Default.
+func WithLogger(logger *slog.Logger) SitemapOption {
+	return func(c *sitemapConfig) { c.logger = logger }
+}
+
 // Sitemap serves the sitemap at the path it is mounted on, usually
 // /sitemap.xml. With more URLs than one file holds it serves a sitemap index
 // there, and each file at the same path with ?page=N. origin is the public
 // address, such as "https://example.com"; it panics when origin is not an
 // http or https URL with a host and nothing after it. A URL whose Path is
-// not a plain path, or is under /admin or /accounts, is skipped.
+// not a plain path, holds a #fragment, or is under /admin or /accounts, is
+// skipped, and so is an alternate whose Path is not a plain path or holds a
+// fragment.
 func Sitemap(origin string, source Source, opts ...SitemapOption) http.Handler {
 	base := mustOrigin(origin)
 	cfg := sitemapConfig{pageSize: MaxURLsPerSitemap}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	if cfg.logger == nil {
+		cfg.logger = slog.Default()
+	}
+	unavailable := func(w http.ResponseWriter, r *http.Request, stage string, err error) {
+		cfg.logger.ErrorContext(r.Context(), "seo: sitemap unavailable", "stage", stage, "path", r.URL.Path, "error", err)
+		http.Error(w, "sitemap unavailable", http.StatusInternalServerError)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		urls, err := source(r.Context())
 		if err != nil {
-			http.Error(w, "sitemap unavailable", http.StatusInternalServerError)
+			unavailable(w, r, "source", err)
 			return
 		}
 		urls = publicURLs(urls)
@@ -105,7 +125,7 @@ func Sitemap(origin string, source Source, opts ...SitemapOption) http.Handler {
 			body, err = renderURLSet(base, urls[lo:hi])
 		}
 		if err != nil {
-			http.Error(w, "sitemap unavailable", http.StatusInternalServerError)
+			unavailable(w, r, "render", err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
@@ -116,7 +136,7 @@ func Sitemap(origin string, source Source, opts ...SitemapOption) http.Handler {
 func publicURLs(urls []URL) []URL {
 	kept := make([]URL, 0, len(urls))
 	for _, u := range urls {
-		if !plainPath(u.Path) || isPrivate(u.Path) {
+		if !sitemapPath(u.Path) || isPrivate(u.Path) {
 			continue
 		}
 		kept = append(kept, u)
@@ -126,6 +146,13 @@ func publicURLs(urls []URL) []URL {
 
 func plainPath(p string) bool {
 	return strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "//") && !strings.ContainsAny(p, "\\\r\n\t ")
+}
+
+// sitemapPath is a plain path without a #fragment: a crawler drops the
+// fragment, so the URL listed would not be the one indexed. A query string is
+// kept, since a page can be canonical with one.
+func sitemapPath(p string) bool {
+	return plainPath(p) && !strings.Contains(p, "#")
 }
 
 func isPrivate(p string) bool {
@@ -173,7 +200,7 @@ func renderURLSet(base string, urls []URL) ([]byte, error) {
 			entry.LastMod = u.LastMod.UTC().Format("2006-01-02")
 		}
 		for _, a := range u.Alternates {
-			if a.Lang == "" || !plainPath(a.Path) {
+			if a.Lang == "" || !sitemapPath(a.Path) {
 				continue
 			}
 			entry.Links = append(entry.Links, xmlLink{Rel: "alternate", Hreflang: a.Lang, Href: base + a.Path})
