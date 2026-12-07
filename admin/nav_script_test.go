@@ -23,11 +23,11 @@ func TestAdminLayoutLoadsItsSidebarScriptFromAHashedAsset(t *testing.T) {
 	if strings.Contains(page, " onclick=") {
 		t.Errorf("layout still carries an inline onclick handler")
 	}
-	if !strings.Contains(page, `data-admin-nav-close`) {
-		t.Errorf("backdrop lacks the data attribute the sidebar script binds to")
-	}
 	handlerWithList, _ := buildProductAdmin(t)
 	list := doRequest(t, handlerWithList, http.MethodGet, crudBasePath, nil).Body.String()
+	if !strings.Contains(list, `data-admin-nav-close`) {
+		t.Errorf("backdrop lacks the data attribute the sidebar script binds to")
+	}
 	if !strings.Contains(list, `data-admin-nav-open`) {
 		t.Errorf("menu button lacks the data attribute the sidebar script binds to")
 	}

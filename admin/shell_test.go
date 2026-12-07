@@ -165,6 +165,13 @@ func TestPhoneDrawerHasACloseButtonAndAnAnnouncedMenuButton(t *testing.T) {
 	for name, body := range shellPages(t) {
 		doc := parseShell(t, body)
 		sidebar := findAll(doc, func(n *html.Node) bool { return attrValue(n, "id") == "sidebar" })
+		if name == "login" {
+			// The sign-in page has no sidebar, so no drawer and no menu button.
+			if len(sidebar) != 0 {
+				t.Errorf("login: %d #sidebar, want none", len(sidebar))
+			}
+			continue
+		}
 		if len(sidebar) != 1 {
 			t.Fatalf("%s: %d #sidebar, want 1", name, len(sidebar))
 		}
@@ -268,6 +275,9 @@ func TestMarkupCarriesNoDrawerHidingClassBeforeTheScriptRuns(t *testing.T) {
 		roots := findAll(doc, func(n *html.Node) bool { return n.Data == "html" })
 		if len(roots) != 1 || attrValue(roots[0], "class") != "" {
 			t.Errorf("%s: <html> carries class %q before any script runs", name, attrValue(roots[0], "class"))
+		}
+		if name == "login" {
+			continue // no sidebar on the sign-in page
 		}
 		sidebar := findAll(doc, func(n *html.Node) bool { return attrValue(n, "id") == "sidebar" })
 		if len(sidebar) != 1 || attrValue(sidebar[0], "class") != "sidebar" {

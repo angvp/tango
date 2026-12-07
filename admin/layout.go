@@ -96,6 +96,9 @@ func (c chrome) T(key, fallback string, args ...any) string {
 }
 
 // layoutTemplate is the shared base layout every admin page renders into.
+// The sidebar, its backdrop and the menu button that opens it are rendered
+// only inside a staff session: the sign-in page and pages answered before
+// the session is accepted show no model navigation.
 // Pages supply their body by defining a "content" template in the same
 // *template.Template set (see cloneWithContent); executed on its own, the
 // "content" block falls back to empty output so the layout stays valid,
@@ -108,9 +111,9 @@ var layoutTemplate = template.Must(template.New("layout").Parse(`<!doctype html>
 <title>{{with .PageTitle}}{{.}} · {{end}}{{.T "admin.layout.title" "tanGO Admin"}}</title>
 ` + stylesheetLinkTag + `
 
-{{define "menuBtn"}}<button type="button" class="menu-btn" data-admin-nav-open aria-expanded="false" aria-controls="sidebar" aria-label="{{.T "admin.layout.open_menu" "Open menu"}}">
+{{define "menuBtn"}}{{if .SignedIn}}<button type="button" class="menu-btn" data-admin-nav-open aria-expanded="false" aria-controls="sidebar" aria-label="{{.T "admin.layout.open_menu" "Open menu"}}">
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-</button>{{end}}
+</button>{{end}}{{end}}
 
 {{define "breadcrumbs"}}{{with .Crumbs}}<nav class="breadcrumb" aria-label="{{$.T "admin.layout.breadcrumb" "Breadcrumb"}}"><ol class="breadcrumb-list">{{range .}}
   <li class="breadcrumb-item">{{if .Href}}<a href="{{.Href}}" class="breadcrumb-link">{{.Label}}</a>{{else}}<span class="breadcrumb-current" aria-current="page">{{.Label}}</span>{{end}}</li>{{end}}
@@ -119,7 +122,7 @@ var layoutTemplate = template.Must(template.New("layout").Parse(`<!doctype html>
 <body>
 <a href="#main" class="skip-link">{{.T "admin.layout.skip" "Skip to content"}}</a>
 <div class="shell">
-<div id="sidebar-backdrop" class="sidebar-backdrop" data-admin-nav-close></div>
+{{if .SignedIn}}<div id="sidebar-backdrop" class="sidebar-backdrop" data-admin-nav-close></div>
 <aside id="sidebar" class="sidebar">
   <button type="button" class="drawer-close" data-admin-nav-close>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -153,7 +156,7 @@ var layoutTemplate = template.Must(template.New("layout").Parse(`<!doctype html>
       <button type="submit" class="sidebar-logout-button">{{$.T "admin.layout.logout" "Log out"}}</button>
     </form>{{end}}
   </div>
-</aside>
+</aside>{{end}}
 <main id="main" tabindex="-1" class="content">
 <div id="admin-status" class="status-region" role="status">{{with .Notice}}<div class="alert-success status-message"><p class="status-text">{{.Text}}</p><form method="post" action="/admin/messages/dismiss/" class="status-dismiss"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{.Next}}"><button type="submit" class="btn-secondary">{{.Dismiss}}</button></form></div>{{end}}</div>
 {{block "content" .}}{{end}}

@@ -509,7 +509,7 @@ The form is sent as `multipart/form-data` only when a field has a file widget, a
 
 ## Branding
 
-`admin.WithBranding` replaces the sidebar's generic title and mark with your own name and logo — the only two customization slots outside per-field widgets; there is no broader template or theme override mechanism:
+`admin.WithBranding` replaces the sidebar's generic title and mark with your own name and logo, and the name also heads the sign-in page, which has no sidebar. They are the only two customization slots outside per-field widgets; there is no broader template or theme override mechanism:
 
 ```go
 admin.New(store, admin.WithBranding(admin.Branding{

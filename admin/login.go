@@ -15,7 +15,7 @@ var loginTemplate = cloneWithContent(`{{define "content"}}
 <div class="content-body">
   <div class="card max-w-md mx-auto">
     <div class="card-body">
-      <h1 class="topbar-title mb-4">{{.T "admin.login.title" "tanGO Admin"}}</h1>
+      <h1 class="topbar-title mb-4">{{if .Brand.Name}}{{.Brand.Name}}{{else}}{{.T "admin.login.title" "tanGO Admin"}}{{end}}</h1>
       {{if .Error}}<div class="alert-error">{{.Error}}</div>{{end}}
       <form method="post">
         <input type="hidden" name="next" value="{{.Next}}">
@@ -54,7 +54,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			if err != nil {
 				return err
 			}
-			return render(ctx, http.StatusOK, loginTemplate, loginPageData{chrome: chrome{}.withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")), Next: safeAdminNext(ctx.Query("next"), ""), CSRFToken: token})
+			return render(ctx, http.StatusOK, loginTemplate, loginPageData{chrome: chromeFrom(ctx.Context()).withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")), Next: safeAdminNext(ctx.Query("next"), ""), CSRFToken: token})
 
 		case http.MethodPost:
 			if err := ctx.Request().ParseForm(); err != nil {
@@ -86,7 +86,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 				return render(ctx, http.StatusUnauthorized, loginTemplate, loginPageData{
 					Next:      next,
 					Username:  username,
-					chrome:    chrome{}.withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")),
+					chrome:    chromeFrom(ctx.Context()).withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")),
 					Error:     i18n.T(ctx.Context(), "admin.login.invalid", "Invalid username or password."),
 					CSRFToken: csrfToken.Value,
 				})

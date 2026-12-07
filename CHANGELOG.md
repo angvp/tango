@@ -32,6 +32,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 - **`admin.ContentSecurityPolicy()` allows the response's nonce for scripts and styles.** `script-src` and `style-src` are now `'self'` plus `tango.NonceSource()`, so an Admin page can carry a small inline `<script>` or `<style>` block, such as htmx configuration, with the value of `tango.CSPNonce`. Every other directive is unchanged, the admin's own pages use no nonce, and a nonce never allows an inline `style` attribute or event handler. A host that composes the policy now sends one nonce per response. See [the admin](docs/guides/content-security-policy.md#the-admin).
 
+### Fixed
+
+- **The admin's sign-in page no longer shows the sidebar.** The sidebar, its phone backdrop and the menu button are rendered only inside a staff session, so the sign-in page and a non-staff account's 403 page show no empty "Models" navigation. The sign-in card's heading now reads the `WithBranding` name, which it ignored before, and falls back to `admin.login.title`.
+
 ## [0.11.1] - 2026-12-04
 
 ### Added
