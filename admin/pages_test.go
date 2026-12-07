@@ -479,8 +479,8 @@ func TestAdminPageRendersUnderTheComposedSecurityPolicy(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.Code)
 	}
-	if values := response.Header().Values("Content-Security-Policy"); len(values) != 1 || values[0] != adminPolicyHeader {
-		t.Fatalf("Content-Security-Policy = %q, want exactly [%q]", values, adminPolicyHeader)
+	if values := response.Header().Values("Content-Security-Policy"); len(values) != 1 || !isAdminPolicyHeader(values[0]) {
+		t.Fatalf("Content-Security-Policy = %q, want exactly %s", values, adminPolicyDescription)
 	}
 	body := response.Body.String()
 	for _, banned := range []string{"style=", "onclick=", "<script>"} {

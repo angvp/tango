@@ -140,7 +140,7 @@ admin.New(store, admin.WithMiddleware(
 ))
 ```
 
-For `/admin/` pages this policy replaces any policy the global tier sends. The policy allows the admin's own origin and nothing else: no inline script, no inline style, no inline event handlers, no third-party origins, no framing, and no plugins.
+For `/admin/` pages this policy replaces any policy the global tier sends. Scripts and styles may come from the admin's own origin or carry the response's nonce; everything else comes from the admin's own origin. It allows no inline event handlers, no inline `style` attributes, no third-party origins, no framing and no plugins. The admin's own pages use no nonce. It is there so an [Admin page](admin-registration.md#admin-pages) can carry a small inline `<script>` or `<style>` block with the value of `tango.CSPNonce`.
 
 - **Logo on another origin.** If `admin.Branding.LogoURL` is on another origin, add that origin to the policy's image sources before composing it. `admin.ContentSecurityPolicy()` returns a new value on each call, so the change affects only that policy.
 

@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,10 +71,11 @@ const (
 // reference; the admin tier replaces it on admin paths; the Swagger UI page
 // replaces it with its route policy, which relaxes style-src, extends img-src
 // with data:, and extends connect-src with 'self' so the page can fetch its
-// document.
+// document. The admin policy carries a per-response nonce; a header is
+// compared after withNoncePlaceholder replaces its nonce value.
 const (
 	appHeader   = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
-	adminHeader = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+	adminHeader = "default-src 'self'; script-src 'self' 'nonce-<nonce>'; style-src 'self' 'nonce-<nonce>'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 	docsHeader  = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 )
 
@@ -1421,6 +1423,15 @@ func headerOf(t *testing.T, server *httptest.Server, path string) string {
 	return response.Header.Get("Content-Security-Policy")
 }
 
+// policyNonceRE matches a rendered nonce source: 16 bytes in standard base64.
+var policyNonceRE = regexp.MustCompile(`'nonce-[A-Za-z0-9+/]{22}=='`)
+
+// withNoncePlaceholder replaces each nonce value in a policy header with
+// <nonce>, so a header can be compared with a fixed expectation.
+func withNoncePlaceholder(header string) string {
+	return policyNonceRE.ReplaceAllString(header, "'nonce-<nonce>'")
+}
+
 func TestHeadlessBrowserReadsNoUnexpectedCSPViolations(t *testing.T) {
 	binary := chromeBinary(t)
 	if binary == "" {
@@ -1442,7 +1453,7 @@ func TestHeadlessBrowserReadsNoUnexpectedCSPViolations(t *testing.T) {
 		"/docs/":           docsHeader,
 		"/openapi.json":    appHeader,
 	} {
-		if got := headerOf(t, server, path); got != want {
+		if got := withNoncePlaceholder(headerOf(t, server, path)); got != want {
 			t.Errorf("%s Content-Security-Policy = %q, want %q", path, got, want)
 		}
 	}

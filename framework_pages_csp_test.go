@@ -48,10 +48,17 @@ func strictReferencePolicy() tango.CSP {
 // fixed directive order.
 const strictReferenceHeader = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
-// adminPolicyHeader is admin.ContentSecurityPolicy rendered in the package's
-// fixed directive order. The admin tier replaces the global reference on
-// every admin path, so an admin page is checked against this header.
-const adminPolicyHeader = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+// adminPolicyHeaderFor is admin.ContentSecurityPolicy rendered in the
+// package's fixed directive order for one response's nonce. The admin tier
+// replaces the global reference on every admin path, so an admin page is
+// checked against this header.
+func adminPolicyHeaderFor(nonce string) string {
+	return "default-src 'self'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'nonce-" + nonce +
+		"'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+}
+
+// adminPolicyNonceRE finds the nonce a rendered admin policy carries.
+var adminPolicyNonceRE = regexp.MustCompile(`'nonce-([A-Za-z0-9+/]{22}==)'`)
 
 const (
 	kindInlineScript   = "inline-script"
@@ -350,11 +357,16 @@ func (a *framePageAudit) request(method, path, body string, headers map[string]s
 // response, and that it is the policy the path is served under.
 func (a *framePageAudit) checkPolicyHeader(page, path string, response *httptest.ResponseRecorder) {
 	a.t.Helper()
+	values := response.Header().Values("Content-Security-Policy")
 	want := strictReferenceHeader
 	if isAdminPath(path) {
-		want = adminPolicyHeader
+		want = adminPolicyHeaderFor("<nonce>")
+		if len(values) == 1 {
+			if match := adminPolicyNonceRE.FindStringSubmatch(values[0]); match != nil {
+				want = adminPolicyHeaderFor(match[1])
+			}
+		}
 	}
-	values := response.Header().Values("Content-Security-Policy")
 	if len(values) != 1 || values[0] != want {
 		a.t.Errorf("%s: Content-Security-Policy values = %q, want exactly [%q]", page, values, want)
 	}

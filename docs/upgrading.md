@@ -2,6 +2,12 @@
 
 This page lists what a host application changes when it upgrades from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
 
+## Unreleased
+
+### The admin's policy allows a nonce
+
+`admin.ContentSecurityPolicy()` now adds `tango.NonceSource()` to `script-src` and `style-src`. A host that composes it into the admin tier sends a nonce on every admin response, and nothing the admin or a host widget served before is newly blocked. An inline `style` attribute or event handler in a widget is still blocked: a nonce never allows those. A host that compares the admin's header with a fixed string in a test must allow for the nonce value.
+
 ## v0.10.x to v0.11.0
 
 ### Nothing to migrate

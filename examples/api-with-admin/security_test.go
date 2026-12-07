@@ -11,9 +11,9 @@ import (
 )
 
 // adminPolicyHeader is admin.ContentSecurityPolicy as the example sends it on
-// /admin/ pages. The literal makes a change to the policy, or to how it is
-// rendered, a failing test.
-const adminPolicyHeader = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+// /admin/ pages, with <nonce> in place of the response's nonce. The literal
+// makes a change to the policy, or to how it is rendered, a failing test.
+const adminPolicyHeader = "default-src 'self'; script-src 'self' 'nonce-<nonce>'; style-src 'self' 'nonce-<nonce>'; img-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 var nonceInHeader = regexp.MustCompile(`'nonce-([A-Za-z0-9+/=]+)'`)
 
@@ -85,7 +85,10 @@ func TestTheAdminLoginRunsUnderTheAdminPolicy(t *testing.T) {
 	handler, _, _ := newTestServer(t)
 	rec := renderPage(t, handler, "/admin/login/")
 
-	assertHeader(t, rec, "Content-Security-Policy", adminPolicyHeader)
+	header := rec.Header().Get("Content-Security-Policy")
+	if got := nonceInHeader.ReplaceAllString(header, "'nonce-<nonce>'"); got != adminPolicyHeader {
+		t.Errorf("Content-Security-Policy = %q, want %q", header, adminPolicyHeader)
+	}
 	assertHeader(t, rec, "X-Frame-Options", "DENY")
 	assertHeader(t, rec, "X-Content-Type-Options", "nosniff")
 	assertHeader(t, rec, "Referrer-Policy", "strict-origin-when-cross-origin")

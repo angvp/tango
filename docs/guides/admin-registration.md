@@ -473,7 +473,7 @@ admin.New(store, admin.WithMiddleware(
 ))
 ```
 
-Under that policy the admin's own pages run no inline script or style, no inline event handler and no third-party resource. Host widgets and templates are the host's code: an inline `style` attribute or an inline event handler in a widget's markup is blocked. The [content security policy guide](content-security-policy.md#the-admin) covers logo origins, the Markdown preview and the rest.
+Under that policy the admin's own pages run no inline script or style, no inline event handler and no third-party resource. The policy also allows the response's nonce for scripts and styles, so an Admin page can carry a small inline `<script>` or `<style>` block that uses the value of `tango.CSPNonce(ctx.Context())`. Host widgets and templates are the host's code: an inline `style` attribute or an inline event handler in a widget's markup is blocked, nonce or not. The [content security policy guide](content-security-policy.md#the-admin) covers logo origins, the Markdown preview and the rest.
 
 ## Operator checklist
 
