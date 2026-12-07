@@ -409,7 +409,7 @@ func (s *Store) Create(ctx context.Context, meta model.ModelMeta, dest any) erro
 	if err := validateLengths(meta, structValue, s.dialect); err != nil {
 		return err
 	}
-	if err := validateDecimals(meta, structValue); err != nil {
+	if err := validateDecimals(meta, structValue, s.dialect); err != nil {
 		return err
 	}
 	if err := validateJSON(meta, structValue); err != nil {
@@ -632,7 +632,7 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	if err := validateLengths(meta, structValue, s.dialect); err != nil {
 		return err
 	}
-	if err := validateDecimals(meta, structValue); err != nil {
+	if err := validateDecimals(meta, structValue, s.dialect); err != nil {
 		return err
 	}
 	if err := validateJSON(meta, structValue); err != nil {
@@ -942,7 +942,11 @@ func scanFieldsInto(scanner rowScanner, structValue reflect.Value, fields []mode
 		targets[i] = fieldValue
 	}
 
-	return scanNullAsZero(scanner, targets)
+	if err := scanNullAsZero(scanner, targets); err != nil {
+		return err
+	}
+	atFieldScale(structValue, fields)
+	return nil
 }
 
 // columnValue is the value written for field. A foreign key field left at

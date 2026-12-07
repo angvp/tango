@@ -209,3 +209,40 @@ func TestADecimalNarrowingRefusesToDropADigitBeforeAnyDDL(t *testing.T) {
 		})
 	}
 }
+
+// SQLite holds a decimal exactly only to db.MaxSQLiteDecimalPrecision digits,
+// so a wider decimal column is refused there, before any DDL; the other
+// dialects take it.
+func TestSQLiteRefusesADecimalWiderThanItHoldsExactly(t *testing.T) {
+	sqlDB, dialect := testdb.Open(t)
+	wide := baseItems(pricedModels(18, 2))
+	err := applyAll(t, sqlDB, dialect, wide)
+	if dialect != db.SQLite {
+		if err != nil {
+			t.Fatalf("decimal(18,2) on %v: %v", dialect, err)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), "item.price") || !strings.Contains(err.Error(), "15 digits") {
+		t.Fatalf("error = %v, want a refusal naming item.price and the 15-digit limit", err)
+	}
+	var tables int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = 'item'`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("item tables = %d, %v; want none created", tables, err)
+	}
+
+	base := baseItems(pricedModels(10, 2))
+	if err := applyAll(t, sqlDB, dialect, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyAll(t, sqlDB, dialect, base, generatedItems(t, base, pricedModels(16, 2))); err == nil {
+		t.Fatal("a resize to decimal(16,2) succeeded on SQLite")
+	}
+	if got := declaredDecimal(t, sqlDB, dialect); got != "numeric(10,2)" {
+		t.Errorf("declared after the refusal = %q", got)
+	}
+	added := Migration{App: "shop", Name: "0002_add", Up: []Step{AddColumn{Table: "item", Column: Column{Name: "tax", Type: "decimal", Precision: 17, Scale: 2}}}}
+	if err := applyAll(t, sqlDB, dialect, base, added); err == nil {
+		t.Fatal("adding a decimal(17,2) column succeeded on SQLite")
+	}
+}

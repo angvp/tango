@@ -158,3 +158,40 @@ func decimalFits(d model.Decimal, precision, scale int) bool {
 	}
 	return exact.Unscaled() > -limit && exact.Unscaled() < limit
 }
+
+// checkSQLiteDecimals refuses, on SQLite, a step that creates, adds or
+// resizes a decimal column wider than db.MaxSQLiteDecimalPrecision digits.
+// SQLite keeps such a value as a float and would round it, so the column is
+// refused before any DDL rather than corrupt an amount later.
+func checkSQLiteDecimals(dialect db.Dialect, steps []Step) error {
+	if dialect != db.SQLite {
+		return nil
+	}
+	for _, step := range steps {
+		switch s := step.(type) {
+		case CreateTable:
+			for _, c := range s.Columns {
+				if err := sqliteDecimalFits(s.Table, c.Name, c.Type, c.Precision, c.Scale); err != nil {
+					return err
+				}
+			}
+		case AddColumn:
+			if err := sqliteDecimalFits(s.Table, s.Column.Name, s.Column.Type, s.Column.Precision, s.Column.Scale); err != nil {
+				return err
+			}
+		case AlterColumnType:
+			if err := sqliteDecimalFits(s.Table, s.Column, s.To, s.ToPrecision, s.ToScale); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func sqliteDecimalFits(table, column, columnType string, precision, scale int) error {
+	if columnType != "decimal" || precision <= db.MaxSQLiteDecimalPrecision {
+		return nil
+	}
+	return fmt.Errorf("tango migration: %s.%s is %s, but SQLite stores a decimal exactly only up to %d digits; use a precision of %d or less, or another database",
+		table, column, decimalLabel(precision, scale), db.MaxSQLiteDecimalPrecision, db.MaxSQLiteDecimalPrecision)
+}

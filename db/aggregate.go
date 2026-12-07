@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"github.com/angvp/tango/model"
 )
@@ -57,18 +58,33 @@ func (s *Store) SumDecimal(ctx context.Context, meta model.ModelMeta, field stri
 	if err != nil {
 		return model.Decimal{}, err
 	}
-	sqlQuery := "SELECT COALESCE(SUM(" + s.ident(column.Name) + "), 0) FROM " + s.ident(meta.Name) + whereSQL
+	sqlQuery := "SELECT " + s.decimalSumSQL(column) + " FROM " + s.ident(meta.Name) + whereSQL
 	var total model.Decimal
 	if err := s.conn().QueryRowContext(ctx, sqlQuery, args...).Scan(&total); err != nil {
 		return model.Decimal{}, err
 	}
-	return atColumnScale(column, total)
+	return s.atColumnScale(column, total)
 }
 
-// atColumnScale rounds a database sum to the column's scale. SQLite adds a
-// NUMERIC column as floats, so its sum can carry noise past the scale; the
-// other dialects return the exact scale already, and rounding is then a no-op.
-func atColumnScale(column model.FieldMeta, sum model.Decimal) (model.Decimal, error) {
+// decimalSumSQL is the SQL that adds a decimal column. SQLite keeps a NUMERIC
+// value as a float, and a float sum loses cents past 2^53, so there each value
+// is turned into its whole number of units at the column's scale (exact, as a
+// stored value has at most MaxSQLiteDecimalPrecision digits) and those
+// integers are added, which SQLite does exactly. The other dialects add
+// decimals exactly themselves.
+func (s *Store) decimalSumSQL(column model.FieldMeta) string {
+	if s.dialect != SQLite {
+		return "COALESCE(SUM(" + s.ident(column.Name) + "), 0)"
+	}
+	return "COALESCE(SUM(CAST(ROUND(" + s.ident(column.Name) + " * 1" + strings.Repeat("0", column.DecimalScale) + ") AS INTEGER)), 0)"
+}
+
+// atColumnScale turns what decimalSumSQL returned into a decimal at the
+// column's scale: on SQLite a whole number of units, elsewhere the sum itself.
+func (s *Store) atColumnScale(column model.FieldMeta, sum model.Decimal) (model.Decimal, error) {
+	if s.dialect == SQLite {
+		return model.NewDecimal(sum.Unscaled(), column.DecimalScale)
+	}
 	return sum.Round(column.DecimalScale)
 }
 
@@ -89,10 +105,11 @@ func (s *Store) GroupBy(ctx context.Context, meta model.ModelMeta, groupField, s
 		if err != nil {
 			return nil, err
 		}
+		sumSQL = "COALESCE(SUM(" + s.ident(sum.Name) + "), 0)"
 		if sum.Type == decimalType {
 			decimalSum = &sum
+			sumSQL = s.decimalSumSQL(sum)
 		}
-		sumSQL = "COALESCE(SUM(" + s.ident(sum.Name) + "), 0)"
 	}
 	whereSQL, args, err := s.whereClause(meta, query)
 	if err != nil {
@@ -120,7 +137,7 @@ func (s *Store) GroupBy(ctx context.Context, meta model.ModelMeta, groupField, s
 			return nil, err
 		}
 		if decimalSum != nil {
-			rounded, err := atColumnScale(*decimalSum, exactSum)
+			rounded, err := s.atColumnScale(*decimalSum, exactSum)
 			if err != nil {
 				return nil, err
 			}
