@@ -420,9 +420,9 @@ An Admin page works as plain HTML forms and links. You can add [htmx](https://ht
 
    ```go
    config, err := json.Marshal(map[string]any{
-   	"allowEval":        false,
-   	"allowScriptTags":  false,
-   	"inlineStyleNonce": tango.CSPNonce(ctx.Context()),
+       "allowEval":        false,
+       "allowScriptTags":  false,
+       "inlineStyleNonce": tango.CSPNonce(ctx.Context()),
    })
    // in the body: <meta name="htmx-config" content="{{.HTMXConfig}}">
    ```
@@ -469,7 +469,7 @@ An Admin page works as plain HTML forms and links. You can add [htmx](https://ht
 
    ```go
    if ctx.Request().Header.Get("HX-Request") == "true" {
-   	return tmpl.ExecuteTemplate(ctx.ResponseWriter(), "rows", rows)
+       return tmpl.ExecuteTemplate(ctx.ResponseWriter(), "rows", rows)
    }
    return admin.RenderPage(ctx, "Stock", body)
    ```

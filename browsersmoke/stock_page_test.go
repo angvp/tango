@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
@@ -225,7 +226,9 @@ func serveStockAsset(ctx *tango.Context) error {
 
 // stockSite is a host with the Stock Admin page under admin.ContentSecurityPolicy
 // and the strict reference policy elsewhere.
-func stockSite(t *testing.T) http.Handler {
+// stockSite returns the Stock host's handler and a function that expires
+// every admin session it has stored.
+func stockSite(t *testing.T) (http.Handler, func()) {
 	t.Helper()
 	models := model.NewRegistry()
 	for _, value := range []any{admin.AdminUser{}, admin.AdminSession{}} {
@@ -268,7 +271,34 @@ func stockSite(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler
+	sessionMeta, ok := models.Get("AdminSession")
+	if !ok {
+		t.Fatal("AdminSession is not registered")
+	}
+	return handler, func() { expireAdminSessions(t, store, sessionMeta) }
+}
+
+// expireAdminSessions moves every stored admin session's expiry into the
+// past and leaves the rows, so the browser keeps a cookie whose session the
+// gate must refuse.
+func expireAdminSessions(t *testing.T, store *db.Store, meta model.ModelMeta) {
+	t.Helper()
+	ctx := context.Background()
+	var sessions []admin.AdminSession
+	if err := store.List(ctx, meta, db.Query{}, &sessions); err != nil {
+		t.Fatalf("list admin sessions: %v", err)
+	}
+	if len(sessions) == 0 {
+		t.Fatal("no admin session to expire: the browser is not signed in")
+	}
+	past := time.Now().UTC().Add(-time.Minute)
+	for _, session := range sessions {
+		expired := session
+		expired.ExpiresAt = past
+		if err := store.Update(ctx, meta, &expired); err != nil {
+			t.Fatalf("expire admin session %d: %v", session.ID, err)
+		}
+	}
 }
 
 // browserOrSkip returns the browser to run, skipping the test when none is
@@ -292,7 +322,11 @@ const (
 	stockVisibleTitles = `Array.from(document.querySelectorAll('#stock-rows tr')).filter(function (r) { return r.offsetParent !== null; }).map(function (r) { return r.cells[1].textContent.trim(); }).join(',')`
 	stockMarkPage      = `(window.__stockPage = true, true)`
 	stockSamePage      = `window.__stockPage === true`
+	stockOnLogin       = `location.pathname === '/admin/login/' && new URLSearchParams(location.search).get('next') === '/admin/stock/' && !!document.getElementById('field-password')`
 )
+
+// stockSessionCookie is the admin's session cookie name.
+const stockSessionCookie = "tango_admin_session"
 
 func stockState(id int) string {
 	return `(function () { var c = document.querySelector('#book-` + strconv.Itoa(id) + ` .stock-state'); return c ? c.textContent.trim() : ''; })()`
@@ -307,7 +341,8 @@ func stockState(id int) string {
 func TestStockAdminPageWithHTMXAndAlpine(t *testing.T) {
 	binary := browserOrSkip(t)
 	reqs := &requestLog{}
-	server := httptest.NewServer(reqs.wrap(stockSite(t)))
+	handler, expireSessions := stockSite(t)
+	server := httptest.NewServer(reqs.wrap(handler))
 	if got := withNoncePlaceholder(headerOf(t, server, "/admin/login/")); got != adminHeader {
 		t.Fatalf("/admin/login/ Content-Security-Policy = %q, want %q", got, adminHeader)
 	}
@@ -317,6 +352,8 @@ func TestStockAdminPageWithHTMXAndAlpine(t *testing.T) {
 	s.stockEnhanced()
 	s.report()
 
+	s.stockSessionExpires(expireSessions)
+	s.adminLogin()
 	s.stockSessionEnds()
 	s.adminLogin()
 	s.stockWithoutJavaScript()
@@ -351,6 +388,39 @@ func (s *smoke) stockEnhanced() {
 	s.check(s.eval(stockSamePage), "the Alpine controls left the page")
 }
 
+// stockSessionExpires expires the browser's session on the server while its
+// cookie stays, then sends an HTMX search: the gate must refuse the stale
+// session the same way it refuses a missing one.
+func (s *smoke) stockSessionExpires(expire func()) {
+	s.t.Helper()
+	s.visit("stock page before the session expires", "/admin/stock/")
+	s.check(s.waitUntil(settleTimeout, stockAlpineReady), "Alpine did not start before the session expired")
+	expire()
+	s.check(s.hasSessionCookie(), "the session cookie is gone before the HTMX request; the expired-session case did not run")
+	s.run("stock search with an expired session", chromedp.SendKeys("#stock-q", "sol"))
+	s.check(s.waitUntil(settleTimeout, stockOnLogin),
+		"an HTMX request with an expired session did not take the page to the login with the Stock page as next")
+}
+
+// hasSessionCookie reports whether the browser holds the admin session cookie.
+func (s *smoke) hasSessionCookie() bool {
+	s.t.Helper()
+	var found bool
+	s.run("read cookies", chromedp.Func(func(c context.Context, _ *chromedp.Target) error {
+		cookies, err := chromedp.Call(c, network.GetCookies, network.GetCookiesParams{URLs: []string{s.base + "/admin/"}})
+		if err != nil {
+			return err
+		}
+		for _, cookie := range cookies.Cookies {
+			if cookie.Name == stockSessionCookie && cookie.Value != "" {
+				found = true
+			}
+		}
+		return nil
+	}))
+	return found
+}
+
 // stockSessionEnds signs the browser out by dropping its cookies, then sends
 // an HTMX search: the gate's HX-Redirect must take the whole page to the
 // login, with the Stock page as next.
@@ -363,8 +433,7 @@ func (s *smoke) stockSessionEnds() {
 		return err
 	}))
 	s.run("stock search without a session", chromedp.SendKeys("#stock-q", "sol"))
-	s.check(s.waitUntil(settleTimeout,
-		`location.pathname === '/admin/login/' && new URLSearchParams(location.search).get('next') === '/admin/stock/' && !!document.getElementById('field-password')`),
+	s.check(s.waitUntil(settleTimeout, stockOnLogin),
 		"an HTMX request without a session did not take the page to the login with the Stock page as next")
 }
 
