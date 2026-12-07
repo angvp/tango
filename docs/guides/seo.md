@@ -37,8 +37,8 @@ Register both as plain routes (`GET /sitemap.xml`, `GET /robots.txt`).
 - `LastMod` is written (as a UTC date) only when set. Leave it zero rather than invent a date.
 - `Alternates` write `xhtml:link rel="alternate" hreflang` entries. List every language version of a page on each of them, including itself, and add `x-default` if you have one.
 - More than 50,000 URLs (the protocol's limit) turns `/sitemap.xml` into a sitemap index whose entries are `/sitemap.xml?page=N`. Nothing to configure.
-- Paths under `/admin` and `/accounts`, and anything that is not a plain `/path`, are skipped.
-- A failing `source` answers `500` with no detail; the error is yours to log inside the function.
+- Paths under `/admin` and `/accounts`, anything that is not a plain `/path`, and a path with a `#fragment` (crawlers drop it) are skipped. A query string is kept.
+- A failing `source` answers `500` with no detail. The error is logged at error level with the request path, to `slog.Default` or the logger given with `seo.WithLogger(logger)`.
 
 ## robots.txt
 
