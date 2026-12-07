@@ -76,8 +76,9 @@ func (s *schemas) forNonPointer(t reflect.Type) (map[string]any, error) {
 	case t == dateType:
 		return map[string]any{"type": "string", "format": "date"}, nil
 	case t == decimalType:
-		// A Decimal is a JSON string so no client reads it as a float.
-		return map[string]any{"type": "string", "pattern": `^-?[0-9]+(\.[0-9]+)?$`, "example": "12.50"}, nil
+		// A Decimal is a JSON string so no client reads it as a float. The
+		// pattern is the text model.ParseDecimal accepts.
+		return map[string]any{"type": "string", "pattern": `^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)$`, "example": "12.50"}, nil
 	case t == rawJSONType:
 		return map[string]any{}, nil
 	}
