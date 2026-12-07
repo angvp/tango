@@ -116,3 +116,33 @@ func TestModelIndex(t *testing.T) {
 		t.Fatalf("ModelIndex = %q, %v; want blog.Comment (PostID, CreatedAt)", got, ok)
 	}
 }
+
+func TestDecimalIsItsOwnCapability(t *testing.T) {
+	if DecimalHandshakeArg != "tango-decimal-v1" {
+		t.Fatalf("DecimalHandshakeArg = %q; the wire value is fixed", DecimalHandshakeArg)
+	}
+	price := migration.Column{Name: "price", Type: "decimal", Precision: 10, Scale: 2}
+	plain := migration.Column{Name: "name", Type: "text"}
+	for name, c := range map[string]struct {
+		step migration.Step
+		want bool
+	}{
+		"create with a decimal": {migration.CreateTable{Table: "t", Columns: []migration.Column{plain, price}}, true},
+		"create without":        {migration.CreateTable{Table: "t", Columns: []migration.Column{plain}}, false},
+		"add a decimal":         {migration.AddColumn{Table: "t", Column: price}, true},
+		"resize":                {migration.AlterColumnType{Table: "t", Column: "price", From: "decimal", To: "decimal", FromPrecision: 10, ToPrecision: 12}, true},
+		"widen a varchar":       {migration.AlterColumnType{Table: "t", Column: "c", From: "varchar", FromLength: 5, To: "text"}, false},
+		"drop a decimal column": {migration.DropColumn{Table: "t", Column: "price"}, false},
+	} {
+		if got := StepUsesDecimal(c.step); got != c.want {
+			t.Errorf("%s: StepUsesDecimal = %v, want %v", name, got, c.want)
+		}
+	}
+	models := []migration.Model{{App: "shop", Struct: "Item", Fields: map[string]string{"price": "Price"}, Columns: []migration.Column{plain, price}}}
+	if got, ok := ModelDecimal(models); !ok || got != "shop.Item.Price" {
+		t.Errorf("ModelDecimal = %q, %v", got, ok)
+	}
+	if _, ok := ModelDecimal([]migration.Model{{App: "a", Columns: []migration.Column{plain}}}); ok {
+		t.Error("ModelDecimal found a decimal in a model without one")
+	}
+}

@@ -25,6 +25,55 @@ const HandshakeArg = "tango-exact-schema-v1"
 // the declarations silently. The wire value is fixed.
 const CompositeHandshakeArg = "tango-composite-index-v1"
 
+// DecimalHandshakeArg is the positional argument `tango makemigrations`
+// passes, after CompositeHandshakeArg, from the release that supports
+// model.Decimal. An app with a decimal field refuses to dump unless it is
+// present: an older CLI would drop the precision and scale and, not knowing
+// the type, write the column as text. The wire value is fixed.
+const DecimalHandshakeArg = "tango-decimal-v1"
+
+// ColumnUsesDecimal reports whether c is a decimal column or carries a size.
+func ColumnUsesDecimal(c migration.Column) bool {
+	return c.Type == "decimal" || c.Precision != 0 || c.Scale != 0
+}
+
+// StepUsesDecimal reports whether step needs a reader that knows decimal
+// columns: one that creates, adds or resizes one.
+func StepUsesDecimal(step migration.Step) bool {
+	switch s := step.(type) {
+	case migration.CreateTable:
+		for _, c := range s.Columns {
+			if ColumnUsesDecimal(c) {
+				return true
+			}
+		}
+	case migration.AddColumn:
+		return ColumnUsesDecimal(s.Column)
+	case migration.AlterColumnType:
+		return s.From == "decimal" || s.To == "decimal" ||
+			s.FromPrecision != 0 || s.FromScale != 0 || s.ToPrecision != 0 || s.ToScale != 0
+	}
+	return false
+}
+
+// ModelDecimal returns the first App.Struct.Field that is a decimal column,
+// or false when no model has one.
+func ModelDecimal(models []migration.Model) (string, bool) {
+	for _, m := range models {
+		for _, c := range m.Columns {
+			if !ColumnUsesDecimal(c) {
+				continue
+			}
+			field := c.Name
+			if name, ok := m.Fields[c.Name]; ok {
+				field = name
+			}
+			return m.App + "." + m.Struct + "." + field, true
+		}
+	}
+	return "", false
+}
+
 // ColumnUses reports whether c carries any exact-schema attribute.
 func ColumnUses(c migration.Column) bool {
 	return c.Width != 0 || c.Naive || c.NotNull || c.DefaultKind != "" ||

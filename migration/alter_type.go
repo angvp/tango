@@ -141,6 +141,9 @@ func alterColumnType(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s A
 	if err := validateAlterLengths(s); err != nil {
 		return err
 	}
+	if s.From == "decimal" || s.To == "decimal" {
+		return alterDecimalSize(ctx, sqlDB, dialect, s, dataChecked)
+	}
 	if isReshape(s) {
 		if err := checkDialect(dialect); err != nil {
 			return err

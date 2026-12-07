@@ -294,8 +294,11 @@ func referencedBy(state SchemaState) map[string]string {
 // returns nothing for a Widening type change whose default converts.
 func typeChangeProblems(name, table string, current ColumnState, column Column, referenced map[string]string) []string {
 	from, to := stateToken(current), columnToken(column)
+	if from == "decimal" && to == "decimal" {
+		return nil // a size change: widened as is, or narrowed after a data check
+	}
 	if from == "decimal" || to == "decimal" {
-		return []string{fmt.Sprintf("%s changes to or from a decimal column, or changes its precision or scale; makemigrations does not reshape decimal columns, so alter the column with your database's own tools and keep the tag in step", name)}
+		return []string{fmt.Sprintf("%s changes type from %s to %s; a decimal column only changes its precision or scale, so convert it with RunSQL or your database's own tools and keep the field in step", name, tokenLabel(from, current.Length), tokenLabel(to, column.Length))}
 	}
 	fromLabel, toLabel := tokenLabel(from, current.Length), tokenLabel(to, column.Length)
 	if current.PrimaryKey || column.PrimaryKey {
@@ -490,15 +493,17 @@ func diffTypeChange(m *Migration, table string, column Column, current ColumnSta
 		From: current.Type, FromLength: current.Length, FromWidth: current.Width, FromNaive: current.Naive,
 		To: column.Type, ToLength: column.Length, ToWidth: column.Width, ToNaive: column.Naive,
 		Default: def, DefaultKind: current.DefaultKind, DefaultValue: current.DefaultValue,
+		FromPrecision: current.Precision, FromScale: current.Scale, ToPrecision: column.Precision, ToScale: column.Scale,
 	}
 	m.Up = append(m.Up, step)
-	if isNarrowing(from, step.FromLength, to, step.ToLength) {
+	if stepNarrows(step) {
 		// Widening again is always safe, so a narrowing reverses.
 		m.Down = append(m.Down, AlterColumnType{
 			Table: table, Column: column.Name,
 			From: step.To, FromLength: step.ToLength, FromWidth: step.ToWidth, FromNaive: step.ToNaive,
 			To: step.From, ToLength: step.FromLength, ToWidth: step.FromWidth, ToNaive: step.FromNaive,
 			Default: def, DefaultKind: current.DefaultKind, DefaultValue: current.DefaultValue,
+			FromPrecision: step.ToPrecision, FromScale: step.ToScale, ToPrecision: step.FromPrecision, ToScale: step.FromScale,
 		})
 		return
 	}

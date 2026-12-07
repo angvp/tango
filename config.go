@@ -346,6 +346,11 @@ func DumpModels(config Config) ([]migration.Model, error) {
 	if declaration, ok := schemaattr.ModelIndex(models); ok && dumpFlagGiven(os.Args[1:]) && !slices.Contains(os.Args[1:], schemaattr.CompositeHandshakeArg) {
 		return nil, fmt.Errorf("tango: %s declares a composite index or unique constraint that this tango CLI cannot read; use a tanGO CLI version that supports composite indexes and run tango makemigrations again", declaration)
 	}
+	// A CLI without model.Decimal would drop the size and write the column
+	// as text, so a decimal field needs its own token too.
+	if field, ok := schemaattr.ModelDecimal(models); ok && dumpFlagGiven(os.Args[1:]) && !slices.Contains(os.Args[1:], schemaattr.DecimalHandshakeArg) {
+		return nil, fmt.Errorf("tango: %s is a model.Decimal field that this tango CLI cannot read; use a tanGO CLI version that supports model.Decimal and run tango makemigrations again", field)
+	}
 	return models, nil
 }
 

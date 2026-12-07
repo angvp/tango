@@ -55,5 +55,8 @@ func validateAlterLengths(s AlterColumnType) error {
 	if err := validateLength(s.Table, s.Column, s.To, s.ToLength); err != nil {
 		return err
 	}
+	if err := validateDecimalResize(s); err != nil {
+		return err
+	}
 	return validateAlterExact(s)
 }

@@ -168,6 +168,14 @@ type AlterColumnType struct {
 	ToNaive      bool   `json:",omitempty"`
 	DefaultKind  string `json:",omitempty"`
 	DefaultValue string `json:",omitempty"`
+
+	// FromPrecision, FromScale, ToPrecision and ToScale are the sizes of a
+	// decimal column at both ends, and 0 for any other type. A decimal only
+	// changes size: it never becomes another type. Additive.
+	FromPrecision int `json:",omitempty"`
+	FromScale     int `json:",omitempty"`
+	ToPrecision   int `json:",omitempty"`
+	ToScale       int `json:",omitempty"`
 }
 
 // AlterColumnNotNull sets or drops a column's NOT NULL. Setting it checks,

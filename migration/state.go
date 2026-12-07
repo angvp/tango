@@ -178,6 +178,8 @@ func applyStepToState(state *SchemaState, step Step, app string) error {
 		columns[index].Length = s.ToLength
 		columns[index].Width = s.ToWidth
 		columns[index].Naive = s.ToNaive
+		columns[index].Precision = s.ToPrecision
+		columns[index].Scale = s.ToScale
 		columns[index].Default = s.Default
 		table.Columns = columns
 		state.Tables[s.Table] = table

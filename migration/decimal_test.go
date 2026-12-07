@@ -1,7 +1,6 @@
 package migration
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/angvp/tango/db"
@@ -60,7 +59,7 @@ func TestDecimalSizeIsValidatedAndOnlyOnDecimalColumns(t *testing.T) {
 	}
 }
 
-func TestChangingADecimalSizeIsRefusedByDiff(t *testing.T) {
+func TestChangingADecimalSizeIsANarrowingStep(t *testing.T) {
 	registry := model.NewRegistry()
 	if err := registry.Register(decimalRecord{}); err != nil {
 		t.Fatal(err)
@@ -69,8 +68,12 @@ func TestChangingADecimalSizeIsRefusedByDiff(t *testing.T) {
 		{Name: "id", Type: "integer", PrimaryKey: true},
 		{Name: "price", Type: "decimal", Precision: 12, Scale: 2, NotNull: true, DefaultKind: "integer", DefaultValue: "0"},
 	}}}}
-	_, err := Diff(registry.All(), state)
-	if err == nil || !strings.Contains(err.Error(), "decimal") {
-		t.Errorf("err = %v, want a decimal refusal", err)
+	migrations, err := Diff(registry.All(), state)
+	if err != nil || len(migrations) != 1 || len(migrations[0].Up) != 1 {
+		t.Fatalf("Diff = %#v, %v", migrations, err)
+	}
+	step, ok := migrations[0].Up[0].(AlterColumnType)
+	if !ok || step.FromPrecision != 12 || step.ToPrecision != 10 || step.ToScale != 2 || !migrations[0].Reversible {
+		t.Errorf("step = %#v", migrations[0])
 	}
 }

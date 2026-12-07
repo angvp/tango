@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS tango_migrations (
     PRIMARY KEY (app, name)
 );
 INSERT INTO tango_migrations (app, name, applied_at)
-VALUES ('ledger', '0002_auto_20261206173301', now())
+VALUES ('ledger', '0002_auto_20261207023846', now())
 ON CONFLICT (app, name) DO NOTHING;
 SQL
 

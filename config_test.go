@@ -1044,3 +1044,28 @@ func TestLoadConfigFromEnvAddressPrecedence(t *testing.T) {
 		})
 	}
 }
+
+type decimalItem struct {
+	ID    int64         `tango:"pk"`
+	Price model.Decimal `tango:"decimal=10:2"`
+}
+
+// TestDumpModelsGivesDecimalsOnlyToACLIThatKnowsThem: a CLI without
+// model.Decimal sends the two older tokens and would write the column as text.
+func TestDumpModelsGivesDecimalsOnlyToACLIThatKnowsThem(t *testing.T) {
+	config := tango.Config{InstalledApps: []tango.App{tango.NewApp("shop", func(registry *tango.Registry) error {
+		return registry.Models().Register(decimalItem{})
+	})}}
+	withArgs(t, []string{"app", "-tango-dump-models", "tango-exact-schema-v1", "tango-composite-index-v1"}, func() {
+		_, err := tango.DumpModels(config)
+		if err == nil || !strings.Contains(err.Error(), "shop.decimalItem.Price") || !strings.Contains(err.Error(), "supports model.Decimal") {
+			t.Fatalf("DumpModels without the decimal token = %v, want a refusal naming the field", err)
+		}
+	})
+	withArgs(t, []string{"app", "-tango-dump-models", "tango-exact-schema-v1", "tango-composite-index-v1", "tango-decimal-v1"}, func() {
+		models, err := tango.DumpModels(config)
+		if err != nil || models[0].Columns[1].Precision != 10 {
+			t.Fatalf("DumpModels with every token = %v, %v; want the decimal column", models, err)
+		}
+	})
+}

@@ -215,6 +215,9 @@ func ambiguousTargetError(key MigrationKey, count int) error {
 // be rolled back, and what to do instead.
 func wideningHint(m Migration) string {
 	for _, step := range m.Up {
+		if s, ok := step.(AlterColumnType); ok && isDecimalResize(s) && !stepNarrows(s) {
+			return fmt.Sprintf(" (it widens %s.%s, and values that only fit the wider size may exist now; to go back, change the field's tag and run makemigrations for an explicit narrowing migration, which checks the data first)", s.Table, s.Column)
+		}
 		if s, ok := step.(AlterColumnType); ok && isWidening(s.From, s.FromLength, s.To, s.ToLength) && (s.From == "varchar") {
 			return fmt.Sprintf(" (it widens %s.%s, and values longer than the old bound may exist now; to go back, change the field's tag and run makemigrations for an explicit narrowing migration, which checks the data first)", s.Table, s.Column)
 		}

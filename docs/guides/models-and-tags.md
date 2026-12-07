@@ -217,7 +217,7 @@ The separator is a colon because a comma already ends a tag option. `decimal=10:
 - **JSON, forms and OpenAPI.** A Decimal is a JSON string (`"12.50"`); a JSON number is also accepted on input. The admin shows a text input, the changelist shows the value, and the OpenAPI schema is a string with a pattern. In the shell, pass a decimal as a string.
 - **Defaults.** `default=` takes a whole number (`default=0`); set fractional values in code.
 - **No primary key.** A `model.Decimal` cannot be `pk`.
-- **Changing the size.** `makemigrations` does not reshape a decimal column. Alter the column with your database's tools and keep the tag in step.
+- **Changing the size.** Change the tag and run `makemigrations`. More places and more whole digits (`10:2` to `12:4`) is a widening that keeps every value; the migration cannot be rolled back. Fewer places or fewer whole digits (`10:2` to `8:1`, or `10:2` to `10:4`) is a narrowing: before any DDL, the migration reads every value and fails, naming a row, if one would lose a digit. The database never rounds a value. A narrowing rolls back. A decimal column never changes to or from another type; convert that with `RunSQL`.
 
 SQLite stores NUMERIC values as integers or floats, so a value with more than about 15 significant digits is not exact there; `Rescale`, `Round` and the write check still hold, and sums are rounded to the column's scale. PostgreSQL and MySQL are exact for the full 18 digits. Develop and test money logic on the database you deploy to.
 

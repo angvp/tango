@@ -117,7 +117,7 @@ func preflightMigration(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, 
 	for i, step := range steps {
 		switch s := step.(type) {
 		case AlterColumnType:
-			if !isNarrowing(s.From, s.FromLength, s.To, s.ToLength) {
+			if !stepNarrows(s) {
 				continue
 			}
 			table, column, created := physicalNames(steps[:i], s.Table, s.Column)
@@ -125,7 +125,11 @@ func preflightMigration(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, 
 				continue
 			}
 			s.Table, s.Column = table, column
-			if err := preflightNarrowing(ctx, sqlDB, dialect, s); err != nil {
+			check := preflightNarrowing
+			if isDecimalResize(s) {
+				check = preflightDecimalNarrowing
+			}
+			if err := check(ctx, sqlDB, dialect, s); err != nil {
 				return err
 			}
 		case AlterColumnNotNull:

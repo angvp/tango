@@ -12,6 +12,12 @@ import (
 // v2Suffix marks a step kind that carries an exact-schema attribute.
 const v2Suffix = "V2"
 
+// decimalSuffix marks a step kind that creates, adds or resizes a decimal
+// column. It replaces V2: a reader that knows it knows the exact-schema
+// attributes too, and a reader that does not refuses the kind by name
+// instead of dropping the precision and scale.
+const decimalSuffix = "Decimal"
+
 type encodedMigration struct {
 	App        string        `json:"app"`
 	Name       string        `json:"name"`
@@ -45,6 +51,12 @@ type encodedStep struct {
 	ToWidth      int    `json:"toWidth,omitempty"`
 	FromNaive    bool   `json:"fromNaive,omitempty"`
 	ToNaive      bool   `json:"toNaive,omitempty"`
+	// FromPrecision through ToScale size a decimal column's AlterColumnType;
+	// a decimal column's own size travels in its Column.
+	FromPrecision int `json:"fromPrecision,omitempty"`
+	FromScale     int `json:"fromScale,omitempty"`
+	ToPrecision   int `json:"toPrecision,omitempty"`
+	ToScale       int `json:"toScale,omitempty"`
 
 	// IndexColumns is the ordered tuple of a composite index step. Those
 	// steps have kinds of their own, which an older reader refuses by name.
@@ -107,7 +119,10 @@ func encodeSteps(steps []migration.Step) ([]encodedStep, error) {
 		if err != nil {
 			return nil, err
 		}
-		if schemaattr.StepUses(step) && !isNewStepKind(e.Kind) {
+		switch {
+		case schemaattr.StepUsesDecimal(step):
+			e.Kind += decimalSuffix
+		case schemaattr.StepUses(step) && !isNewStepKind(e.Kind):
 			e.Kind += v2Suffix
 		}
 		encoded[i] = e
@@ -152,6 +167,7 @@ func encodeStep(step migration.Step) (encodedStep, error) {
 			FromLength: s.FromLength, ToLength: s.ToLength, Default: s.Default,
 			FromWidth: s.FromWidth, ToWidth: s.ToWidth, FromNaive: s.FromNaive, ToNaive: s.ToNaive,
 			DefaultKind: s.DefaultKind, DefaultValue: s.DefaultValue,
+			FromPrecision: s.FromPrecision, FromScale: s.FromScale, ToPrecision: s.ToPrecision, ToScale: s.ToScale,
 		}, nil
 	case migration.AlterColumnNotNull:
 		return encodedStep{Kind: "AlterColumnNotNull", Table: s.Table, Column: s.Column, NotNull: s.NotNull, DefaultKind: s.DefaultKind, DefaultValue: s.DefaultValue}, nil
@@ -182,7 +198,7 @@ func decodeSteps(steps []encodedStep) ([]migration.Step, error) {
 }
 
 func decodeStep(step encodedStep) (migration.Step, error) {
-	switch strings.TrimSuffix(step.Kind, v2Suffix) {
+	switch strings.TrimSuffix(strings.TrimSuffix(step.Kind, decimalSuffix), v2Suffix) {
 	case "CreateTable":
 		return migration.CreateTable{Table: step.Table, Columns: step.Columns}, nil
 	case "DropTable":
@@ -207,6 +223,7 @@ func decodeStep(step encodedStep) (migration.Step, error) {
 			FromLength: step.FromLength, ToLength: step.ToLength, Default: step.Default,
 			FromWidth: step.FromWidth, ToWidth: step.ToWidth, FromNaive: step.FromNaive, ToNaive: step.ToNaive,
 			DefaultKind: step.DefaultKind, DefaultValue: step.DefaultValue,
+			FromPrecision: step.FromPrecision, FromScale: step.FromScale, ToPrecision: step.ToPrecision, ToScale: step.ToScale,
 		}, nil
 	case "AlterColumnNotNull":
 		return migration.AlterColumnNotNull{Table: step.Table, Column: step.Column, NotNull: step.NotNull, DefaultKind: step.DefaultKind, DefaultValue: step.DefaultValue}, nil
