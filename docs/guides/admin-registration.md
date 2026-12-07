@@ -416,17 +416,18 @@ An Admin page works as plain HTML forms and links. You can add [htmx](https://ht
    <script src="/static/alpine-csp-3.17.6.min.js" defer></script>
    ```
 
-3. **Configure htmx with a meta element that carries the nonce.** htmx adds a small `<style>` for its request indicators. Give it the response's nonce, and turn off `eval` so `hx-on` attributes are not used:
+3. **Configure htmx with a meta element that carries the nonce.** htmx adds a small `<style>` for its request indicators. Give it the response's nonce, turn off `eval` so `hx-on` attributes are not used, and turn off scripts in swapped content:
 
    ```go
    config, err := json.Marshal(map[string]any{
    	"allowEval":        false,
+   	"allowScriptTags":  false,
    	"inlineStyleNonce": tango.CSPNonce(ctx.Context()),
    })
    // in the body: <meta name="htmx-config" content="{{.HTMXConfig}}">
    ```
 
-   Without the nonce the browser blocks that style and reports a violation. `admin.ContentSecurityPolicy()` allows nonce'd scripts and styles for this; it never allows an inline `style` attribute or an `on…` attribute.
+   Never set htmx's `inlineScriptNonce`. The admin's policy uses one nonce for scripts and styles, and with that option htmx stamps the nonce on every `<script>` in a swapped response, so any script that reached a fragment would run. Without the style nonce the browser blocks htmx's indicator style and reports a violation. `admin.ContentSecurityPolicy()` allows nonce'd scripts and styles for this; it never allows an inline `style` attribute or an `on…` attribute.
 4. **Use Alpine's CSP build, with every component declared in your script.** Under a policy without `unsafe-eval`, which `tango.CSP` cannot express, the standard Alpine build does not run. The CSP build evaluates no code from markup, so declare each component with `Alpine.data` and keep the markup to property and method names:
 
    ```js

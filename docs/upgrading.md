@@ -8,6 +8,10 @@ This page lists what a host application changes when it upgrades from v0.10.x to
 
 `admin.ContentSecurityPolicy()` now adds `tango.NonceSource()` to `script-src` and `style-src`. A host that composes it into the admin tier sends a nonce on every admin response, and nothing the admin or a host widget served before is newly blocked. An inline `style` attribute or event handler in a widget is still blocked: a nonce never allows those. A host that compares the admin's header with a fixed string in a test must allow for the nonce value.
 
+### HTMX requests to the admin get HTMX headers
+
+A request carrying `HX-Request: true` to a page behind the admin's sign-in, without a session, now gets `401` with an `HX-Redirect` header instead of a `302` to the login page. A non-staff account, and an Admin page POST without a valid token, still get `403` and now also `HX-Refresh: true`. Requests without the header are answered as before. Only a client that sends `HX-Request` itself and reads the redirect is affected.
+
 ## v0.10.x to v0.11.0
 
 ### Nothing to migrate

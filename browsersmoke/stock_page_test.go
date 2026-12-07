@@ -156,6 +156,7 @@ func stockPage(shelf *stockShelf) tango.View {
 		}
 		config, err := json.Marshal(map[string]any{
 			"allowEval":        false,
+			"allowScriptTags":  false,
 			"inlineStyleNonce": tango.CSPNonce(ctx.Context()),
 		})
 		if err != nil {
