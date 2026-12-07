@@ -156,9 +156,10 @@ func TestApplyStepExactSchemaCreateTable(t *testing.T) {
 	}
 }
 
-// TestApplyStepExactSchemaPostgresCatalog checks the catalog shape the
-// angvpdotcom baseline depends on: an int4 key backed by an integer
-// sequence, a timestamp without time zone, and the explicit index names.
+// TestApplyStepExactSchemaPostgresCatalog checks the catalog shape that the
+// baseline of a schema adopted from an existing PostgreSQL database depends
+// on: an int4 key backed by an integer sequence, a timestamp without time
+// zone, and the explicit index names.
 func TestApplyStepExactSchemaPostgresCatalog(t *testing.T) {
 	testdb.PostgresOnly(t, "reads the PostgreSQL catalog")
 	sqlDB, dialect := testdb.Open(t)
