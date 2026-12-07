@@ -64,14 +64,18 @@ func setDateFromString(fieldValue reflect.Value, raw string) error {
 // a number input would round-trip the value through a float in the browser.
 var decimalType = reflect.TypeFor[model.Decimal]()
 
-// setDecimalFromString parses raw into a model.Decimal field. An empty value
-// is zero; anything but a plain decimal number is a decimalParseError.
+// errBlankDecimal is a cleared amount. It is refused rather than saved as
+// zero, so a money field never changes to 0 because a box was left empty.
+var errBlankDecimal = errors.New("admin: blank decimal")
+
+// setDecimalFromString parses raw into a model.Decimal field. Anything but a
+// plain decimal number, an empty value included, is a decimalParseError.
 func setDecimalFromString(fieldValue reflect.Value, raw string) error {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		fieldValue.Set(reflect.ValueOf(model.Decimal{}))
-		return nil
+		return decimalParseError{err: errBlankDecimal}
 	}
-	d, err := model.ParseDecimal(strings.TrimSpace(raw))
+	d, err := model.ParseDecimal(raw)
 	if err != nil {
 		return decimalParseError{err: err}
 	}

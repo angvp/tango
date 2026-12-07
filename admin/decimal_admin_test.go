@@ -80,3 +80,21 @@ func TestDecimalFieldRefusesBadAndOverlongAmounts(t *testing.T) {
 		t.Error("the decimal message is missing")
 	}
 }
+
+// A cleared amount is an error, not a silent zero.
+func TestDecimalFieldRefusesABlankAmount(t *testing.T) {
+	handler, sqlDB := buildDecimalAdmin(t)
+	for _, blank := range []string{"", "   "} {
+		response := doRequest(t, handler, http.MethodPost, decimalProductPath+"new/", url.Values{"Name": {"free"}, "Price": {blank}})
+		if response.Code == http.StatusFound {
+			t.Fatalf("blank amount %q was accepted", blank)
+		}
+		if !strings.Contains(response.Body.String(), "Enter an amount") {
+			t.Errorf("blank amount %q: no message", blank)
+		}
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM decimal_product`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d rows saved from a blank amount, %v", n, err)
+	}
+}
