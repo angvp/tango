@@ -118,10 +118,10 @@ var stockTemplates = template.Must(template.New("page").Parse(`
         hx-get="/admin/stock/" hx-trigger="submit, input delay:200ms" hx-target="#stock-rows" hx-swap="outerHTML">
     <label for="stock-q">Title</label>
     <input id="stock-q" name="q" value="{{.Query}}" class="input">
-    <button id="stock-search-submit" type="submit" class="btn">Search</button>
+    <button id="stock-search-submit" type="submit" class="btn-primary">Search</button>
   </form>
   <p id="stock-controls" hidden x-bind:hidden="controlsHidden">
-    <button id="only-out" type="button" class="btn" x-on:click="toggleOnlyOut" x-text="onlyOutLabel">Only out of stock</button>
+    <button id="only-out" type="button" class="btn-secondary" x-on:click="toggleOnlyOut" x-text="onlyOutLabel">Only out of stock</button>
     <span id="selected-count" x-text="selected">0</span> selected
   </p>
   <table id="stock-table" x-bind:class="tableClass" x-on:change="recount" x-on:htmx:after-swap="recount">
@@ -140,7 +140,7 @@ var stockTemplates = template.Must(template.New("page").Parse(`
   <td><form method="post" action="/admin/stock/" hx-post="/admin/stock/" hx-target="closest tr" hx-swap="outerHTML">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="book" value="{{.ID}}">
-    <button type="submit" class="btn" data-toggle="{{.ID}}">{{if .InStock}}Mark out of stock{{else}}Mark in stock{{end}}</button>
+    <button type="submit" class="btn-secondary" data-toggle="{{.ID}}">{{if .InStock}}Mark out of stock{{else}}Mark in stock{{end}}</button>
   </form></td>
 </tr>{{end}}`))
 
@@ -322,6 +322,9 @@ const (
 	stockVisibleTitles = `Array.from(document.querySelectorAll('#stock-rows tr')).filter(function (r) { return r.offsetParent !== null; }).map(function (r) { return r.cells[1].textContent.trim(); }).join(',')`
 	stockMarkPage      = `(window.__stockPage = true, true)`
 	stockSamePage      = `window.__stockPage === true`
+	// stockButtonsStyled holds when the admin stylesheet styles the page's
+	// buttons: a class it does not define leaves them as plain text.
+	stockButtonsStyled = `['stock-search-submit', 'only-out'].every(function (id) { var b = getComputedStyle(document.getElementById(id)); return b.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(b.borderTopWidth) > 0; })`
 	stockOnLogin       = `location.pathname === '/admin/login/' && new URLSearchParams(location.search).get('next') === '/admin/stock/' && !!document.getElementById('field-password')`
 )
 
@@ -365,6 +368,7 @@ func (s *smoke) stockEnhanced() {
 	s.t.Helper()
 	s.visit("stock page", "/admin/stock/")
 	s.check(s.waitUntil(settleTimeout, stockAlpineReady), "Alpine did not start: the stock controls stay hidden")
+	s.check(s.eval(stockButtonsStyled), "the stock buttons have no admin button style: a class the admin stylesheet does not define")
 	s.eval(stockMarkPage)
 
 	s.run("stock search", chromedp.SendKeys("#stock-q", "dune"))
