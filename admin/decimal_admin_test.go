@@ -13,7 +13,7 @@ import (
 )
 
 type decimalProduct struct {
-	ID    int64         `tango:"pk"`
+	ID    int64 `tango:"pk"`
 	Name  string
 	Price model.Decimal `tango:"decimal=10:2"`
 }
