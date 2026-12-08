@@ -24,7 +24,8 @@ if err := registry.Admin().Register(Post{}, admin.Options{
 - **`ListDisplay`** — columns shown on the list page.
 - **`Search`** — string fields a free-text search box filters against. Registration rejects non-string fields; search uses SQL `LIKE`, so `%` and `_` in the query retain wildcard meaning and case matching follows the database dialect.
 - **`Display`** — computed changelist cells, keyed by a `ListDisplay` name. See [Computed changelist cells](#computed-changelist-cells-with-display).
-- **`Ordering`** — the static default order the list page's rows are shown in (not interactive/click-to-sort). Prefix a field with `-` for descending, e.g. `"-CreatedAt"`.
+- **`Ordering`** — the Default ordering: the order the list page's rows are shown in when the operator has not chosen a Column sort. Prefix a field with `-` for descending, e.g. `"-CreatedAt"`. The primary key comes last, as a tiebreak, so pages are stable. See [Column sort](#column-sort).
+- **`Sortable`** — `ListDisplay` columns whose header the operator can click to sort the changelist. See [Column sort](#column-sort).
 - **`Filters`** — boolean and foreign key fields shown as filter selects above the list. A boolean offers Any, Yes and No. A foreign key offers Any plus the related rows, labelled as the related model's `Label` and ordered by primary key, as in the foreign key select. A foreign key whose related model has more than 100 rows offers no choices and says why, but still filters by a primary key given in the URL. Registration rejects any other kind of field. See [Changelist filters](#changelist-filters).
 - **`SingularName` and `PluralName`** — the noun for one row and for several rows in messages and confirmations, such as "Delete this book". Unset, the humanized Go name of the model is used.
 
@@ -105,7 +106,7 @@ There is no per-model, named, or object-level permission — `IsStaff`/`IsSuperu
 
 Once registered, a model at `/admin/<table>/` gets:
 
-- `GET /admin/<table>/` — list, with pagination, search, filters and the ordering you configure with `Options.Ordering` (column headers are not clickable).
+- `GET /admin/<table>/` — list, with pagination, search, filters and the Default ordering from `Options.Ordering`, plus a Column sort from `?o=` on the `Options.Sortable` columns. See [Column sort](#column-sort).
 - `GET`/`POST /admin/<table>/new/` — create.
 - `GET`/`POST /admin/<table>/{pk}/` — edit.
 - `GET`/`POST /admin/<table>/{pk}/delete/` — delete confirmation.
@@ -199,7 +200,7 @@ admin.Options{
 }
 ```
 
-- A `Display` key is a registered field (its value is replaced) or a **synthetic column**: a name in `ListDisplay` that is not a model field. A synthetic column must have a `Labels` entry for its header. Registration rejects a `Display` key that is not in `ListDisplay`, a nil function, a synthetic column without a `Labels` entry, and a synthetic name in any other option (`Search`, `Ordering`, form options).
+- A `Display` key is a registered field (its value is replaced) or a **synthetic column**: a name in `ListDisplay` that is not a model field. A synthetic column must have a `Labels` entry for its header. Registration rejects a `Display` key that is not in `ListDisplay`, a nil function, a synthetic column without a `Labels` entry, and a synthetic name in any other option (`Search`, `Ordering`, `Sortable`, form options).
 - The function receives a pointer to the model row, so it can read any field. An empty `Display` yields an empty cell.
 - `Text` is always HTML-escaped. `Href` is a link only when it is a relative URL (`/path`, `path`, `?q=1`, `#frag`) or an absolute `http`/`https` URL with a host. Scheme-relative `//host`, backslashes, whitespace or control characters, userinfo and every other scheme (`javascript:`, `data:`, ...) are refused, and the cell falls back to plain escaped text. A link is rendered with `rel="noopener noreferrer"`. If `Text` is empty the link shows its URL.
 - A panic in the function is a bug in the host. Admin does not recover it: behind `tango.Recoverer()` (or your own recovery middleware) it becomes a 500, otherwise it propagates like any other panic.
@@ -227,6 +228,28 @@ if err := registry.Admin().Register(Post{}, admin.Options{
 - Unknown field names, malformed values and foreign key IDs that the related model does not have are ignored. Only applied filters appear in the page state.
 
 Each filter is a query parameter named `filter_` followed by the column name: `filter_published=yes`, `filter_author_id=3`. Treat these names as presentation details that may change between releases, not as a stable interface.
+
+## Column sort
+
+`Sortable` lets the operator sort the changelist by clicking a column header. Each name must also be in `ListDisplay`:
+
+```go
+if err := registry.Admin().Register(Post{}, admin.Options{
+	ListDisplay: []string{"Title", "AuthorID", "CreatedAt"},
+	Ordering:    []string{"CreatedAt"},
+	Sortable:    []string{"Title", "CreatedAt"},
+}); err != nil {
+	return err
+}
+```
+
+- A click on a sortable header sorts ascending, `?o=Title`. A click on the header of the active sort reverses it, `?o=-Title` for descending. The active header carries `aria-sort="ascending"` or `aria-sort="descending"`.
+- The full order is the Column sort, then `Ordering` without the sorted field, then the primary key. Rows with equal values keep a stable order across pages.
+- A field whose `Display` rewrites its cell sorts by its stored value, not by the text the cell shows.
+- One column at a time. A sort is not remembered between visits. It is kept while searching, filtering, opening the trash view and paging; choosing a new sort returns to page 1.
+- An unknown or malformed `o` value is ignored, and the page keeps its Default ordering.
+- Sorting needs no JavaScript. String order follows the database's collation; see [limitations](../limitations.md#non-goals).
+- Registration rejects a name that is not a model field, a name not in `ListDisplay`, a duplicate, a synthetic `Display` column, a foreign key (it would sort by the key, not the label shown), a JSON field, and any kind other than string, integer or floating-point number, boolean, `time.Time` or `model.Decimal`.
 
 ## Bulk delete
 

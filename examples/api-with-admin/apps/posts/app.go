@@ -17,6 +17,7 @@ func New(store *db.Store) tango.App {
 			ListDisplay: []string{"Title", "AuthorID", "CreatedAt"},
 			Search:      []string{"Title"},
 			Ordering:    []string{"CreatedAt"},
+			Sortable:    []string{"Title", "CreatedAt"},
 			Filters:     []string{"AuthorID"},
 			BulkDelete:  true,
 			// Search the authors instead of listing every one of them in a

@@ -10,7 +10,8 @@ Canonical example: `examples/api-with-admin/apps/posts/app.go`. Human guide: `do
 - Register each model manually with `registry.Admin().Register(Model{}, admin.Options{...})`.
 - Pick `ListDisplay` fields that identify the object well.
 - Pick `Search` fields only for useful text lookups.
-- Pick `Ordering` explicitly when list order matters.
+- Pick `Ordering` explicitly when list order matters. It is the Default ordering; the primary key is appended as a tiebreak.
+- Use `Sortable` only for `ListDisplay` columns that are plain stored fields (string, number, boolean, time or `model.Decimal`). Never list a foreign key, a JSON field or a synthetic `Display` column; registration rejects them. A `Display`-rewritten field sorts by its stored value.
 - Use `Label` on related models when foreign-key selects should display a friendly value.
 - Use `Labels`, `HelpText`, `ReadOnly`, and `FieldOrder` only for clear form ergonomics; all keys are Go field names and are validated at registration.
 - Use `Widgets` only when the built-in form widget is genuinely insufficient. Widgets are best-effort extensibility, not a stable long-term contract. A widget's methods take a `context.Context` first: `Render(ctx context.Context, f admin.FieldContext) template.HTML` and `Parse(ctx context.Context, f admin.FieldContext, form admin.FieldValues, dest reflect.Value) error`. Translate the widget's own text with `i18n.T(ctx, key, fallback)`; use `_ context.Context` when it has no text. A widget reports a problem with its own field by returning `admin.FieldError{Message: ...}` from `Parse` (several can be joined with `errors.Join`): admin re-renders the form with a 422 and shows each message beside its field. Any other `Parse` error shows a generic message beside its field, and the error text itself is never shown (see `docs/guides/admin-registration.md`).
