@@ -31,7 +31,8 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		if err != nil {
 			return err
 		}
-		query := db.Query{OrderBy: stableOrder(registration.Options.Ordering, pk.Name)}
+		sort := parseColumnSort(ctx.Query(sortParam), registration.Options.Sortable)
+		query := db.Query{OrderBy: listOrder(sort, registration.Options.Ordering, pk.Name)}
 		_, softDeletes := deletedFieldOf(meta)
 		trash := softDeletes && ctx.Query(trashParam) == "1"
 		if trash {
@@ -75,7 +76,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			return err
 		}
 
-		columns := listColumns(meta, registration.Options)
+		columns := withSortLinks(listColumns(meta, registration.Options), registration.Options.ListDisplay, registration.Options.Sortable, sort, basePath)
 		rows, err := buildRows(ctx.Context(), store, models, adminReg, destPtr.Elem(), meta, registration.Options, columns)
 		if err != nil {
 			return err

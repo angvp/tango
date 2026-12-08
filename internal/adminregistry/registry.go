@@ -54,6 +54,13 @@ type Options struct {
 	// exactly as in a single-row delete. Off by default; it needs JavaScript
 	// in the browser and never spans more than one page of rows.
 	BulkDelete bool
+	// Sortable lists ListDisplay columns whose header the operator can click
+	// to sort the changelist by that column, ascending and then descending.
+	// Each must be one of the model's own string, number, boolean, time or
+	// decimal fields: not a synthetic Display column, a foreign key or a JSON
+	// field. The sort comes first, then Ordering, then the primary key. A
+	// field whose cell Display rewrites sorts by its stored value.
+	Sortable []string
 }
 
 // ModelRegistration is the admin metadata for a registered model.
@@ -129,6 +136,9 @@ func (r *Registry) Register(value any, opts Options) error {
 		return err
 	}
 	if err := validateFilters(meta, opts.Filters); err != nil {
+		return err
+	}
+	if err := validateSortable(meta, opts); err != nil {
 		return err
 	}
 

@@ -76,7 +76,7 @@ var listTemplate = cloneWithContent(`{{define "content"}}
     <div class="table-wrap">
       <table class="table-admin {{if .Compact}}table-compact{{else}}table-comfortable{{end}}">
         <caption class="sr-only">{{.Heading}}</caption>
-        <thead><tr>{{if .BulkDelete}}<th scope="col" data-bulk-cell hidden><input type="checkbox" data-bulk-select-all class="max-md:hidden" aria-label="{{.T "admin.bulk.select_all" "Select all %d rows on this page" (len .Rows)}}"></th>{{end}}{{range .Columns}}<th scope="col"{{if .Numeric}} class="cell-num"{{end}}>{{.Label}}</th>{{end}}<th scope="col" class="cell-actions">{{.T "admin.list.actions" "Actions"}}</th></tr></thead>
+        <thead><tr>{{if .BulkDelete}}<th scope="col" data-bulk-cell hidden><input type="checkbox" data-bulk-select-all class="max-md:hidden" aria-label="{{.T "admin.bulk.select_all" "Select all %d rows on this page" (len .Rows)}}"></th>{{end}}{{range .Columns}}<th scope="col"{{if .Numeric}} class="cell-num"{{end}}{{if .AriaSort}} aria-sort="{{.AriaSort}}"{{end}}>{{if .SortHref}}<a href="{{.SortHref}}">{{.Label}}{{if .AriaSort}}<span aria-hidden="true">{{if eq .AriaSort "ascending"}} ▲{{else}} ▼{{end}}</span>{{end}}</a>{{else}}{{.Label}}{{end}}</th>{{end}}<th scope="col" class="cell-actions">{{.T "admin.list.actions" "Actions"}}</th></tr></thead>
         <tbody>
         {{range .Rows}}<tr>
           {{if $.BulkDelete}}<td data-bulk-cell hidden><label class="inline-flex min-h-6 min-w-6 items-center justify-center"><input type="checkbox" data-bulk-pk="{{.PK}}" data-bulk-identity="{{.Identity}}" aria-label="{{$.T "admin.bulk.select_row" "Select %s" .Identity}}"></label></td>{{end}}
@@ -204,6 +204,10 @@ type listRow struct {
 type listColumn struct {
 	Label   string
 	Numeric bool
+	// SortHref is the header's Column sort link, set only for a Sortable
+	// column. AriaSort is "ascending" or "descending" on the sorted column.
+	SortHref string
+	AriaSort string
 }
 
 type listPageData struct {
