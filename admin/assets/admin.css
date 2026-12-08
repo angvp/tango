@@ -1813,6 +1813,56 @@ html, body{
   font-variant-numeric:var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction);
 }
 
+.sort-link{
+  display:inline-flex;
+  align-items:center;
+  gap:0.25rem;
+  border-radius:0.125rem;
+  text-transform:uppercase;
+  text-underline-offset:4px;
+  transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;
+  transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration:150ms;
+}
+
+.sort-link:hover{
+  --tw-text-opacity:1;
+  color:rgb(var(--ink) / var(--tw-text-opacity, 1));
+  text-decoration-line:underline;
+}
+
+.sort-link-active{
+  --tw-text-opacity:1;
+  color:rgb(var(--ink) / var(--tw-text-opacity, 1));
+}
+
+/* The marks are generated content with empty alternative text, so they are
+     neither read aloud (aria-sort says the state) nor part of the header's
+     text. ⇅ rather than ↕, which macOS draws as an emoji. */
+
+.sort-link::after {
+  content: "⇅" / "";
+  font-size:0.7rem;
+  line-height:1;
+  --tw-text-opacity:1;
+  color:rgb(var(--ink-faint) / var(--tw-text-opacity, 1));
+  opacity:0.6;
+}
+
+th[aria-sort="ascending"] .sort-link::after {
+  content: "▲" / "";
+  --tw-text-opacity:1;
+  color:rgb(var(--accent) / var(--tw-text-opacity, 1));
+  opacity:1;
+}
+
+th[aria-sort="descending"] .sort-link::after {
+  content: "▼" / "";
+  --tw-text-opacity:1;
+  color:rgb(var(--accent) / var(--tw-text-opacity, 1));
+  opacity:1;
+}
+
 .table-admin .cell-actions{
   text-align:right;
 }

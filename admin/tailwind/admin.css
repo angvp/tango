@@ -96,6 +96,14 @@
   .table-admin tbody tr:last-child td { @apply border-b-0; }
   .table-actions { @apply flex items-center justify-end gap-1; }
   .table-admin .cell-num { @apply text-right tabular-nums; }
+  .sort-link { @apply inline-flex items-center gap-1 rounded-sm uppercase hover:text-ink hover:underline underline-offset-4 transition-colors; }
+  .sort-link-active { @apply text-ink; }
+  /* The marks are generated content with empty alternative text, so they are
+     neither read aloud (aria-sort says the state) nor part of the header's
+     text. ⇅ rather than ↕, which macOS draws as an emoji. */
+  .sort-link::after { content: "⇅" / ""; @apply text-[0.7rem] leading-none text-ink-faint opacity-60; }
+  th[aria-sort="ascending"] .sort-link::after { content: "▲" / ""; @apply text-accent opacity-100; }
+  th[aria-sort="descending"] .sort-link::after { content: "▼" / ""; @apply text-accent opacity-100; }
   .table-admin .cell-actions { @apply text-right; }
   .table-compact thead th, .table-compact tbody td { @apply py-2; }
   .density-option { @apply rounded-full px-2.5 py-1 text-xs font-medium; }
