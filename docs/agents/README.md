@@ -38,6 +38,7 @@ Read in this order:
 Guides without a recipe, read directly when needed:
 
 - App checks for `-check`: `docs/guides/app-checks.md`.
+- Compressing a route's responses with `tango.Compress()`, or deciding to leave it to a proxy: `docs/guides/compression.md`.
 - Views, binding and HTML responses: `docs/guides/context-and-binding.md`.
 - Persistence beyond models (`db.Store` CRUD, raw SQL): `docs/guides/persistence-crud-and-raw-sql.md`.
 - SQLite, PostgreSQL and MySQL setup: `docs/guides/sqlite-and-postgresql-setup.md`.

@@ -35,6 +35,7 @@ type includedRoute struct {
 	middleware    []Middleware
 	prefix        string
 	doc           *RouteDoc
+	compress      *compression
 }
 
 // RouteRegistry is the sub-registry apps contribute routes to, mirroring
@@ -125,6 +126,7 @@ func (rr *RouteRegistry) Include(prefix string, routes []Route, opts ...IncludeO
 			middleware:    append(append([]Middleware(nil), config.middleware...), route.Middleware()...),
 			prefix:        firstSegment(namespace),
 			doc:           route.doc,
+			compress:      route.compress,
 		})
 	}
 
@@ -181,10 +183,14 @@ func (rr *RouteRegistry) routeHandler(route includedRoute, logger *slog.Logger, 
 	terminal := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serveView(w, r, view, logger, rr.router.errorPages)
 	})
-	if rr.router.scope == MiddlewareScopeAll {
-		return applyMiddleware(terminal, route.middleware)
+	own := route.middleware
+	if route.compress != nil {
+		own = append([]Middleware{route.compress.middleware}, own...)
 	}
-	handler := applyMiddleware(terminal, append(append([]Middleware(nil), rr.router.middleware...), route.middleware...))
+	if rr.router.scope == MiddlewareScopeAll {
+		return applyMiddleware(terminal, own)
+	}
+	handler := applyMiddleware(terminal, append(append([]Middleware(nil), rr.router.middleware...), own...))
 	if rr.recorderEnabled {
 		handler = instrumentHTTP(handler, recorder)
 	}

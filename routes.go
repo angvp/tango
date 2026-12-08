@@ -11,6 +11,7 @@ type Route struct {
 	name       string
 	middleware []Middleware
 	doc        *RouteDoc
+	compress   *compression
 }
 
 // RouteOption customizes a Route during construction.
