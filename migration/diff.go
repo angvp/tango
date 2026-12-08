@@ -298,7 +298,7 @@ func typeChangeProblems(name, table string, current ColumnState, column Column, 
 		return nil // a size change: widened as is, or narrowed after a data check
 	}
 	if from == "decimal" || to == "decimal" {
-		return []string{fmt.Sprintf("%s changes type from %s to %s; a decimal column only changes its precision or scale, so convert it with RunSQL or your database's own tools and keep the field in step", name, tokenLabel(from, current.Length), tokenLabel(to, column.Length))}
+		return []string{fmt.Sprintf("%s changes type from %s to %s; a decimal column only changes its precision or scale; to change the type, add a new field, copy the values with your database's own tools, then remove the old field", name, tokenLabel(from, current.Length), tokenLabel(to, column.Length))}
 	}
 	fromLabel, toLabel := tokenLabel(from, current.Length), tokenLabel(to, column.Length)
 	if current.PrimaryKey || column.PrimaryKey {

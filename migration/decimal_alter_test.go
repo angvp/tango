@@ -71,8 +71,14 @@ func TestDiffStillRefusesADecimalBecomingAnotherType(t *testing.T) {
 	}
 	models := pricedModels(10, 2)
 	models[0].Columns[1] = Column{Name: "price", Type: "integer", NotNull: true, DefaultKind: "integer", DefaultValue: "0"}
-	if _, err := DiffModels(models, state); err == nil || !strings.Contains(err.Error(), "decimal") {
-		t.Errorf("decimal to integer err = %v", err)
+	_, err = DiffModels(models, state)
+	if err == nil || !strings.Contains(err.Error(), "decimal") {
+		t.Fatalf("decimal to integer err = %v", err)
+	}
+	// The refusal must point to a path that exists: there is no raw SQL
+	// migration step, so it names the add, copy and remove sequence instead.
+	if strings.Contains(err.Error(), "RunSQL") || !strings.Contains(err.Error(), "add a new field") {
+		t.Errorf("decimal to integer err = %q, want the add, copy and remove path and no RunSQL", err)
 	}
 }
 

@@ -163,7 +163,7 @@ err := store.QueryRow(ctx, &result, "SELECT COUNT(*) AS count FROM post WHERE ti
 
 ## Transactions with `InTx`
 
-`Store.InTx(ctx, fn)` runs `fn` with a `*db.Store` bound to one transaction. Every method on it (`Create`, `Update`, `Get`, `List`, `Delete`, `Query`, `Exec`) uses that transaction and applies the same validation, including [bounded-string](models-and-tags.md#bounded-strings) and foreign-key checks.
+`Store.InTx(ctx, fn)` runs `fn` with a `*db.Store` bound to one transaction. Every method on it (`Create`, `Update`, `Delete`, `Get`, `List`, `Query`, `QueryRow` and the rest) uses that transaction and applies the same validation, including [bounded-string](models-and-tags.md#bounded-strings) and foreign-key checks. `Store` has no method for a raw write: a raw `INSERT` or `UPDATE` runs on your own `*sql.DB`, outside the transaction.
 
 ```go
 err := store.InTx(ctx, func(tx *db.Store) error {
