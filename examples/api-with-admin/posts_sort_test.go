@@ -21,7 +21,9 @@ var adminAscendingHeader = regexp.MustCompile(`(?s)<th[^>]*aria-sort="(ascending
 // with the Column sort ?o=-CreatedAt and checks that the newest post comes
 // first and that the CreatedAt header reports a descending sort.
 func TestPostChangelistSortsByCreatedAtDescending(t *testing.T) {
-	handler, store, registry, _ := newCountingServer(t)
+	// newTestServer opens the database through testdb, so this runs on the
+	// dialect TANGO_TEST_DSN names, not only on SQLite.
+	handler, store, registry := newTestServer(t)
 	postMeta, ok := registry.Models().Get("Post")
 	if !ok {
 		t.Fatal("Post isn't registered")

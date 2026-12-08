@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs what CI runs (.github/workflows/ci.yml): gofmt, vet, build, the tests,
+# Runs what CI runs (.github/workflows/ci.yml): gofmt, vet, build, the tests
+# (with the dialect-aware examples of scripts/example-tests.sh),
 # the build-artifact guard and the offline Markdown link check. The guard
 # (scripts/check-artifacts.sh) looks at your change against GUARD_BASE, or
 # HEAD~1 and the working tree when that is not set. Tests use SQLite unless TANGO_TEST_DSN
@@ -24,6 +25,8 @@ go build ./...
 # PostgreSQL or MySQL (see scripts/dialect-manifest.txt).
 packages=$(scripts/dialect-packages.sh) || exit 1
 go test -count=1 $packages
+# Examples whose tests follow TANGO_TEST_DSN, on every dialect (see the script).
+scripts/example-tests.sh
 # The room goroutine is the single owner of the realtime sequence counter; -race
 # is what keeps that ownership checked. Needs cgo.
 go test -race -count=1 ./realtime/...

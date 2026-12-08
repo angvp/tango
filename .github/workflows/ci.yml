@@ -207,6 +207,11 @@ jobs:
             --junitfile "junit-${{ matrix.dialect }}.xml" \
             --format testname \
             -- $packages -count=1 -coverprofile="coverage-${{ matrix.dialect }}.out" -covermode=atomic
+      # Examples whose tests follow TANGO_TEST_DSN run on every leg: they are
+      # their own Go modules, which ./... above skips, and the root package that
+      # runs every example is sqlite-only. No dialect condition here.
+      - name: go test dialect-aware examples
+        run: scripts/example-tests.sh
       # storage/s3 is its own Go module, so ./... above skips it.
       - name: go test storage/s3
         if: ${{ matrix.dialect == 'sqlite' }}
