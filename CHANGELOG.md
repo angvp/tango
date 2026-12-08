@@ -6,6 +6,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **`Store.CreateMany`.** Inserts a slice of rows in one transaction, all or nothing, validated and timestamped like `Create`, with primary keys filled in input order. SQLite and PostgreSQL use multi-row statements sized to the parameter limit; MySQL inserts row by row. See [CRUD](docs/guides/persistence-crud-and-raw-sql.md#crud).
+
 - **`Store.Upsert`.** Inserts a row or updates the one holding the same values in the primary key or a declared unique key, in one statement, on SQLite, PostgreSQL and MySQL. The update keeps the `created` time and sets `updated`; values are validated like `Create`. A target that is not a declared key fails with `db.ErrUpsertTarget` before any SQL, as does, on MySQL, a model with a second unique key. See [insert or update with Upsert](docs/guides/persistence-crud-and-raw-sql.md#insert-or-update-with-upsert).
 
 - **`tangotest`, a test client for HTML forms.** `tangotest.NewClient(t, handler)` keeps cookies, returns redirects instead of following them, and copies the csrf cookie's token into `PostForm`, so a test posts a protected form without handling the token. `tangotest.ReadErrorBody` decodes an Error body. See [forms, cookies and redirects](docs/tutorial/10-testing-and-deployment.md#forms-cookies-and-redirects).
