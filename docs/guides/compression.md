@@ -35,7 +35,7 @@ Downloads through [`storage.Serve`](uploads.md) work under `Compress`: a whole t
 ## Options
 
 - `tango.CompressLevel(n)` sets gzip's level, from 1 (fastest) to 9 (smallest). The default is 6. Any other value panics when the route is declared.
-- `tango.Encoders(...)` adds encodings from an adapter module, preferred over gzip when the client accepts both equally. brotli lives in its own module, so projects that do not use it do not download it:
+- `tango.Encoders(...)` adds encodings from an adapter module, preferred over gzip when the client accepts both equally. brotli lives in its own module, `github.com/angvp/tango/compress/brotli`, so projects that do not use it do not download it. Its level is 4 by default; `brotli.Encoder(brotli.Level(n))` takes 0 to 11:
 
 ```go
 import "github.com/angvp/tango/compress/brotli"

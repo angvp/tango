@@ -220,6 +220,13 @@ jobs:
         run: |
           go vet ./...
           go test -count=1 ./...
+      # compress/brotli is its own Go module, so ./... above skips it.
+      - name: go test compress/brotli
+        if: ${{ matrix.dialect == 'sqlite' }}
+        working-directory: compress/brotli
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
       # storage/gcs is its own Go module, so ./... above skips it. It runs against
       # the in-process fake, so it needs no database service and runs on SQLite only.
       - name: go test storage/gcs

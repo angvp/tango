@@ -206,6 +206,12 @@ Wraps `github.com/coder/websocket`; no third-party type appears in this package'
 
 Independent of `admin`/`accounts`' existing failed-login-attempt limiter, which counts authentication failures in a sliding window rather than every request — the two are not merged. See [rate limiting](guides/rate-limiting.md) and the runnable example wired into [`examples/notes-starter`](../examples/notes-starter).
 
+## `compress/brotli` (`github.com/angvp/tango/compress/brotli`, its own module)
+
+| Symbol | What it's for |
+|---|---|
+| `func Encoder(opts ...Option) tango.Encoder`, `func Level(n int) Option`, `const DefaultLevel = 4` | The `br` encoding for `tango.Compress(tango.Encoders(brotli.Encoder()))`, preferred over gzip when a client accepts both equally. `Level` is 0 to 11 and panics otherwise. See [compression](guides/compression.md#options). |
+
 ## `mail` (`github.com/angvp/tango/mail`)
 
 | Symbol | What it's for |
