@@ -274,6 +274,22 @@ go vet ./...
 go test ./...
 ```
 
+### Forms, cookies and redirects
+
+`httptest` is enough for JSON. For HTML forms, `tangotest.NewClient` behaves like a browser: it keeps cookies between requests, returns a redirect instead of following it, and on `PostForm` copies the token from the `csrf` cookie into the `csrf_token` field, as the hidden field of a real page would:
+
+```go
+client := tangotest.NewClient(t, handler)
+client.Get("/books/new/") // the page sets the csrf cookie
+
+response := client.PostForm("/books/new/", url.Values{"title": {"Dune"}})
+if response.StatusCode != http.StatusFound || response.Header.Get("Location") != "/books/" {
+	t.Fatalf("status %d, Location %q", response.StatusCode, response.Header.Get("Location"))
+}
+```
+
+A post with no cookie, or with a `csrf_token` the test set itself, is sent as is, so the check still applies. A project that renamed the cookie passes `tangotest.CSRFCookie("name")`. `tangotest.ReadErrorBody(t, response)` decodes the [Error body](../guides/context-and-binding.md#answering-with-a-status) into its `Error`, `Code` and `Fields`. `client.NewRequest` and `client.Do` cover other methods and headers, with the same cookies.
+
 ## Configuration comes from the environment
 
 Every setting the board needs is now an environment variable, with sensible local defaults:

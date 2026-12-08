@@ -8,6 +8,7 @@ Canonical files: `testdb/testdb.go`, `examples/board/main_test.go` and `examples
 
 - Get a fresh, isolated database per test with `testdb.Open(t)` (or `testdb.Store(t)`); `TANGO_TEST_DSN` picks SQLite, PostgreSQL or MySQL, so one suite runs on all three.
 - Apply the app's real migrations with `migration.ApplyPending`, then build the app from the same config function `main` uses, and exercise it through `registry.Routes().Handler()` with `httptest`.
+- Drive HTML forms with `tangotest.NewClient(t, handler)`: it keeps cookies, does not follow redirects, and `PostForm` copies the csrf cookie's token into `csrf_token`. Do not read or forge the token yourself. `tangotest.ReadErrorBody` decodes an Error body.
 - Test email with `mailtest.Sender`, passed through that config function; no test-only flags.
 - Start `registry.Lifecycles()` when the behaviour needs them (the accounts outbox, realtime hubs), and stop them in `t.Cleanup`.
 - A test that registers i18n catalogs, sets `i18n.OnMissing` or calls `i18n.Validate` starts with `i18ntest.Isolate(t)` and must not use `t.Parallel()`.

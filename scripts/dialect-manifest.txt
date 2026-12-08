@@ -76,4 +76,5 @@ sensitive ./shell
 sqlite-only ./storage
 sqlite-only ./storage/local
 sqlite-only ./storagetest
+sqlite-only ./tangotest
 sensitive ./testdb

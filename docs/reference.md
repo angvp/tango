@@ -456,6 +456,14 @@ The console behind `tango shell`. A project's `shell/main.go` calls `Run`; every
 
 Inside a session the helpers are `Models`, `Describe`, `Get`, `List`, `Count`, `Create`, `Update`, `Delete` and `Context`, plus `help()`, `exit()` and `quit()`; the [shell guide](guides/shell.md#the-helpers) lists their arguments.
 
+## `tangotest` (`github.com/angvp/tango/tangotest`)
+
+| Symbol | What it's for |
+|---|---|
+| `func NewClient(t testing.TB, handler http.Handler, opts ...Option) *Client`, `func CSRFCookie(name string) Option` | A client that sends requests straight to handler, keeps cookies between them and returns redirects unfollowed. `CSRFCookie` names a renamed csrf cookie (default `tango_csrf`). Not safe for concurrent use. |
+| `func (*Client) Get(path string) *http.Response`, `func (*Client) PostForm(path string, form url.Values) *http.Response`, `func (*Client) NewRequest(method, path string, body io.Reader) *http.Request`, `func (*Client) Do(*http.Request) *http.Response`, `func (*Client) Cookie(name string) string` | `PostForm` adds the csrf cookie's value as `csrf_token` when the form has none, and nothing without the cookie. Requests go to `http://tango.test`, so `Secure` cookies are not kept. |
+| `type ErrorBody struct{ Error, Code string; Fields map[string]string }`, `func ReadErrorBody(t testing.TB, response *http.Response) ErrorBody` | Decodes and consumes an Error body, failing the test when it is not one. |
+
 ## `lifecycletest` (`github.com/angvp/tango/lifecycletest`)
 
 | Symbol | What it's for |
