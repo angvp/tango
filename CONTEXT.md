@@ -171,3 +171,15 @@ The order a model's changelist uses when the operator has chosen no Column sort:
 The order an operator chooses for one changelist URL with `?o=` (`?o=Field` ascending, `?o=-Field` descending), by clicking the header of a column listed in `Options.Sortable`. It is never stored. It goes ahead of the Default ordering: the chosen column, then `Options.Ordering` without the chosen field (in either direction), then the primary key.
 
 Do not say "sorting" or "the sort" without saying which of the two is meant: the Default ordering is the host's declaration and always applies; the Column sort is the operator's temporary choice and applies only to the URL that carries it.
+
+## Error body
+
+The JSON object tanGO sends when a request fails: `error`, a public message that is safe to show to the client; `code`, an optional stable token a client can branch on; and `fields`, an optional map from a field's name to its message. The generic `500`, the request-body `400` and `413`, and `accounts`' JSON errors are all this one body, with only the members they need. The `error` text is for people and may change; `code` is the contract.
+
+Do not call the `error` member the error: the Go error behind a failure is the cause, which is logged and never sent.
+
+## Status error
+
+A `tango.Error`: an error a View returns to choose the response's status, its public message, and optionally a `code` and `fields` for the Error body. Its wrapped error is the cause: logged, never sent. Any other error a View returns is not a status error and answers the generic `500`.
+
+Do not call every error with an HTTP meaning a status error: `db.ErrNotFound` becomes one only when the host converts it.

@@ -217,7 +217,8 @@ func (rr *RouteRegistry) wrapRouter(mux *chi.Mux, recorder observability.Recorde
 }
 
 // serveView runs view for r as tanGO's View terminal. An error gets the
-// generic 500 and a View-error log. A body-limit rejection (413) and a
+// generic 500 and a View-error log; a status error answers its own status
+// and Error body. A body-limit rejection (413) and a
 // malformed request body (400) are the client's errors, so neither is logged.
 func serveView(w http.ResponseWriter, r *http.Request, view View, logger *slog.Logger) {
 	params := make(map[string]string)
@@ -237,11 +238,27 @@ func serveView(w http.ResponseWriter, r *http.Request, view View, logger *slog.L
 			writeInvalidBody(w)
 			return
 		}
-		observabilitysafe.Call(func() {
-			ctx.Logger().LogAttrs(r.Context(), slog.LevelError, EventViewError, slog.Any("error", err))
-		})
+		if statusErr, ok := asStatusError(err); ok {
+			status := statusErr.status()
+			logViewError(ctx, r, err, status)
+			writeErrorBody(w, status, errorBody{Error: statusErr.message(), Code: statusErr.Code, Fields: statusErr.Fields})
+			return
+		}
+		logViewError(ctx, r, err, http.StatusInternalServerError)
 		writeInternalError(w)
 	}
+}
+
+// logViewError logs a View's error once: at error level for a 5xx, at info
+// for a client error.
+func logViewError(ctx *Context, r *http.Request, err error, status int) {
+	level := slog.LevelError
+	if status < http.StatusInternalServerError {
+		level = slog.LevelInfo
+	}
+	observabilitysafe.Call(func() {
+		ctx.Logger().LogAttrs(r.Context(), level, EventViewError, slog.Any("error", err), slog.Int("status", status))
+	})
 }
 
 // unmatchedView answers an Unmatched request with view, reported as route

@@ -77,6 +77,8 @@ The `route` value is the pattern the route was registered with, trailing slash i
 
 ## Stable events and metrics
 
+`EventViewError` (`tango.http.view_error`) carries the returned `error` and the `status` answered: a [status error](context-and-binding.md#answering-with-a-status) below 500 logs at info, every other View error at error level.
+
 The stable log event names are `EventViewError`, `EventPanic`, `EventAccessLog`, `EventJobFailed`, and `EventRequestIDGenerationFailed`, plus `accounts`' `accounts.EventMailFailed` (`tango.accounts.mail_failed`, with `purpose` and a redacted `error`) and `accounts.EventMailDropped` (`tango.accounts.mail_dropped`, with `purpose`); `purpose` is `password_reset` or `email_verification`. `admin` adds `admin.EventBulkDelete` (`tango.admin.bulk_delete`, with `model`, `selected_count` and `username`, never keys or values; `selected_count` is the number of selected rows the action accepted, not the number of database rows deleted, which cascades can raise), logged once for each committed bulk delete. The stable metric names are `MetricHTTPRequestDuration`, `MetricSchedulerJobInvocations`, and `MetricRealtimeRoomEvents` in the `observability` package.
 
 Framework metric labels are intentionally bounded. HTTP metrics use route patterns rather than raw URLs. Realtime metrics never include room IDs, user IDs, or error text. Durations are recorded in seconds.

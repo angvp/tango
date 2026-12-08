@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -268,9 +267,7 @@ func validHeaderName(name string) bool {
 }
 
 func writeInternalError(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": "internal error"})
+	writeErrorBody(w, http.StatusInternalServerError, errorBody{Error: "internal error"})
 }
 
 func applyMiddleware(handler http.Handler, middleware []Middleware) http.Handler {

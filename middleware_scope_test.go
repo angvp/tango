@@ -18,6 +18,7 @@ import (
 type scopeLog struct {
 	message string
 	attrs   map[string]any
+	level   slog.Level
 }
 
 // scopeLogs is an slog.Handler keeping every record.
@@ -46,7 +47,7 @@ func (h *scopeLogs) Handle(_ context.Context, record slog.Record) error {
 	}
 	record.Attrs(func(a slog.Attr) bool { attrs[a.Key] = a.Value.Any(); return true })
 	h.mu.Lock()
-	*h.records = append(*h.records, scopeLog{record.Message, attrs})
+	*h.records = append(*h.records, scopeLog{record.Message, attrs, record.Level})
 	h.mu.Unlock()
 	return nil
 }

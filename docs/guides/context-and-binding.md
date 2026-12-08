@@ -37,6 +37,27 @@ func bookDetail(store *db.Store, meta model.ModelMeta) tango.View {
 
 A shared base layout composes the same way any `html/template` set does — a `{{define "layout"}}...{{end}}` template that other defined templates invoke via `{{template "layout" .}}`, all parsed together into the one `*template.Template` passed to every `ctx.HTML` call.
 
+## Answering with a status
+
+A View that returns an error answers `500` with `{"error": "internal error"}` and logs the error. To answer with another status, return a status error, `*tango.Error`:
+
+```go
+book, err := store.Get(ctx.Context(), bookMeta, id)
+if errors.Is(err, db.ErrNotFound) {
+	return &tango.Error{Status: http.StatusNotFound, Message: "no such book"}
+}
+```
+
+The client reads the Error body: `{"error": "no such book"}`. Its members:
+
+- `error` is `Message`, or the status text (`"Not Found"`) when `Message` is empty. Write it for the client: it is sent as is.
+- `code` is `Code` when set: a stable token a client can branch on, such as `"out_of_stock"`.
+- `fields` is `Fields` when set: a map from a field's name to its message, for a form or a JSON body the client can correct.
+
+`Err` is the cause. It is logged with the request's View-error event and never sent, so a database message or a file path stays on the server. A `5xx` is logged at error level and a `4xx` at info, each with the status in a `status` attribute.
+
+tanGO looks for a status error anywhere in the returned error's chain, so `fmt.Errorf("load: %w", statusErr)` works; the outermost one wins. A `Status` outside 400-599 answers `500`. Any other error keeps the generic `500`.
+
 ## Escape hatches
 
 - **`Request() *http.Request`** and **`ResponseWriter() http.ResponseWriter`** — the raw request/response pair, for anything the helpers above don't cover (custom headers, streaming, cookies).

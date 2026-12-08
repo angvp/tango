@@ -1,7 +1,6 @@
 package tango
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,7 +51,5 @@ func writeInvalidBody(w http.ResponseWriter) {
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+	writeErrorBody(w, status, errorBody{Error: message})
 }
