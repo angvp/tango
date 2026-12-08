@@ -58,6 +58,30 @@ The client reads the Error body: `{"error": "no such book"}`. Its members:
 
 tanGO looks for a status error anywhere in the returned error's chain, so `fmt.Errorf("load: %w", statusErr)` works; the outermost one wins. A `Status` outside 400-599 answers `500`. Any other error keeps the generic `500`.
 
+### Store errors
+
+`tango.StoreError(err)` turns the `Store` errors a client can cause into status errors, with the `Store`'s error as the cause:
+
+| `Store` error | Status | `code` | `fields` |
+|---|---|---|---|
+| `db.ErrNotFound` | 404 | `not_found` | |
+| `*db.ValueTooLongError` | 422 | `value_too_long` | the field |
+| `*db.InvalidJSONError` | 422 | `invalid_json` | the field |
+| `*db.DecimalRangeError` | 422 | `decimal_out_of_range` | the field |
+| `db.ErrInvalidForeignKey` | 422 | `invalid_foreign_key` | |
+| a unique-constraint violation | 409 | `unique` | |
+| `db.ErrHasDependents` | 409 | `has_dependents` | |
+
+A field is named by its Go name, as the `Store` reports it. A unique violation names no field, because the databases do not report its columns the same way. Every other error, a lost connection, a deadlock or a lock timeout among them, comes back unchanged and answers the generic `500`. `nil` stays `nil`.
+
+```go
+if err := store.Create(ctx.Context(), bookMeta, &book); err != nil {
+	return tango.StoreError(err)
+}
+```
+
+A View that returns a `Store` error without `StoreError` answers `500`, as before.
+
 ## Typed JSON routes
 
 `tango.JSONPath` declares a JSON route from a function that takes the decoded body and returns the response value:
