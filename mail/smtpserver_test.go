@@ -28,6 +28,9 @@ type smtpServer struct {
 	// failOn names a command the server refuses with a reply echoing
 	// everything the client told it.
 	failOn string
+	// failCode, when set, is the reply code failOn's refusal uses in place
+	// of 535 (554 for DATA).
+	failCode string
 	// misbehaveOn names a command the server answers by misbehaving:
 	// "garble" (a line with no reply code, echoing the credentials),
 	// "close" (dropping the connection) or "stall".
@@ -137,7 +140,7 @@ func (s *smtpServer) serve(conn net.Conn) {
 			if verb == "DATA" {
 				reply("354 go")
 				data, _ := text.ReadDotBytes()
-				reply("554 rejected: " + strings.ReplaceAll(string(data), "\r\n", " "))
+				reply(s.refusalCode("554") + " rejected: " + strings.ReplaceAll(string(data), "\r\n", " "))
 				continue
 			}
 			decoded := ""
@@ -145,7 +148,7 @@ func (s *smtpServer) serve(conn net.Conn) {
 				raw, _ := base64.StdEncoding.DecodeString(fields[2])
 				decoded = strings.ReplaceAll(string(raw), "\x00", " ")
 			}
-			reply("535 refused " + line + " " + decoded)
+			reply(s.refusalCode("535") + " refused " + line + " " + decoded)
 			continue
 		}
 		switch verb {
@@ -211,4 +214,11 @@ func (s *smtpServer) snapshot() smtpRecord {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return smtpRecord{auth: s.auth, from: s.from, to: s.to, data: s.data, sawTLS: s.sawTLS, commands: s.commands}
+}
+
+func (s *smtpServer) refusalCode(fallback string) string {
+	if s.failCode != "" {
+		return s.failCode
+	}
+	return fallback
 }

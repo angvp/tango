@@ -211,7 +211,7 @@ func (s *SMTPSender) connect(ctx context.Context) (client *smtp.Client, closeCon
 func (s *SMTPSender) sendError(stage string, err error) error {
 	var reply *textproto.Error
 	if errors.As(err, &reply) {
-		return &smtpError{text: fmt.Sprintf("mail: the SMTP server at %s refused %s (code %d)", s.addr, stage, reply.Code), cause: err}
+		return &smtpError{text: fmt.Sprintf("mail: the SMTP server at %s refused %s (code %d)", s.addr, stage, reply.Code), cause: err, code: reply.Code}
 	}
 	return &smtpError{text: fmt.Sprintf("mail: sending through %s failed at %s", s.addr, stage), cause: err}
 }
@@ -222,6 +222,18 @@ func (s *SMTPSender) sendError(stage string, err error) error {
 type smtpError struct {
 	text  string
 	cause error
+	// code is the server's reply code, or 0 when the exchange failed
+	// without one.
+	code int
+}
+
+// Temporary reports whether sending again later can help: a 4xx reply, or
+// a failure to reach or hear from the server.
+func (e *smtpError) Temporary() bool {
+	if e.code != 0 {
+		return e.code >= 400 && e.code < 500
+	}
+	return isNetworkFailure(e.cause)
 }
 
 func (e *smtpError) Error() string { return e.text }

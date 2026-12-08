@@ -94,6 +94,39 @@ err := sender.Send(ctx, mail.Message{
 
 `ContentID` is bare: a space, angle bracket or control character in it, or a `ContentID` without `HTML`, fails with `mail.ErrInvalidAttachment`. The HTML is not sanitised; escape what you put in it with `html/template`. Header injection through the HTML body is not possible, because the body is encoded quoted-printable.
 
+## Retrying a failed send
+
+`mail.Temporary(err)` reports whether sending the same message again later can help:
+
+| Failure | `Temporary` |
+|---|---|
+| A refused or dropped connection, a timeout | `true` |
+| An SMTP `4xx` reply, such as `421` or `451` | `true` |
+| An SMTP `5xx` reply, such as `550` or `554` | `false` |
+| An invalid message, `ErrNotConfigured`, `nil`, any other error | `false` |
+
+A network error from the standard library (`net.Error`) is judged by tanGO, whatever its own deprecated `Temporary` method says, and an `io.EOF` or `io.ErrUnexpectedEOF` in the chain counts as a dropped connection. Any other error with a `Temporary() bool` method decides for itself, found through wrapping, so a `Sender` of your own can classify its errors. A joined error is temporary only when every part is.
+
+tanGO does not retry. A retry loop of your own looks like this:
+
+```go
+func sendWithRetry(ctx context.Context, sender mail.Sender, message mail.Message) error {
+	wait := time.Second
+	for attempt := 1; ; attempt++ {
+		err := sender.Send(ctx, message)
+		if err == nil || !mail.Temporary(err) || attempt == 4 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+```
+
 ## One recipient per send
 
 A `Message` still has one `To`. Sending to several people is a loop of `Send` calls, so each person sees only their own address, one failure does not hide the others, and you decide whether to retry. `Cc`, `Bcc` and a recipient list are not planned.
@@ -104,4 +137,4 @@ The verification and reset emails that [`accounts`](accounts.md#email-language) 
 
 ## Not included
 
-Streamed or file-path attachments, more than one recipient, DKIM signing, queueing and retries, delivery receipts and bounce handling. `accounts` queues its own emails; a `Send` that fails returns the error, and nothing retries it.
+Streamed or file-path attachments, more than one recipient, DKIM signing, queueing and retries, delivery receipts and bounce handling. `accounts` queues its own emails; a `Send` that fails returns the error, and nothing retries it. See [retrying a failed send](#retrying-a-failed-send).
