@@ -55,6 +55,7 @@ type routerConfig struct {
 	scope            MiddlewareScope
 	notFound         View
 	methodNotAllowed View
+	errorPages       *errorPages
 }
 
 // IncludeOption customizes one Include call.
@@ -178,7 +179,7 @@ func (rr *RouteRegistry) compile() (*compiled, error) {
 func (rr *RouteRegistry) routeHandler(route includedRoute, logger *slog.Logger, recorder observability.Recorder) http.Handler {
 	view := route.view
 	terminal := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		serveView(w, r, view, logger)
+		serveView(w, r, view, logger, rr.router.errorPages)
 	})
 	if rr.router.scope == MiddlewareScopeAll {
 		return applyMiddleware(terminal, route.middleware)
@@ -193,10 +194,10 @@ func (rr *RouteRegistry) routeHandler(route includedRoute, logger *slog.Logger, 
 // answerUnmatched hands Unmatched requests to Config's Views, when set.
 func (rr *RouteRegistry) answerUnmatched(mux *chi.Mux, logger *slog.Logger) {
 	if rr.router.notFound != nil {
-		mux.NotFound(unmatchedView(rr.router.notFound, logger))
+		mux.NotFound(unmatchedView(rr.router.notFound, logger, rr.router.errorPages))
 	}
 	if rr.router.methodNotAllowed != nil {
-		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedView(rr.router.methodNotAllowed, logger)))
+		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedView(rr.router.methodNotAllowed, logger, rr.router.errorPages)))
 	}
 }
 
@@ -220,7 +221,7 @@ func (rr *RouteRegistry) wrapRouter(mux *chi.Mux, recorder observability.Recorde
 // generic 500 and a View-error log; a status error answers its own status
 // and Error body. A body-limit rejection (413) and a
 // malformed request body (400) are the client's errors, so neither is logged.
-func serveView(w http.ResponseWriter, r *http.Request, view View, logger *slog.Logger) {
+func serveView(w http.ResponseWriter, r *http.Request, view View, logger *slog.Logger, pages *errorPages) {
 	params := make(map[string]string)
 	if chiCtx := chi.RouteContext(r.Context()); chiCtx != nil {
 		for i, key := range chiCtx.URLParams.Keys {
@@ -231,21 +232,21 @@ func serveView(w http.ResponseWriter, r *http.Request, view View, logger *slog.L
 	ctx := newContextWithLogger(w, r, params, logger)
 	if err := view(ctx); err != nil {
 		if isBodyTooLarge(err) {
-			writeBodyTooLarge(w)
+			writeError(w, r, pages, http.StatusRequestEntityTooLarge, errorBody{Error: bodyTooLargeMessage})
 			return
 		}
 		if errors.Is(err, ErrInvalidBody) {
-			writeInvalidBody(w)
+			writeError(w, r, pages, http.StatusBadRequest, errorBody{Error: invalidBodyMessage})
 			return
 		}
 		if statusErr, ok := asStatusError(err); ok {
 			status := statusErr.status()
 			logViewError(ctx, r, err, status)
-			writeErrorBody(w, status, errorBody{Error: statusErr.message(), Code: statusErr.Code, Fields: statusErr.Fields})
+			writeError(w, r, pages, status, errorBody{Error: statusErr.message(), Code: statusErr.Code, Fields: statusErr.Fields})
 			return
 		}
 		logViewError(ctx, r, err, http.StatusInternalServerError)
-		writeInternalError(w)
+		writeError(w, r, pages, http.StatusInternalServerError, errorBody{Error: internalErrorMessage})
 	}
 }
 
@@ -263,9 +264,9 @@ func logViewError(ctx *Context, r *http.Request, err error, status int) {
 
 // unmatchedView answers an Unmatched request with view, reported as route
 // "(unmatched)".
-func unmatchedView(view View, logger *slog.Logger) http.HandlerFunc {
+func unmatchedView(view View, logger *slog.Logger, pages *errorPages) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		serveView(w, withRouteIdentity(r, unmatchedRoute), view, logger)
+		serveView(w, withRouteIdentity(r, unmatchedRoute), view, logger, pages)
 	}
 }
 

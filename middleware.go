@@ -267,7 +267,7 @@ func validHeaderName(name string) bool {
 }
 
 func writeInternalError(w http.ResponseWriter) {
-	writeErrorBody(w, http.StatusInternalServerError, errorBody{Error: "internal error"})
+	writeErrorBody(w, http.StatusInternalServerError, errorBody{Error: internalErrorMessage})
 }
 
 func applyMiddleware(handler http.Handler, middleware []Middleware) http.Handler {

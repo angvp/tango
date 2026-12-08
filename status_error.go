@@ -49,6 +49,13 @@ func (e *Error) message() string {
 	return http.StatusText(e.status())
 }
 
+// The covered messages of the generic 500 and the request-body errors.
+const (
+	internalErrorMessage = "internal error"
+	invalidBodyMessage   = "invalid request body"
+	bodyTooLargeMessage  = "request body too large"
+)
+
 // errorBody is the Error body: every JSON error tanGO sends is this object
 // with only the members it needs.
 type errorBody struct {

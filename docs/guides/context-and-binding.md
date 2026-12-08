@@ -58,6 +58,27 @@ The client reads the Error body: `{"error": "no such book"}`. Its members:
 
 tanGO looks for a status error anywhere in the returned error's chain, so `fmt.Errorf("load: %w", statusErr)` works; the outermost one wins. A `Status` outside 400-599 answers `500`. Any other error keeps the generic `500`.
 
+### Error pages for browsers
+
+Error responses are JSON by default. Set `Config.ErrorPages` to answer browsers with an HTML page instead:
+
+```go
+//go:embed errors/*.html
+var errorTemplates embed.FS
+
+sub, _ := fs.Sub(errorTemplates, "errors")
+config := tango.Config{
+	InstalledApps: apps,
+	ErrorPages:    &tango.ErrorPages{Templates: sub},
+}
+```
+
+- A request gets the page when its `Accept` header takes `text/html` and does not prefer `application/json`. A browser's navigation does; `fetch`, `curl` and API clients get the Error body as before.
+- The page for a status is `<status>.html` (such as `404.html`), else `4xx.html` or `5xx.html`, else a minimal built-in page with no script or style, which the strict [content security policy](content-security-policy.md) allows as is. `&tango.ErrorPages{}` uses the built-in page for every status.
+- A template receives `tango.ErrorPageData`: `Status`, `StatusText`, `Message`, `Code`, `Fields`, and the response's CSP `Nonce` for an inline style or script. It never receives the cause.
+- Templates are parsed by `BuildRegistry`, so a broken one fails start-up. A template that fails while rendering falls back to the built-in page.
+- Pages cover the errors a View returns: status errors, the generic `500`, and the request-body `400` and `413`. A `413` that `MaxBodySize` answers before the View, and a panic behind `Recoverer`, stay JSON. The admin keeps its own pages.
+
 ### Store errors
 
 `tango.StoreError(err)` turns the `Store` errors a client can cause into status errors, with the `Store`'s error as the cause:

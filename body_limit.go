@@ -43,11 +43,7 @@ func isBodyTooLarge(err error) bool {
 }
 
 func writeBodyTooLarge(w http.ResponseWriter) {
-	writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
-}
-
-func writeInvalidBody(w http.ResponseWriter) {
-	writeJSONError(w, http.StatusBadRequest, "invalid request body")
+	writeJSONError(w, http.StatusRequestEntityTooLarge, bodyTooLargeMessage)
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message string) {

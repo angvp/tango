@@ -10,6 +10,7 @@ type Config struct {
 	MiddlewareScope  MiddlewareScope
 	NotFound         View
 	MethodNotAllowed View
+	ErrorPages       *ErrorPages
 }
 ```
 
@@ -21,6 +22,7 @@ type Config struct {
   - **`tango.MiddlewareScopeAll`** wraps the whole router, so Unmatched requests are logged, counted, recovered and limited like any other.
   - **The zero value, `tango.MiddlewareScopeDefault`,** means the framework's default, currently `MiddlewareScopeRoutes`. Projects created by `tango newproject` set `MiddlewareScopeAll`. Set a scope explicitly to keep it if the default ever changes, which can only happen after a minor release's notice.
 - **`NotFound`, `MethodNotAllowed`** — optional Views that answer Unmatched requests in place of the router's responses. See [custom 404 and 405 pages](routing-and-reverse-lookup.md#custom-404-and-405-pages).
+- **`ErrorPages`** — optional HTML error pages for browsers; without it, every error response is JSON. See [error pages for browsers](context-and-binding.md#error-pages-for-browsers).
 
 ## `LoadConfigFromEnv`
 

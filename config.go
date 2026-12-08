@@ -38,6 +38,10 @@ type Config struct {
 	// it and are not observed.
 	NotFound         View
 	MethodNotAllowed View
+
+	// ErrorPages, if set, turns on HTML error pages for browsers; without
+	// it every error response is JSON.
+	ErrorPages *ErrorPages
 }
 
 // MiddlewareScope is what Config.Middleware wraps.
@@ -175,8 +179,13 @@ func BuildRegistry(config Config) (*Registry, error) {
 	if err != nil {
 		return nil, err
 	}
+	pages, err := newErrorPages(config.ErrorPages)
+	if err != nil {
+		return nil, err
+	}
 	registry := NewRegistry()
 	registry.Routes().setRouterConfig(routerConfig{
+		errorPages:       pages,
 		middleware:       config.Middleware,
 		scope:            scope,
 		notFound:         config.NotFound,
