@@ -81,6 +81,9 @@ func Token(ctx context.Context) string {
 	return token
 }
 
+// failureMessage is the default answer to a request that fails the check.
+const failureMessage = "invalid or missing CSRF token"
+
 // Protect returns the middleware.
 func Protect(opts ...Option) tango.Middleware {
 	cfg := config{cookieName: defaultCookieName, path: "/", maxAge: defaultMaxAge}
@@ -88,8 +91,11 @@ func Protect(opts ...Option) tango.Middleware {
 		opt(&cfg)
 	}
 	if cfg.failure == nil {
-		cfg.failure = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			http.Error(w, "invalid or missing CSRF token", http.StatusForbidden)
+		cfg.failure = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tango.WriteError(w, r, &tango.Error{Status: http.StatusForbidden, Message: failureMessage, Code: "invalid_csrf_token"}) {
+				return
+			}
+			http.Error(w, failureMessage, http.StatusForbidden)
 		})
 	}
 	return func(next http.Handler) http.Handler {

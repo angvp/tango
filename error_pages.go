@@ -2,6 +2,7 @@ package tango
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -175,4 +176,37 @@ func acceptQuality(values []string) (html, json float64) {
 		html = 0
 	}
 	return html, json
+}
+
+type errorPagesKey struct{}
+
+// withErrorPages makes pages reachable from the request, for WriteError.
+func withErrorPages(next http.Handler, pages *errorPages) http.Handler {
+	if pages == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), errorPagesKey{}, pages)))
+	})
+}
+
+// WriteError answers err as tanGO answers a View's status error, an HTML
+// page or the Error body by the request's Accept header, and reports true,
+// when Config.ErrorPages is set. Without it, it writes nothing and reports
+// false, so middleware keeps its own response. Headers already set on w,
+// such as Retry-After, are kept.
+func WriteError(w http.ResponseWriter, r *http.Request, err *Error) bool {
+	pages, _ := r.Context().Value(errorPagesKey{}).(*errorPages)
+	if pages == nil || err == nil {
+		return false
+	}
+	writeError(w, r, pages, err.status(), errorBody{Error: err.message(), Code: err.Code, Fields: err.Fields})
+	return true
+}
+
+// unmatchedPage answers an Unmatched request no host View handles.
+func unmatchedPage(pages *errorPages, status int, code string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, pages, status, errorBody{Error: http.StatusText(status), Code: code})
+	}
 }

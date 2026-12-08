@@ -25,6 +25,9 @@ func MaxBodySize(n int64) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.ContentLength > n {
+				if WriteError(w, r, &Error{Status: http.StatusRequestEntityTooLarge, Message: bodyTooLargeMessage}) {
+					return
+				}
 				writeBodyTooLarge(w)
 				return
 			}

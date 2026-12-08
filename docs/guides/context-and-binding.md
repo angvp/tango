@@ -77,7 +77,8 @@ config := tango.Config{
 - The page for a status is `<status>.html` (such as `404.html`), else `4xx.html` or `5xx.html`, else a minimal built-in page with no script or style, which the strict [content security policy](content-security-policy.md) allows as is. `&tango.ErrorPages{}` uses the built-in page for every status.
 - A template receives `tango.ErrorPageData`: `Status`, `StatusText`, `Message`, `Code`, `Fields`, and the response's CSP `Nonce` for an inline style or script. It never receives the cause.
 - Templates are parsed by `BuildRegistry`, so a broken one fails start-up. A template that fails while rendering falls back to the built-in page.
-- Pages cover the errors a View returns: status errors, the generic `500`, and the request-body `400` and `413`. A `413` that `MaxBodySize` answers before the View, and a panic behind `Recoverer`, stay JSON. The admin keeps its own pages.
+- Pages cover the errors a View returns (status errors, the generic `500`, and the request-body `400` and `413`), an Unmatched `404` or `405` when `Config.NotFound` or `MethodNotAllowed` is unset (codes `not_found` and `method_not_allowed`, the `405` keeping its `Allow` header), the `csrf` failure `403` when `OnFailure` is unset (code `invalid_csrf_token`), and the `ratelimit` `429` when no `LimitedHandler` is set (code `rate_limited`, keeping `Retry-After`). A host's own handlers win. The `413` that `MaxBodySize` answers before the View and the `500` `Recoverer` answers for a panic are pages too. The admin keeps its own pages.
+- Your own middleware can answer the same way with `tango.WriteError(w, r, &tango.Error{...})`: it writes the page or the Error body and reports `true` when `ErrorPages` is set, and writes nothing and reports `false` otherwise.
 
 ### Store errors
 

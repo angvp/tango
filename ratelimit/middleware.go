@@ -109,13 +109,16 @@ func (l *Limiter) now() time.Time {
 	return l.clock()
 }
 
-func defaultLimitedHandler(w http.ResponseWriter, _ *http.Request, d Decision) {
+func defaultLimitedHandler(w http.ResponseWriter, r *http.Request, d Decision) {
 	seconds := int(math.Ceil(d.RetryAfter.Seconds()))
 	if seconds < 0 {
 		seconds = 0
 	}
-	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	if tango.WriteError(w, r, &tango.Error{Status: http.StatusTooManyRequests, Message: "rate limit exceeded", Code: "rate_limited"}) {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusTooManyRequests)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": "rate limit exceeded"})
 }

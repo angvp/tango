@@ -51,6 +51,9 @@ func Recoverer(opts ...RecoveryOption) Middleware {
 					observabilitysafe.Call(func() {
 						config.logger.LogAttrs(r.Context(), slog.LevelError, EventPanic, attrs...)
 					})
+					if WriteError(w, r, &Error{Status: http.StatusInternalServerError, Message: internalErrorMessage}) {
+						return
+					}
 					writeInternalError(w)
 				}
 			}()

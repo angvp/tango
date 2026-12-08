@@ -57,6 +57,6 @@ csrf.Protect(csrf.Exempt(func(r *http.Request) bool { return strings.HasPrefix(r
 
 ## Not covered
 
-- A custom `403` page: use `csrf.OnFailure`.
+- A custom `403` page: use `csrf.OnFailure`, or set `Config.ErrorPages` to answer browsers with the project's `403.html` or `4xx.html` (see [error pages for browsers](context-and-binding.md#error-pages-for-browsers)).
 - A per-form or per-session token, or a server-side token store. The double-submit cookie needs no storage and covers forged cross-site posts; a host that needs single-use tokens keeps its own store.
 - `accounts` and the admin keep their own tokens (the admin derives one from the session, `accounts` uses a cookie scoped to `/accounts/`). Moving them would change cookies in use, so they stay apart.

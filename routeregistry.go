@@ -188,16 +188,23 @@ func (rr *RouteRegistry) routeHandler(route includedRoute, logger *slog.Logger, 
 	if rr.recorderEnabled {
 		handler = instrumentHTTP(handler, recorder)
 	}
-	return identifyRoute(route.pattern, handler)
+	return identifyRoute(route.pattern, withErrorPages(handler, rr.router.errorPages))
 }
 
 // answerUnmatched hands Unmatched requests to Config's Views, when set.
 func (rr *RouteRegistry) answerUnmatched(mux *chi.Mux, logger *slog.Logger) {
-	if rr.router.notFound != nil {
-		mux.NotFound(unmatchedView(rr.router.notFound, logger, rr.router.errorPages))
+	pages := rr.router.errorPages
+	switch {
+	case rr.router.notFound != nil:
+		mux.NotFound(unmatchedView(rr.router.notFound, logger, pages))
+	case pages != nil:
+		mux.NotFound(unmatchedPage(pages, http.StatusNotFound, "not_found"))
 	}
-	if rr.router.methodNotAllowed != nil {
-		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedView(rr.router.methodNotAllowed, logger, rr.router.errorPages)))
+	switch {
+	case rr.router.methodNotAllowed != nil:
+		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedView(rr.router.methodNotAllowed, logger, pages)))
+	case pages != nil:
+		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedPage(pages, http.StatusMethodNotAllowed, "method_not_allowed")))
 	}
 }
 
@@ -212,6 +219,7 @@ func (rr *RouteRegistry) wrapRouter(mux *chi.Mux, recorder observability.Recorde
 	if rr.recorderEnabled {
 		handler = instrumentHTTP(handler, recorder)
 	}
+	handler = withErrorPages(handler, rr.router.errorPages)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, withRouteIdentity(r, resolveRoute(mux, r)))
 	})

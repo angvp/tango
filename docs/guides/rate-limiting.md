@@ -54,7 +54,7 @@ A `KeyFunc` returning a non-nil `error`, or an empty key with a nil error, is ne
 func Middleware(limiter *Limiter, key KeyFunc, opts ...MiddlewareOption) tango.Middleware
 ```
 
-Composes at any of tanGO's existing middleware attachment tiers (global, group, or route — see [routing and middleware](routing-and-reverse-lookup.md#middleware-vs-view-wrappers)). The default rejection response is `429`, `Content-Type: application/json`, a `Retry-After` header (the bucket's real refill time, rounded up to whole seconds — the HTTP header's delta-seconds form), and body `{"error":"rate limit exceeded"}`. The default extraction-failure response is `400`, JSON, `{"error":"rate limit key extraction failed"}`.
+Composes at any of tanGO's existing middleware attachment tiers (global, group, or route — see [routing and middleware](routing-and-reverse-lookup.md#middleware-vs-view-wrappers)). The default rejection response is `429`, `Content-Type: application/json`, a `Retry-After` header (the bucket's real refill time, rounded up to whole seconds — the HTTP header's delta-seconds form), and body `{"error":"rate limit exceeded"}`. With `Config.ErrorPages` set, the rejection is negotiated instead: a browser gets the `429` page and other clients the Error body `{"error":"rate limit exceeded","code":"rate_limited"}`, both with `Retry-After` (see [error pages for browsers](context-and-binding.md#error-pages-for-browsers)). The default extraction-failure response is `400`, JSON, `{"error":"rate limit key extraction failed"}`.
 
 Both are overridable:
 
