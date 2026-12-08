@@ -207,7 +207,8 @@ jobs:
             --junitfile "junit-${{ matrix.dialect }}.xml" \
             --format testname \
             -- $packages -count=1 -coverprofile="coverage-${{ matrix.dialect }}.out" -covermode=atomic
-      # Examples whose tests follow TANGO_TEST_DSN run on every leg: they are
+      # Every example whose tests open their database through testdb (and so
+      # follow TANGO_TEST_DSN) runs on every leg: they are
       # their own Go modules, which ./... above skips, and the root package that
       # runs every example is sqlite-only. No dialect condition here.
       - name: go test dialect-aware examples

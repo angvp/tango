@@ -1,6 +1,7 @@
 #!/bin/sh
-# Runs the tests of the examples whose tests open their database through
-# testdb, on the database TANGO_TEST_DSN names (SQLite when empty). The
+# Runs the tests of every example whose tests open their database through
+# testdb, on the database TANGO_TEST_DSN names (SQLite when empty);
+# examples_dialect_test.go fails when one is missing from the list. The
 # examples are their own Go modules, so neither `go test ./...` nor
 # scripts/dialect-packages.sh reaches them; the root package's
 # TestExamplesAreIndependentModulesThatCompile runs every example, but that
@@ -13,7 +14,19 @@ cd "$(dirname "$0")/.."
 
 # Only the DSN's scheme is printed: the rest can carry credentials.
 dialect=${TANGO_TEST_DSN%%://*}
-for example in examples/api-with-admin; do
+# Every example whose tests open their database through testdb.
+examples="
+	examples/accounts-mail
+	examples/api-with-admin
+	examples/board
+	examples/existing-postgres
+	examples/notes-starter
+	examples/reusable-greetings-host
+	examples/shop
+	examples/spa-accounts
+	examples/uploads
+"
+for example in $examples; do
 	echo "go test $example (${dialect:-sqlite})"
 	(cd "$example" && go test -count=1 ./...)
 done
