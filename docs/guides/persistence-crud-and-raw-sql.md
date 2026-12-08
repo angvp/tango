@@ -15,6 +15,7 @@ Every method takes the model's `model.ModelMeta` (from `registry.Models().Get("P
 - **`List(ctx, meta, query db.Query, dest *[]T) error`** — scans every matching row into `dest`. `db.Query{Where, Any, Filter, Limit, Offset, OrderBy}` carries filtering, pagination, and ordering; `OrderBy` entries are Go field names, optionally prefixed with `-` for descending (`"-CreatedAt"`), and are validated against the model's actual fields — an unknown field fails with a clear error rather than silently doing nothing.
 - **`First(ctx, meta, query db.Query, dest *T) error`** — the first matching row into `dest`, a pointer to one model struct. With no `OrderBy` it orders by the primary key, so the answer is deterministic; `Offset` is honoured, `Limit` is ignored. No match returns `db.ErrNotFound` (wrapped, naming the model), and `dest` is left untouched on any error.
 - **`Exists(ctx, meta, query db.Query) (bool, error)`** — whether any row matches; `Limit`, `Offset` and `OrderBy` are ignored.
+- **`Upsert(ctx, meta, dest any, conflict []string) error`** — inserts `dest`, or updates the row that already holds the same values in the `conflict` fields. See [insert or update](#insert-or-update-with-upsert).
 - **`Update(ctx, meta, dest any) error`** — writes `dest`'s current field values to the row matching its primary key. Returns `db.ErrNotFound` if no row matches.
 - **`Delete(ctx, meta, pk any) error`** — deletes the row matching `pk`. Returns `db.ErrNotFound` if no row matches. On a model with a `deleted` field it marks the row instead; see [soft delete](#soft-delete).
 - **`HardDelete(ctx, meta, pk any) error`** and **`Restore(ctx, meta, pk any) error`** — for a model with a `deleted` field: remove the row for good, or unmark it. See [soft delete](#soft-delete).
@@ -26,6 +27,24 @@ Table and column names are derived automatically (snake_case of the Go type/fiel
 `Create` with the primary key already set (`store.Create(ctx, meta, &Post{ID: 100, ...})`) inserts that ID instead of letting the database pick one. A later `Create` without an ID still gets a fresh one past it, on both dialects: SQLite's `AUTOINCREMENT` does this by itself, and on PostgreSQL `Create` advances the table's `BIGSERIAL` sequence to the supplied ID in the same transaction as the insert. It never moves the sequence backwards, so inserting a lower ID than the sequence has already handed out changes nothing. That transaction briefly locks the table against other inserts; a `Create` without an ID takes no extra lock or statement.
 
 Rows you insert with raw SQL (through your own `*sql.DB`) bypass this. On PostgreSQL, if your raw `INSERT` supplies an ID, keeping the sequence ahead of it is your job, for example `SELECT setval(pg_get_serial_sequence('"post"', 'id'), (SELECT MAX(id) FROM "post"))` after a bulk load. Otherwise the next `Create` without an ID can fail with a duplicate-key error.
+
+### Insert or update with `Upsert`
+
+`Upsert` writes a row whether or not it exists yet, in one statement, so two concurrent requests cannot both insert it:
+
+```go
+// A cart holds each book once: registered with model.Unique("CartID", "BookID").
+line := CartLine{CartID: cart.ID, BookID: book.ID, Quantity: 2}
+if err := store.Upsert(ctx, cartLineMeta, &line, []string{"CartID", "BookID"}); err != nil {
+	return tango.StoreError(err)
+}
+```
+
+- `conflict` names, by Go field name, the primary key or one unique key the model declares: a `unique` field or a `model.Unique(...)` index, in any order. Anything else fails with `db.ErrUpsertTarget` before any SQL. On a unique key, `dest`'s primary key must be zero; on the primary key, it must be set.
+- When the row exists, every field is written except the primary key, the conflict fields and the `created` field, and the `updated` field is set to now. Afterwards `dest` holds the row's primary key and its stored creation time.
+- Values are checked as `Create` checks them: lengths, decimals, JSON and foreign keys.
+- On MySQL, the upsert fires on any unique key, so a model with a unique key besides the target is refused with `db.ErrUpsertTarget`, rather than risk updating a different row. A model with a `deleted` field is refused with `db.ErrUpsertTarget` too.
+- Upserting an explicit primary key on PostgreSQL advances the sequence, as [`Create`](#explicit-primary-keys) does.
 
 ## Filtering with `Where`
 
