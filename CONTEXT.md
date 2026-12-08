@@ -161,3 +161,13 @@ Do not confuse the Activity scope's `Since` (when the activity window began) wit
 An operator's explicit choice of Light or Dark for the admin, kept in a cookie scoped to `/admin/`. With no cookie the admin follows the browser's `prefers-color-scheme`: "System" is the absence of an override, never a stored value.
 
 Do not confuse the Theme override with the system preference it overrides, or with the always-dark sidebar surface, which is a design choice that holds in both themes. The Markdown preview stays a light, isolated surface in both themes; it is not a promise to match a host's public rendering.
+
+## Default ordering
+
+The order a model's changelist uses when the operator has chosen no Column sort: the model's `Options.Ordering`, then its primary key as the tiebreak, so rows that tie keep the same place on every page. With no `Options.Ordering` it is the primary key alone.
+
+## Column sort
+
+The order an operator chooses for one changelist URL with `?o=` (`?o=Field` ascending, `?o=-Field` descending), by clicking the header of a column listed in `Options.Sortable`. It is never stored. It goes ahead of the Default ordering: the chosen column, then `Options.Ordering` without the chosen field (in either direction), then the primary key.
+
+Do not say "sorting" or "the sort" without saying which of the two is meant: the Default ordering is the host's declaration and always applies; the Column sort is the operator's temporary choice and applies only to the URL that carries it.
