@@ -58,8 +58,9 @@ type Options struct {
 	// to sort the changelist by that column, ascending and then descending.
 	// Each must be one of the model's own string, number, boolean, time or
 	// decimal fields: not a synthetic Display column, a foreign key or a JSON
-	// field. The sort comes first, then Ordering, then the primary key. A
-	// field whose cell Display rewrites sorts by its stored value.
+	// field. The sort comes first, then Ordering without the sorted field (in
+	// either direction), then the primary key. A field whose cell Display
+	// rewrites sorts by its stored value.
 	Sortable []string
 }
 
