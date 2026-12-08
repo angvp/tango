@@ -53,9 +53,13 @@ func (c chrome) Theme() string {
 	return c.themeState().Theme
 }
 
-// ThemeNext is the path the sidebar's theme switch returns to after a
-// choice is saved.
+// ThemeNext is the page the sidebar's theme switch returns to after a
+// choice is saved: the page's own return path when it set one, otherwise the
+// request path.
 func (c chrome) ThemeNext() string {
+	if c.returnTo != "" {
+		return c.returnTo
+	}
 	return c.themeState().Next
 }
 

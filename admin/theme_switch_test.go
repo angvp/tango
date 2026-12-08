@@ -1,11 +1,14 @@
 package admin_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/angvp/tango/admin"
 )
 
 const themeBasePath = "/admin/theme/"
@@ -288,5 +291,27 @@ func TestThemeSwitchMarksTheActiveChoice(t *testing.T) {
 
 	if !strings.Contains(body, `name="theme" value="dark" aria-pressed="true"`) {
 		t.Errorf("dark is not marked as the active choice")
+	}
+}
+
+// TestThemeSwitchReturnsToTheSamePageState covers the theme switch's next
+// value on a changelist with a search, a Column sort and a page: switching the
+// theme returns to that exact page, not to the bare list. Only the page's
+// validated state is carried, never a parameter it ignored.
+func TestThemeSwitchReturnsToTheSamePageState(t *testing.T) {
+	handler, sqlDB := buildProductAdminWithOptions(t, admin.Options{
+		ListDisplay: []string{"Name", "Price"},
+		Search:      []string{"Name"},
+		Sortable:    []string{"Price"},
+	})
+	for i := 1; i <= 30; i++ {
+		seedProduct(t, sqlDB, fmt.Sprintf("Row-%02d", i), float64(i))
+	}
+	body := getWithCookies(t, handler, crudBasePath+"?q=Row&o=-Price&page=2&bogus=1",
+		&http.Cookie{Name: "tango_admin_session", Value: testSessionToken}).Body.String()
+
+	want := `<input type="hidden" name="next" value="/admin/crud_product/?o=-Price&amp;page=2&amp;q=Row">`
+	if !strings.Contains(body, want) {
+		t.Errorf("theme switch next does not keep the page's state; want %s", want)
 	}
 }

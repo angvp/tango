@@ -101,8 +101,13 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		// bulk-delete return links all keep it.
 		params := sort.withParam(state)
 
+		returnTo := basePath + pageHref(params, page)
+		themeReturn := changelistHref(basePath, params)
+		if page > 1 {
+			themeReturn = returnTo
+		}
 		data := listPageData{
-			chrome:           chrome{Nav: nav, Active: meta.Name, Brand: brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))),
+			chrome:           chrome{Nav: nav, Active: meta.Name, Brand: brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))).withReturnTo(themeReturn),
 			Heading:          capitalizeFirst(pluralNoun(meta, registration.Options)),
 			Singular:         displayNoun(meta, registration.Options),
 			Plural:           pluralNoun(meta, registration.Options),
@@ -135,7 +140,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			Trash:            trash,
 			TrashHref:        changelistHref(basePath, sort.withParam(url.Values{trashParam: {"1"}})),
 			BackHref:         changelistHref(basePath, sort.withParam(nil)),
-			ReturnTo:         basePath + pageHref(params, page),
+			ReturnTo:         returnTo,
 		}
 
 		return render(ctx, http.StatusOK, listTemplate, data)

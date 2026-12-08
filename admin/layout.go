@@ -37,7 +37,18 @@ type chrome struct {
 	// Crumbs is the trail above the page title; a page without one renders
 	// no breadcrumb navigation.
 	Crumbs []crumb
-	ctx    context.Context
+	// returnTo, when set, is the page the theme switch returns to instead of
+	// the bare request path: a page whose query carries state (search,
+	// filters, page, Column sort) sets its own canonical, already-validated
+	// form so the switch keeps that state without echoing raw input.
+	returnTo string
+	ctx      context.Context
+}
+
+// withReturnTo returns the chrome whose theme switch returns to path.
+func (c chrome) withReturnTo(path string) chrome {
+	c.returnTo = path
+	return c
 }
 
 // withPageTitle returns the chrome with the document title's page name set.
