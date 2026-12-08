@@ -36,6 +36,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 - **The admin's sign-in page no longer shows the sidebar.** The sidebar, its phone backdrop and the menu button are rendered only inside a staff session, so the sign-in page and a non-staff account's 403 page show no empty "Models" navigation. The sign-in card's heading now reads the `WithBranding` name, which it ignored before, and falls back to `admin.login.title`.
 
+- **Changelist pages are stable.** The changelist now always ends its order with the model's primary key: after `Options.Ordering` when that does not already name it, and on its own when a model sets no `Ordering`. Before, a model without `Ordering` was paged with no order at all, and rows that tied on a non-unique `Ordering` came back in whatever order the database chose, so a row could appear on two pages or on none. A model without `Ordering` now lists its rows by primary key.
+
 ## [0.11.1] - 2026-12-04
 
 ### Added

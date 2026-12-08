@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
@@ -26,7 +27,11 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 
 		page := parsePage(ctx.Query("page"))
 		q := ctx.Query("q")
-		query := db.Query{OrderBy: registration.Options.Ordering}
+		pk, err := primaryKeyField(meta)
+		if err != nil {
+			return err
+		}
+		query := db.Query{OrderBy: stableOrder(registration.Options.Ordering, pk.Name)}
 		_, softDeletes := deletedFieldOf(meta)
 		trash := softDeletes && ctx.Query(trashParam) == "1"
 		if trash {
@@ -239,4 +244,17 @@ func withTrash(params url.Values) url.Values {
 	maps.Copy(copied, params)
 	copied.Set(trashParam, "1")
 	return copied
+}
+
+// stableOrder is ordering with the primary key appended unless ordering
+// already names it, so rows that tie on ordering always come back in the same
+// order and LIMIT/OFFSET pages neither repeat nor skip a row.
+func stableOrder(ordering []string, pk string) []string {
+	order := append([]string(nil), ordering...)
+	for _, name := range order {
+		if strings.TrimPrefix(name, "-") == pk {
+			return order
+		}
+	}
+	return append(order, pk)
 }

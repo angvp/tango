@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
-	"strings"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
@@ -151,7 +150,7 @@ func resolveLookup(adminReg *adminregistry.Registry, registration ModelRegistrat
 		pk:         pk,
 		search:     append([]string(nil), search...),
 		labelField: target.Options.Label,
-		orderBy:    lookupOrder(target.Options.Ordering, pk.Name),
+		orderBy:    stableOrder(target.Options.Ordering, pk.Name),
 	}, nil
 }
 
@@ -166,18 +165,6 @@ func checkSearchField(meta model.ModelMeta, name string) error {
 		return nil
 	}
 	return fmt.Errorf("search field %q is not a field of %s", name, meta.Name)
-}
-
-// lookupOrder is the target's ordering with its primary key last, so the same
-// search always lists rows in the same order.
-func lookupOrder(ordering []string, pk string) []string {
-	order := append([]string(nil), ordering...)
-	for _, name := range order {
-		if strings.TrimPrefix(name, "-") == pk {
-			return order
-		}
-	}
-	return append(order, pk)
 }
 
 // lookupPath is the canonical URL of a model field's search route. The form
