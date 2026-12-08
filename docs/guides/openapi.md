@@ -77,6 +77,8 @@ A type picks its schema's name with a `SchemaName() string` method; otherwise th
 
 Types with no JSON form (functions, channels), maps whose keys are not strings or integers, a struct used as a query parameter, a body on GET, or a status outside 100 to 599 cannot be described. `tango check` fails and names the route.
 
+A route declared with [`tango.JSONPath`](context-and-binding.md#typed-json-routes) needs no `Body` or `Responses`: they come from its `In` and `Out` types and its success status. A `tango.Doc` on the route still wins for the members it sets.
+
 ## tanGO's own endpoints
 
 With `accounts.WithJSON`, the six `/accounts/api/` endpoints appear with their request and response schemas, the `{error, code, fields?}` error shape and the bearer scheme, under the `accounts` tag. The admin has no JSON API and is not listed.

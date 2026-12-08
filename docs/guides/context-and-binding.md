@@ -58,6 +58,38 @@ The client reads the Error body: `{"error": "no such book"}`. Its members:
 
 tanGO looks for a status error anywhere in the returned error's chain, so `fmt.Errorf("load: %w", statusErr)` works; the outermost one wins. A `Status` outside 400-599 answers `500`. Any other error keeps the generic `500`.
 
+## Typed JSON routes
+
+`tango.JSONPath` declares a JSON route from a function that takes the decoded body and returns the response value:
+
+```go
+type NewBook struct {
+	Title string `json:"title"`
+}
+
+func createBook(store *db.Store, meta model.ModelMeta) func(*tango.Context, NewBook) (Book, error) {
+	return func(ctx *tango.Context, in NewBook) (Book, error) {
+		if in.Title == "" {
+			return Book{}, &tango.Error{Status: http.StatusUnprocessableEntity, Message: "title is required", Fields: map[string]string{"title": "required"}}
+		}
+		book := Book{Title: in.Title}
+		return book, store.Create(ctx.Context(), meta, &book)
+	}
+}
+
+var urls = tango.URLs{
+	tango.JSONPath(http.MethodPost, "/books/", createBook(store, bookMeta), tango.SuccessStatus(http.StatusCreated), tango.Name("create")),
+}
+```
+
+- The body is bound into `In` with `Bind`, so a malformed body answers the usual `400`. When `In` is `struct{}`, the body is not read: use it for a `GET`.
+- `Out` is written as JSON with `200`, or the status from `tango.SuccessStatus(n)` (200-299). `204` writes no body.
+- An error from the function is answered like any View error, so a [status error](#answering-with-a-status) chooses the status.
+- `tango.Strict()` refuses a body with a member `In` does not have: `400` with `{"error": "invalid request body", "code": "invalid_body"}`. Without it, unknown members are ignored, as with `Bind`.
+- Unless the route's `tango.Doc` sets them, the [OpenAPI](openapi.md) request body comes from `In` and the response from `Out` at the success status.
+
+`tango.JSONView(fn, opts...)` is the same View without the route, for wrapping, such as `jwt.Require(tango.JSONView(me))`. It takes only `SuccessStatus` and `Strict`; route options go on `Path`.
+
 ## Escape hatches
 
 - **`Request() *http.Request`** and **`ResponseWriter() http.ResponseWriter`** — the raw request/response pair, for anything the helpers above don't cover (custom headers, streaming, cookies).
