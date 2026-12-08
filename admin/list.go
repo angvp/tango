@@ -76,7 +76,16 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			return err
 		}
 
-		columns := withSortLinks(listColumns(meta, registration.Options), registration.Options.ListDisplay, registration.Options.Sortable, sort, basePath)
+		// state is everything the operator has chosen except the sort and the
+		// page. Sort links, the trash toggle and the search form build on it.
+		state := listParams(q, filters.Params)
+		clearSearch, clearFilters := filters.Params, listParams(q, nil)
+		if trash {
+			state = withTrash(state)
+			clearSearch = withTrash(clearSearch)
+			clearFilters = withTrash(clearFilters)
+		}
+		columns := withSortLinks(listColumns(meta, registration.Options), registration.Options.ListDisplay, registration.Options.Sortable, sort, basePath, state)
 		rows, err := buildRows(ctx.Context(), store, models, adminReg, destPtr.Elem(), meta, registration.Options, columns)
 		if err != nil {
 			return err
@@ -88,13 +97,9 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		}
 		pageStart := (page - 1) * pageSize
 
-		params := listParams(q, filters.Params)
-		clearSearch, clearFilters := filters.Params, listParams(q, nil)
-		if trash {
-			params.Set(trashParam, "1")
-			clearSearch = withTrash(clearSearch)
-			clearFilters = withTrash(clearFilters)
-		}
+		// params is the page-to-page state: the sort, then the pager, Back and
+		// bulk-delete return links all keep it.
+		params := sort.withParam(state)
 
 		data := listPageData{
 			chrome:           chrome{Nav: nav, Active: meta.Name, Brand: brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))),
@@ -107,11 +112,12 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			DensityPath:      densityBasePath,
 			Rows:             rows,
 			SearchQuery:      q,
-			ClearSearchHref:  changelistHref(basePath, clearSearch),
+			SortValue:        sort.formValue(),
+			ClearSearchHref:  changelistHref(basePath, sort.withParam(clearSearch)),
 			Filters:          filters.Controls,
 			HasLookupFilter:  hasLookupFilter(filters.Controls),
 			AppliedFilters:   appliedFilterSummary(filters.Controls),
-			ClearFiltersHref: changelistHref(basePath, clearFilters),
+			ClearFiltersHref: changelistHref(basePath, sort.withParam(clearFilters)),
 			ResultFirst:      pageStart + 1,
 			ResultLast:       pageStart + len(rows),
 			Criteria:         hasCriteria(q, filters),
@@ -127,7 +133,8 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			BulkDelete:       registration.Options.BulkDelete && !trash,
 			HasTrash:         softDeletes,
 			Trash:            trash,
-			TrashHref:        basePath + "?" + trashParam + "=1",
+			TrashHref:        changelistHref(basePath, sort.withParam(url.Values{trashParam: {"1"}})),
+			BackHref:         changelistHref(basePath, sort.withParam(nil)),
 			ReturnTo:         basePath + pageHref(params, page),
 		}
 

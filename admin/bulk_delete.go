@@ -182,11 +182,11 @@ func rejectBulk(ctx *tango.Context, nav []navItem, brand Branding, meta model.Mo
 
 // bulkReturnURL rebuilds the list URL to return to from the submitted
 // return_to. Only a local URL of this model's changelist carrying search,
-// page and registered filter parameters, each once, is honoured; anything
+// page, Column sort and registered filter parameters, each once, is honoured; anything
 // else falls back to the plain list. The result is assembled from parsed
 // parts, never from the submitted string.
 func bulkReturnURL(raw, basePath string, registration ModelRegistration) url.Values {
-	allowed := map[string]struct{}{"q": {}, "page": {}}
+	allowed := map[string]struct{}{"q": {}, "page": {}, sortParam: {}}
 	for _, name := range registration.Options.Filters {
 		allowed[filterKey(name)] = struct{}{}
 	}
@@ -211,6 +211,9 @@ func bulkReturnURL(raw, basePath string, registration ModelRegistration) url.Val
 		if n, err := strconv.Atoi(page[0]); err != nil || n < 1 || strconv.Itoa(n) != page[0] {
 			return url.Values{}
 		}
+	}
+	if sort, ok := query[sortParam]; ok && !isCanonicalSort(sort[0], registration.Options.Sortable) {
+		return url.Values{}
 	}
 	return query
 }

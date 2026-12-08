@@ -19,7 +19,7 @@ var listTemplate = cloneWithContent(`{{define "content"}}
     <h1 class="topbar-title">{{.Heading}}</h1>
   </div>
   <div class="inline-row">
-    {{if .HasTrash}}{{if .Trash}}<a href="{{.BasePath}}" class="btn-secondary">{{.T "admin.list.back_to_list" "Back to %s" .Plural}}</a>{{else}}<a href="{{.TrashHref}}" class="btn-secondary">{{.T "admin.list.trash" "Trash"}}</a>{{end}}{{end}}
+    {{if .HasTrash}}{{if .Trash}}<a href="{{.BackHref}}" class="btn-secondary">{{.T "admin.list.back_to_list" "Back to %s" .Plural}}</a>{{else}}<a href="{{.TrashHref}}" class="btn-secondary">{{.T "admin.list.trash" "Trash"}}</a>{{end}}{{end}}
     <a href="{{.BasePath}}new/" class="btn-primary">{{.T "admin.button.add_model" "+ Add %s" .Singular}}</a>
   </div>
 </header>
@@ -27,6 +27,7 @@ var listTemplate = cloneWithContent(`{{define "content"}}
   <div class="card changelist-card">
     <div class="card-header">
       <form method="get" class="flex flex-wrap items-end gap-3 w-full">
+        {{if .SortValue}}<input type="hidden" name="o" value="{{.SortValue}}">{{end}}
         <div class="flex flex-col gap-1 flex-1 min-w-[200px]">
           <label for="list-search" class="field-caption">{{.T "admin.list.search_label" "Search"}}</label>
           <input id="list-search" type="search" name="q" value="{{.SearchQuery}}" placeholder="{{.T "admin.list.search_placeholder" "Search %s…" .Plural}}" class="input">
@@ -223,6 +224,9 @@ type listPageData struct {
 	DensityPath string
 	Rows        []listRow
 	SearchQuery string
+	// SortValue is the Column sort the search form carries as "o", empty when
+	// no valid Column sort is chosen.
+	SortValue string
 	// ClearSearchHref keeps the applied filters and drops the search.
 	ClearSearchHref string
 	Filters         []filterControl
@@ -258,6 +262,8 @@ type listPageData struct {
 	HasTrash  bool
 	Trash     bool
 	TrashHref string
+	// BackHref leaves the trash view for the list, keeping the Column sort.
+	BackHref string
 }
 
 type formField struct {
