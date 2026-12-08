@@ -5,7 +5,7 @@ go 1.27.1
 require (
 	github.com/angvp/tango v0.0.0
 	golang.org/x/net v0.63.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
