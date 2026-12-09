@@ -10,11 +10,15 @@
 package accounts
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/angvp/tango"
+	"github.com/angvp/tango/auth"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/security"
 )
@@ -41,6 +45,10 @@ type accountsConfig struct {
 	now               func() time.Time
 	outboxCapacity    int
 	trustedProxies    []*net.IPNet
+	// passwordCost is the bcrypt cost for new hashes; costSet tells an
+	// unset cost from an explicit one so 0 is refused, not defaulted.
+	passwordCost int
+	costSet      bool
 	// clientKey names the client behind a request for the failed-attempt
 	// limiters; New sets it from trustedProxies after the options run.
 	clientKey func(*http.Request) string
@@ -72,6 +80,25 @@ func WithSignupDisabled() Option {
 // 24-hour session, since public-user and operator expectations differ).
 func WithSessionDuration(d time.Duration) Option {
 	return func(c *accountsConfig) { c.sessionDuration = d }
+}
+
+// WithPasswordCost sets the bcrypt cost accounts hashes new passwords with,
+// at registration and at a password reset. A login that verifies a hash
+// made with a lower cost then stores a new one at this cost, so raising it
+// strengthens every active account without a forced reset. The cost must be
+// within bcrypt.MinCost..bcrypt.MaxCost or registering the app fails; the
+// default is bcrypt.DefaultCost. Raise it when a login's time allows: every
+// step of the cost doubles the time of each hash and verification.
+func WithPasswordCost(cost int) Option {
+	return func(c *accountsConfig) { c.passwordCost, c.costSet = cost, true }
+}
+
+// cost is the bcrypt cost to hash with.
+func (c accountsConfig) cost() int {
+	if !c.costSet {
+		return bcrypt.DefaultCost
+	}
+	return c.passwordCost
 }
 
 // WithSessionCookieName overrides the session cookie's name, which
@@ -107,6 +134,10 @@ func New(store *db.Store, opts ...Option) tango.App {
 		}
 		if err := registry.Models().Register(AccountToken{}); err != nil {
 			return err
+		}
+
+		if cfg.costSet && (cfg.passwordCost < bcrypt.MinCost || cfg.passwordCost > bcrypt.MaxCost) {
+			return fmt.Errorf("accounts: WithPasswordCost(%d): %w (bcrypt allows %d to %d)", cfg.passwordCost, auth.ErrInvalidPasswordCost, bcrypt.MinCost, bcrypt.MaxCost)
 		}
 
 		var m *mailer

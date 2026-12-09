@@ -42,6 +42,8 @@ user := User{Email: email, PasswordHash: hash}
 return store.Create(ctx, userMeta, &user)
 ```
 
+`auth.HashPassword` uses bcrypt's default cost. To choose one, use `auth.HashPasswordCost(password, cost)`, and to move existing users up when you raise it, check `auth.PasswordNeedsRehash(user.PasswordHash, cost)` right after `auth.VerifyPassword` succeeds and store a new hash then. Never rewrite the hash for a failed login, and do not let a failed write fail the login. `accounts` does all of this with `accounts.WithPasswordCost`.
+
 ## JSON login
 
 A JSON/API login view verifies credentials, creates a session, and sets a cookie:

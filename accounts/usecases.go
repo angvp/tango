@@ -2,9 +2,8 @@ package accounts
 
 import (
 	"context"
+	"log/slog"
 	"sync"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/angvp/tango/auth"
 	"github.com/angvp/tango/db"
@@ -32,14 +31,14 @@ func (o registrationOutcome) created() bool { return !o.Problem.set() && !o.Dupl
 // registerAccount validates an already-normalized email and a password and,
 // when both are usable, creates an active Account. Mail, sessions and grants
 // are the caller's business, after this returns.
-func registerAccount(ctx context.Context, store *db.Store, email, password string) (registrationOutcome, error) {
+func registerAccount(ctx context.Context, store *db.Store, cost int, email, password string) (registrationOutcome, error) {
 	if email == "" || password == "" {
 		return registrationOutcome{Problem: message{key: "accounts.error.required", fallback: "Email and password are required."}}, nil
 	}
 	if problem := passwordProblem(password); problem.set() {
 		return registrationOutcome{Problem: problem}, nil
 	}
-	account, created, err := createAccount(ctx, store, email, password)
+	account, created, err := createAccount(ctx, store, cost, email, password)
 	if err != nil {
 		return registrationOutcome{}, err
 	}
@@ -52,13 +51,13 @@ func registerAccount(ctx context.Context, store *db.Store, email, password strin
 // authenticate returns the active Account for an already-normalized email
 // whose password matches. Every failure (unknown email, inactive account,
 // wrong password) is the same ok=false, so a caller cannot tell them apart.
-func authenticate(ctx context.Context, store *db.Store, email, password string) (Account, bool, error) {
+func authenticate(ctx context.Context, store *db.Store, cost int, email, password string) (Account, bool, error) {
 	account, exists, err := findAccountByEmail(ctx, store, email)
 	if err != nil {
 		return Account{}, false, err
 	}
 	if !exists {
-		rejectUnknown(password)
+		rejectUnknown(password, cost)
 		return Account{}, false, nil
 	}
 	if !checkPassword(account, password) {
@@ -75,21 +74,54 @@ func checkPassword(account Account, password string) bool {
 	return account.Active && matches
 }
 
-var (
-	unknownHashOnce sync.Once
-	unknownHash     string
-)
+// unknownHashes holds one throwaway hash per cost, so rejectUnknown spends
+// the time a real verification at that cost takes.
+var unknownHashes sync.Map // int -> string
 
 // rejectUnknown spends the time of a password comparison for a login that
-// names no account, so an unknown identifier takes as long as a wrong password.
-func rejectUnknown(password string) {
-	unknownHashOnce.Do(func() {
-		hash, err := bcrypt.GenerateFromPassword([]byte("no such account"), bcrypt.DefaultCost)
-		if err == nil {
-			unknownHash = string(hash)
+// names no account, so an unknown identifier takes as long as a wrong
+// password. cost is the configured cost: a host that raised it would
+// otherwise answer an unknown email faster than a wrong password, and the
+// difference would tell which emails have accounts.
+func rejectUnknown(password string, cost int) {
+	hash, ok := unknownHashes.Load(cost)
+	if !ok {
+		made, err := auth.HashPasswordCost("no such account", cost)
+		if err != nil {
+			return
 		}
+		hash, _ = unknownHashes.LoadOrStore(cost, made)
+	}
+	auth.VerifyPassword(hash.(string), password)
+}
+
+// rehashPassword stores a new hash at cost for an account whose verified
+// password was hashed with a lower one. It never fails a login: an error is
+// logged and the stronger hash waits for the next login. Inside a
+// transaction it first checks the stored hash is still the one that was
+// verified, so a password changed during the login is not overwritten.
+func rehashPassword(ctx context.Context, logger *slog.Logger, store *db.Store, cost int, account Account, password string) {
+	if !auth.PasswordNeedsRehash(account.PasswordHash, cost) {
+		return
+	}
+	err := store.InTx(ctx, func(tx *db.Store) error {
+		var current Account
+		if err := tx.Get(ctx, accountMeta(), account.ID, &current); err != nil {
+			return err
+		}
+		if current.PasswordHash != account.PasswordHash {
+			return nil
+		}
+		hash, err := auth.HashPasswordCost(password, cost)
+		if err != nil {
+			return err
+		}
+		current.PasswordHash = hash
+		return tx.Update(ctx, accountMeta(), &current)
 	})
-	auth.VerifyPassword(unknownHash, password)
+	if err != nil {
+		logger.LogAttrs(ctx, slog.LevelError, "accounts: password rehash failed", slog.Any("error", err))
+	}
 }
 
 // requestPasswordReset queues a reset email for an already-normalized

@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"net/mail"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/angvp/tango"
+	"github.com/angvp/tango/auth"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/security"
@@ -113,11 +112,11 @@ func (m *mailer) resetLink() tokenLink {
 // setPassword sets account's password, verifies its email if it wasn't,
 // and deletes every token and session the account has.
 func (m *mailer) setPassword(ctx context.Context, account Account, password string) error {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := auth.HashPasswordCost(password, m.cfg.cost())
 	if err != nil {
 		return err
 	}
-	account.PasswordHash = string(hash)
+	account.PasswordHash = hash
 	if account.EmailVerifiedAt.IsZero() {
 		account.EmailVerifiedAt = m.cfg.now().UTC()
 	}

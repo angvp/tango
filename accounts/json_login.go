@@ -76,6 +76,7 @@ func (j *jsonAPI) login(ctx *tango.Context) error {
 		j.loginLimiter.RecordFailure(key)
 		return &apiError{status: http.StatusUnauthorized, code: "invalid_credentials", message: genericLoginError}
 	}
+	rehashPassword(ctx.Context(), ctx.Logger(), j.store, j.cfg.cost(), account, password)
 	grant, err := j.grantFor(ctx.Context(), account)
 	if err != nil {
 		return err
@@ -88,11 +89,11 @@ func (j *jsonAPI) login(ctx *tango.Context) error {
 // long as a wrong password.
 func (j *jsonAPI) authenticateIdentifier(ctx *tango.Context, identifier, password string) (Account, bool, error) {
 	if strings.Contains(identifier, "@") {
-		return authenticate(ctx.Context(), j.store, normalizeEmail(identifier), password)
+		return authenticate(ctx.Context(), j.store, j.cfg.cost(), normalizeEmail(identifier), password)
 	}
 	resolve := j.cfg.json.ResolveIdentifier
 	if resolve == nil {
-		rejectUnknown(password)
+		rejectUnknown(password, j.cfg.cost())
 		return Account{}, false, nil
 	}
 	id, found, err := resolve(ctx.Context(), j.store, identifier)
@@ -109,7 +110,7 @@ func (j *jsonAPI) authenticateIdentifier(ctx *tango.Context, identifier, passwor
 		}
 	}
 	if !found {
-		rejectUnknown(password)
+		rejectUnknown(password, j.cfg.cost())
 		return Account{}, false, nil
 	}
 	if !checkPassword(account, password) {

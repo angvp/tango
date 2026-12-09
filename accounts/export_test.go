@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/angvp/tango/db"
@@ -40,4 +41,10 @@ func UseTokenTwice(ctx context.Context, store *db.Store, account Account) (first
 // IssueTokenFor issues a token of purpose for account, as the mailer does.
 func IssueTokenFor(ctx context.Context, store *db.Store, account Account, purpose TokenPurpose) (string, error) {
 	return issueToken(ctx, store, account, purpose, time.Now(), time.Hour)
+}
+
+// RehashPassword runs the login's rehash step on its own, for tests that
+// need a failing store or a password changed during the login.
+func RehashPassword(ctx context.Context, logger *slog.Logger, store *db.Store, cost int, account Account, password string) {
+	rehashPassword(ctx, logger, store, cost, account, password)
 }

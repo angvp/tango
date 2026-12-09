@@ -7,9 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/angvp/tango"
+	"github.com/angvp/tango/auth"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/security"
@@ -118,7 +117,7 @@ func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *
 			CSRFToken: submittedCSRFToken(ctx.Request()),
 		})
 	}
-	outcome, err := registerAccount(ctx.Context(), store, email, password)
+	outcome, err := registerAccount(ctx.Context(), store, cfg.cost(), email, password)
 	if err != nil {
 		return err
 	}
@@ -140,15 +139,15 @@ func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *
 
 // createAccount creates an active Account for email, or reports
 // created=false when email is already registered.
-func createAccount(ctx context.Context, store *db.Store, email, password string) (account Account, created bool, err error) {
+func createAccount(ctx context.Context, store *db.Store, cost int, email, password string) (account Account, created bool, err error) {
 	if _, exists, err := findAccountByEmail(ctx, store, email); err != nil || exists {
 		return Account{}, false, err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hash, err := auth.HashPasswordCost(password, cost)
 	if err != nil {
 		return Account{}, false, err
 	}
-	account = Account{Email: email, PasswordHash: string(hash), Active: true, CreatedAt: time.Now().UTC()}
+	account = Account{Email: email, PasswordHash: hash, Active: true, CreatedAt: time.Now().UTC()}
 	if err := store.Create(ctx, accountMeta(), &account); err != nil {
 		if db.IsUniqueConstraintViolation(err) {
 			// The pre-check above missed a concurrent registration for the

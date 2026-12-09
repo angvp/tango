@@ -63,7 +63,7 @@ func logIn(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *sec
 	email := normalizeEmail(ctx.Request().PostForm.Get("email"))
 	password := ctx.Request().PostForm.Get("password")
 	next := ctx.Request().PostForm.Get("next")
-	account, ok, err := authenticate(ctx.Context(), store, email, password)
+	account, ok, err := authenticate(ctx.Context(), store, cfg.cost(), email, password)
 	if err != nil {
 		return err
 	}
@@ -77,6 +77,7 @@ func logIn(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *sec
 			SignupEnabled: !cfg.signupDisabled,
 		})
 	}
+	rehashPassword(ctx.Context(), ctx.Logger(), store, cfg.cost(), account, password)
 	if err := createAccountSession(ctx.Context(), store, cfg, ctx.ResponseWriter(), ctx.Request(), account.ID); err != nil {
 		return err
 	}

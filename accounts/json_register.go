@@ -102,12 +102,12 @@ func (j *jsonAPI) profileMember(members map[string]json.RawMessage) (json.RawMes
 func (j *jsonAPI) create(ctx *tango.Context, email, password string, profile json.RawMessage) (registrationOutcome, error) {
 	hook := j.cfg.json.OnRegister
 	if hook == nil {
-		return registerAccount(ctx.Context(), j.store, email, password)
+		return registerAccount(ctx.Context(), j.store, j.cfg.cost(), email, password)
 	}
 	var outcome registrationOutcome
 	err := j.store.InTx(ctx.Context(), func(tx *db.Store) error {
 		var err error
-		outcome, err = registerAccount(ctx.Context(), tx, email, password)
+		outcome, err = registerAccount(ctx.Context(), tx, j.cfg.cost(), email, password)
 		if err != nil {
 			return err
 		}
