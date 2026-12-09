@@ -342,13 +342,18 @@ func CheckTo(config Config, w io.Writer) error {
 		return err
 	}
 
-	return checkAppChecks(registry.Checks())
+	checks := registry.Checks()
+	if isProduction(config.Environment) {
+		checks = append(checks, productionAudit(config)...)
+	}
+	printWarnings(w, checks)
+	return checkAppChecks(checks)
 }
 
 func checkAppChecks(checks []AppCheck) error {
 	var failures []string
 	for _, check := range checks {
-		if check.Err == nil {
+		if check.Err == nil || check.Level == Warning {
 			continue
 		}
 		description := check.Description

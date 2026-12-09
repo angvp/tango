@@ -98,7 +98,7 @@ func TestCheckPrintsTheTierItRead(t *testing.T) {
 	for _, c := range cases {
 		t.Run("env="+c.env, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := tango.CheckTo(tango.Config{Environment: c.env}, &out); err != nil {
+			if err := tango.CheckTo(tango.Config{Environment: c.env, SecretKey: goodKey}, &out); err != nil {
 				t.Fatalf("CheckTo: %v", err)
 			}
 			if out.String() != c.want {

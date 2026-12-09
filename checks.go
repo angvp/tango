@@ -6,7 +6,20 @@ package tango
 type AppCheck struct {
 	Description string
 	Err         error
+	// Level says what a non-nil Err means. The zero value is Failure, so a
+	// check written before levels existed behaves as it always did.
+	Level CheckLevel
 }
+
+// CheckLevel is how seriously `tango check` takes an AppCheck's Err.
+type CheckLevel int
+
+const (
+	// Failure makes `tango check` fail. It is the zero value.
+	Failure CheckLevel = iota
+	// Warning is printed by `tango check` and leaves its exit status alone.
+	Warning
+)
 
 // Checker is an optional capability an App may implement to contribute
 // advisory checks surfaced by Registry.Checks (and, in turn, `tango check`).
