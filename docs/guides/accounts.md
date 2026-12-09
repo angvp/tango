@@ -225,6 +225,24 @@ if !ok {
 
 `accounts.CurrentAccountID` returns just the `int64` ID if you don't need the full row. Both are thin, `Active`-aware sugar over `auth.CurrentUserID` — a plain function call your own Views use, not a route. There is no `/accounts/me/` page; a real account-settings/profile page is its own feature surface, left to a later milestone.
 
+## Your sessions: list and sign out
+
+A host builds a "your sessions" page from three functions, each taking the request's context, the store and the session cookie's name, like `CurrentAccount`:
+
+```go
+infos, ok, err := accounts.ListSessions(ctx, store, accounts.DefaultSessionCookieName)  // ok is false without a login
+err = accounts.RevokeSession(ctx, store, accounts.DefaultSessionCookieName, key)        // one session
+n, err := accounts.RevokeOtherSessions(ctx, store, accounts.DefaultSessionCookieName)   // "sign out other devices"
+```
+
+Each `auth.SessionInfo` has a `Key`, `ExpiresAt`, `CreatedAt` (zero here: `AccountSession` does not record it) and `Current`, true for the session making the request. The `Key` is the row's ID: it names a session in a form field, and it is never the cookie, which the listing does not return at all. Render it as a hidden `key` field and post it back to a view that calls `RevokeSession`; the string a form sends is accepted as is.
+
+- `RevokeSession` returns `auth.ErrSessionNotFound` for a key that is not one of this Account's sessions, whether it does not exist or belongs to someone else, so answer both with the same 404. It returns `accounts.ErrNotLoggedIn` without a valid session.
+- Revoking the current session works; clear the cookie as the logout view does.
+- Post to these views with a CSRF token, like any form ([CSRF protection for your own forms](csrf.md)).
+- Only unexpired sessions are listed. `RevokeOtherSessions` also removes expired rows of the Account.
+- A host with its own session model uses `auth.ListSessions`, `auth.RevokeSession` and `auth.RevokeOtherSessions` directly, with the user's ID and the current token.
+
 ## Admin integration
 
 There is no dedicated option to register `Account` with `admin` — it's fully manual, the same way any reusable app's models are, once you've also installed `admin`:
