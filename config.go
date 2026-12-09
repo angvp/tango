@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -23,7 +24,17 @@ const defaultAddr = ":8000"
 type Config struct {
 	InstalledApps []App
 	Addr          string
-	Middleware    []Middleware
+	// Environment names the deployment tier: Production, Development,
+	// Staging or any name of the app's own. Only Production (compared
+	// case-insensitively) turns the production audit of `tango check` on.
+	// LoadConfigFromEnv reads TANGO_ENV.
+	Environment string
+	// SecretKey is the app's master key. Keys for signed cookies are
+	// derived from it, one per purpose; it is never printed or logged.
+	// LoadConfigFromEnv reads TANGO_SECRET_KEY, its length counted in bytes
+	// of text.
+	SecretKey  Secret
+	Middleware []Middleware
 	// MiddlewareScope decides what Middleware wraps: each matched route,
 	// or the whole router, Unmatched requests included. The zero value is
 	// the framework's default, MiddlewareScopeRoutes.
@@ -93,7 +104,8 @@ func WithPortFromEnv() ConfigOption {
 }
 
 // LoadConfigFromEnv returns a Config populated from environment variables:
-// Addr is TANGO_ADDR, defaulting to :8000. WithPortFromEnv adds PORT as a
+// Environment is TANGO_ENV and SecretKey is TANGO_SECRET_KEY, both unset by
+// default. Addr is TANGO_ADDR, defaulting to :8000. WithPortFromEnv adds PORT as a
 // fallback before the default.
 func LoadConfigFromEnv(opts ...ConfigOption) Config {
 	var env envConfig
@@ -109,6 +121,9 @@ func LoadConfigFromEnv(opts ...ConfigOption) Config {
 	} else if port := os.Getenv("PORT"); env.portFromEnv && port != "" {
 		config.Addr = ":" + port
 	}
+
+	config.Environment = strings.TrimSpace(os.Getenv("TANGO_ENV"))
+	config.SecretKey = Secret(os.Getenv("TANGO_SECRET_KEY"))
 
 	return config
 }
@@ -184,6 +199,8 @@ func BuildRegistry(config Config) (*Registry, error) {
 		return nil, err
 	}
 	registry := NewRegistry()
+	registry.environment = config.Environment
+	registry.secretKey = config.SecretKey
 	registry.Routes().setRouterConfig(routerConfig{
 		errorPages:       pages,
 		middleware:       config.Middleware,
@@ -238,7 +255,7 @@ func DispatchFlags(config Config, sqlDB *sql.DB, dialect db.Dialect, migrations 
 	case *check:
 		// Both checks run before either error is returned, so one run reports
 		// a configuration failure and a migration conflict together.
-		if err := errors.Join(Check(config), migration.Validate(migrations)); err != nil {
+		if err := errors.Join(CheckTo(config, os.Stdout), migration.Validate(migrations)); err != nil {
 			return true, fmt.Errorf("check failed: %w", err)
 		}
 		fmt.Fprintln(os.Stdout, "check passed")
@@ -276,9 +293,30 @@ func Serve(config Config, sqlDB *sql.DB, dialect db.Dialect) error {
 	return ServeContext(context.Background(), config, sqlDB, dialect)
 }
 
+func environmentLine(env string) string {
+	switch {
+	case env == "":
+		return ""
+	case isProduction(env):
+		return "environment: " + env + "\n"
+	}
+	return "environment: " + env + " (no deploy audit rules apply)\n"
+}
+
+// isProduction reports whether env names the production tier.
+func isProduction(env string) bool { return strings.EqualFold(strings.TrimSpace(env), Production) }
+
 // Check validates that the configured app registry can boot, compile routes,
 // and pass every AppCheck contributed by installed apps.
-func Check(config Config) error {
+func Check(config Config) error { return CheckTo(config, io.Discard) }
+
+// CheckTo is Check, and first prints to w the deployment tier it read, so a
+// misspelt TANGO_ENV is visible instead of silently skipping the audit. A
+// config with no Environment prints nothing.
+func CheckTo(config Config, w io.Writer) error {
+	if line := environmentLine(config.Environment); line != "" {
+		fmt.Fprint(w, line)
+	}
 	registry, err := BuildRegistry(config)
 	if err != nil {
 		return err

@@ -32,6 +32,8 @@ type Registry struct {
 	lifecycleNames   map[string]struct{}
 	jobs             []Job
 	jobNames         map[string]struct{}
+	environment      string
+	secretKey        Secret
 }
 
 // NewRegistry returns an empty, ready-to-use Registry.
@@ -145,3 +147,10 @@ func (r *Registry) Checks() []AppCheck {
 	}
 	return checks
 }
+
+// Environment is the deployment tier the app was configured with, "" if none.
+func (r *Registry) Environment() string { return r.environment }
+
+// SecretKey is the app's master key from Config.SecretKey; it is empty when
+// none was set.
+func (r *Registry) SecretKey() Secret { return r.secretKey }

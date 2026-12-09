@@ -279,3 +279,19 @@ func TestDispatchFlagsOpenAPIPrintsTheProvidersDocument(t *testing.T) {
 		t.Fatalf("stdout = %q", output)
 	}
 }
+
+func TestDispatchFlagsCheckPrintsTheEnvironmentTierItRead(t *testing.T) {
+	withArgs(t, "-check")
+	sqlDB, dialect := testdb.Open(t)
+
+	output, err := captureStdout(t, func() error {
+		_, err := DispatchFlags(Config{Environment: "qa"}, sqlDB, dialect, nil)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("DispatchFlags returned error: %v", err)
+	}
+	if output != "environment: qa (no deploy audit rules apply)\ncheck passed\n" {
+		t.Fatalf("stdout = %q, want the tier line then check passed", output)
+	}
+}
