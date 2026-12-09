@@ -24,6 +24,12 @@ import (
 // ErrorPageData, never the error's cause.
 type ErrorPages struct {
 	Templates fs.FS
+	// TemplateSet, when set, is searched for "<status>.html", "4xx.html", or
+	// "5xx.html" before Templates, allowing error pages to share site layouts.
+	TemplateSet *template.Template
+	// Data, when set, supplies the template data passed to a host error page.
+	// The built-in fallback page always receives ErrorPageData.
+	Data func(*http.Request, ErrorPageData) any
 }
 
 // ErrorPageData is what an error page template receives.
@@ -40,7 +46,9 @@ type ErrorPageData struct {
 
 // errorPages holds the parsed pages; nil means JSON only.
 type errorPages struct {
-	byName map[string]*template.Template
+	byName      map[string]*template.Template
+	templateSet *template.Template
+	data        func(*http.Request, ErrorPageData) any
 }
 
 var builtInErrorPage = template.Must(template.New("error").Parse(`<!DOCTYPE html>
@@ -64,7 +72,11 @@ func newErrorPages(config *ErrorPages) (*errorPages, error) {
 	if config == nil {
 		return nil, nil
 	}
-	pages := &errorPages{byName: map[string]*template.Template{}}
+	pages := &errorPages{
+		byName:      map[string]*template.Template{},
+		templateSet: config.TemplateSet,
+		data:        config.Data,
+	}
 	if config.Templates == nil {
 		return pages, nil
 	}
@@ -93,13 +105,18 @@ func isErrorPageName(base string) bool {
 	return err == nil && status >= 400 && status <= 599
 }
 
-func (p *errorPages) template(status int) *template.Template {
+func (p *errorPages) hostTemplate(status int) *template.Template {
 	for _, name := range []string{strconv.Itoa(status) + ".html", strconv.Itoa(status/100) + "xx.html"} {
+		if p.templateSet != nil {
+			if page := p.templateSet.Lookup(name); page != nil {
+				return page
+			}
+		}
 		if page, ok := p.byName[name]; ok {
 			return page
 		}
 	}
-	return builtInErrorPage
+	return nil
 }
 
 // writeError answers an error response: an HTML page when pages are on and
@@ -123,8 +140,20 @@ func (p *errorPages) render(w http.ResponseWriter, r *http.Request, status int, 
 		Nonce:      CSPNonce(r.Context()),
 	}
 	var page bytes.Buffer
-	if err := p.template(status).Execute(&page, data); err != nil {
-		page.Reset()
+	tmpl := p.hostTemplate(status)
+	if tmpl != nil {
+		tplData := any(data)
+		if p.data != nil {
+			if custom := p.data(r, data); custom != nil {
+				tplData = custom
+			}
+		}
+		if err := tmpl.Execute(&page, tplData); err != nil {
+			page.Reset()
+			tmpl = nil
+		}
+	}
+	if tmpl == nil {
 		if builtInErrorPage.Execute(&page, data) != nil {
 			return false
 		}

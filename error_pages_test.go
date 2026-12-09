@@ -2,6 +2,7 @@ package tango_test
 
 import (
 	"errors"
+	"html/template"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -124,5 +125,40 @@ func TestNoErrorPagesKeepsJSON(t *testing.T) {
 	response := get(handler, "/broken/", browserAccept)
 	if response.Body.String() != "{\"error\":\"internal error\"}\n" {
 		t.Fatalf("body = %q", response.Body.String())
+	}
+}
+
+func TestErrorPagesTemplateSetAndDataHook(t *testing.T) {
+	tmpl := template.Must(template.New("site").Parse(`
+		{{define "header"}}<header data-cart="{{.CartCount}}">{{.Title}}</header>{{end}}
+		{{define "4xx.html"}}{{template "header" .}}<p>{{.Page.Status}} {{.Page.Message}}</p>{{end}}
+		{{define "5xx.html"}}{{.MissingMethod}}{{end}}
+	`))
+	pages := &tango.ErrorPages{
+		TemplateSet: tmpl,
+		Data: func(_ *http.Request, data tango.ErrorPageData) any {
+			return struct {
+				Title     string
+				CartCount int
+				Page      tango.ErrorPageData
+			}{
+				Title:     "Bookshop",
+				CartCount: 3,
+				Page:      data,
+			}
+		},
+	}
+	handler := errorPagesSite(t, pages)
+
+	notFound := get(handler, "/missing/", browserAccept)
+	body := notFound.Body.String()
+	if notFound.Code != 404 || !strings.Contains(body, `<header data-cart="3">Bookshop</header><p>404 no such book</p>`) {
+		t.Fatalf("404 with TemplateSet = %d %q", notFound.Code, body)
+	}
+
+	// A failing host template falls back to builtInErrorPage with ErrorPageData.
+	broken := get(handler, "/broken/", browserAccept)
+	if broken.Code != 500 || !strings.Contains(broken.Body.String(), "<h1>500 Internal Server Error</h1>") {
+		t.Fatalf("500 fallback = %d %q", broken.Code, broken.Body.String())
 	}
 }
