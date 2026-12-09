@@ -10,6 +10,7 @@ import (
 	v0100 "github.com/angvp/tango/internal/migrationcompat/v0_10_0/migrations"
 	v0110 "github.com/angvp/tango/internal/migrationcompat/v0_11_0/migrations"
 	v0111 "github.com/angvp/tango/internal/migrationcompat/v0_11_1/migrations"
+	v0120 "github.com/angvp/tango/internal/migrationcompat/v0_12_0/migrations"
 	v010 "github.com/angvp/tango/internal/migrationcompat/v0_1_0/migrations"
 	v020 "github.com/angvp/tango/internal/migrationcompat/v0_2_0/migrations"
 	v030 "github.com/angvp/tango/internal/migrationcompat/v0_3_0/migrations"
@@ -49,5 +50,6 @@ var Generators = []Generator{
 	{Dir: "v0_10_0", Migrations: v0100.Migrations},
 	{Dir: "v0_11_0", Migrations: v0110.Migrations},
 	{Dir: "v0_11_1", Migrations: v0111.Migrations},
+	{Dir: "v0_12_0", Migrations: v0120.Migrations},
 	{Dir: "unreleased", Migrations: migrations.Migrations},
 }

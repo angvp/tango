@@ -4,6 +4,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-09
+
 ### Added
 
 - **`AppCheck.Level` and the production audit of `tango check`.** A check can now be a `tango.Warning`: printed, exit status unchanged. The zero value stays a failure. When `Environment` is `production`, `tango check` warns about a missing `SecretKey` and a loopback `Addr`, and fails on a `SecretKey` under 32 bytes, without ever printing the key.
@@ -657,7 +659,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/angvp/tango/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/angvp/tango/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/angvp/tango/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/angvp/tango/compare/v0.9.0...v0.10.0
