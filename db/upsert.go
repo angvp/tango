@@ -17,6 +17,20 @@ import (
 // also fire, or a model with a soft-delete field.
 var ErrUpsertTarget = errors.New("tango db: invalid upsert conflict target")
 
+// UpsertOption configures Store.Upsert.
+type UpsertOption func(*upsertConfig)
+
+type upsertConfig struct {
+	add []string
+}
+
+// UpsertAdd marks numeric fields (by Go field name) to increment on conflict
+// instead of overwriting them (col = col + inserted). Fields must be numeric
+// and cannot be the primary key, Created, Updated, or part of conflict.
+func UpsertAdd(fields ...string) UpsertOption {
+	return func(c *upsertConfig) { c.add = append(c.add, fields...) }
+}
+
 // Upsert inserts dest, or, when a row with the same values in conflict
 // already exists, updates that row instead, in one statement. conflict
 // names, by Go field name, the primary key or one unique key the model
@@ -33,7 +47,14 @@ var ErrUpsertTarget = errors.New("tango db: invalid upsert conflict target")
 // On MySQL, whose upsert fires on any unique key, a model that declares a
 // unique key other than the target is refused with ErrUpsertTarget, as is a
 // model with a soft-delete field.
-func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conflict []string) error {
+//
+// UpsertAdd fields are added to the stored value on conflict instead of
+// overwriting it, and dest receives the resulting values.
+func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conflict []string, opts ...UpsertOption) error {
+	var cfg upsertConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	value := reflect.ValueOf(dest)
 	if value.Kind() != reflect.Pointer || value.IsNil() {
 		return errors.New("tango db: Upsert destination must be a non-nil pointer")
@@ -57,6 +78,9 @@ func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conf
 	if err != nil {
 		return err
 	}
+	if err := checkUpsertAdd(meta, structValue.Type(), conflict, cfg.add); err != nil {
+		return err
+	}
 	if err := s.validateForWrite(ctx, meta, structValue); err != nil {
 		return err
 	}
@@ -67,10 +91,10 @@ func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conf
 	if err := fillUpdateTimestamp(meta, structValue, now); err != nil {
 		return err
 	}
-	if err := s.runUpsert(ctx, meta, structValue, conflict, pkField, pkValue, onPK); err != nil {
+	if err := s.runUpsert(ctx, meta, structValue, conflict, cfg.add, pkField, pkValue, onPK); err != nil {
 		return err
 	}
-	return s.readBackCreated(ctx, meta, structValue, pkValue)
+	return s.readBackUpsert(ctx, meta, structValue, pkValue, cfg.add)
 }
 
 // validateForWrite runs Create's checks.
@@ -132,8 +156,39 @@ func sameColumns(key, conflict []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(key)), slices.Sorted(slices.Values(conflict)))
 }
 
-func (s *Store) runUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, conflict []string, pkField model.FieldMeta, pkValue reflect.Value, onPK bool) error {
-	query, args := s.upsertSQL(meta, structValue, conflict, pkField, onPK)
+func checkUpsertAdd(meta model.ModelMeta, structType reflect.Type, conflict, add []string) error {
+	for _, name := range add {
+		index := slices.IndexFunc(meta.Fields, func(f model.FieldMeta) bool { return f.Name == name })
+		if index < 0 {
+			return fmt.Errorf("%w: %s has no field %q", ErrUpsertTarget, meta.Name, name)
+		}
+		field := meta.Fields[index]
+		if field.PrimaryKey || field.Created || field.Updated || slices.Contains(conflict, name) {
+			return fmt.Errorf("%w: UpsertAdd cannot target %q on %s", ErrUpsertTarget, name, meta.Name)
+		}
+		sf, ok := structType.FieldByName(name)
+		if !ok || !isNumericType(sf.Type) {
+			return fmt.Errorf("%w: UpsertAdd field %q on %s is not numeric", ErrUpsertTarget, name, meta.Name)
+		}
+	}
+	return nil
+}
+
+func isNumericType(t reflect.Type) bool {
+	if t == reflect.TypeFor[model.Decimal]() {
+		return true
+	}
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return true
+	}
+	return false
+}
+
+func (s *Store) runUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, conflict, add []string, pkField model.FieldMeta, pkValue reflect.Value, onPK bool) error {
+	query, args := s.upsertSQL(meta, structValue, conflict, add, pkField, onPK)
 	if onPK {
 		if s.dialect == Postgres {
 			if id, ok := explicitIntegerID(pkValue); ok {
@@ -163,9 +218,10 @@ func (s *Store) runUpsert(ctx context.Context, meta model.ModelMeta, structValue
 
 // upsertSQL builds the statement. On a unique key the primary key column
 // is left out, so the database assigns it on insert.
-func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, conflict []string, pkField model.FieldMeta, onPK bool) (string, []any) {
+func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, conflict, add []string, pkField model.FieldMeta, onPK bool) (string, []any) {
 	var columns, placeholders, updates []string
 	var args []any
+	tableName := s.ident(meta.Name)
 	newRow := "excluded"
 	if s.dialect == MySQL {
 		newRow = "tango_new"
@@ -179,6 +235,12 @@ func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, confl
 		placeholders = append(placeholders, placeholder(s.dialect, len(placeholders)+1))
 		args = append(args, columnValue(field, structValue.FieldByName(field.Name), s.dialect))
 		if field.PrimaryKey || field.Created || slices.Contains(conflict, field.Name) {
+			continue
+		}
+		if slices.Contains(add, field.Name) {
+			// Qualified by table: MySQL finds a bare column ambiguous
+			// next to the new-row alias.
+			updates = append(updates, column+" = "+tableName+"."+column+" + "+newRow+"."+column)
 			continue
 		}
 		updates = append(updates, column+" = "+newRow+"."+column)
@@ -204,19 +266,24 @@ func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, confl
 	return insert + " ON CONFLICT (" + strings.Join(targets, ", ") + ") DO UPDATE SET " + strings.Join(updates, ", "), args
 }
 
-// readBackCreated copies the stored creation time into dest, since an
-// update keeps the row's original one.
-func (s *Store) readBackCreated(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, pkValue reflect.Value) error {
-	index := slices.IndexFunc(meta.Fields, func(field model.FieldMeta) bool { return field.Created })
-	if index < 0 {
+// readBackUpsert copies the stored creation time and any UpsertAdd fields into
+// dest, since an update keeps Created and increments UpsertAdd columns in SQL.
+func (s *Store) readBackUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, pkValue reflect.Value, add []string) error {
+	createdIndex := slices.IndexFunc(meta.Fields, func(field model.FieldMeta) bool { return field.Created })
+	if createdIndex < 0 && len(add) == 0 {
 		return nil
 	}
 	stored := reflect.New(structValue.Type())
 	if err := s.Get(ctx, meta, pkValue.Interface(), stored.Interface()); err != nil {
 		return err
 	}
-	name := meta.Fields[index].Name
-	structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))
+	if createdIndex >= 0 {
+		name := meta.Fields[createdIndex].Name
+		structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))
+	}
+	for _, name := range add {
+		structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))
+	}
 	return nil
 }
 

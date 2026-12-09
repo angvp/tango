@@ -232,6 +232,35 @@ func TestUpsertRefusesASoftDeleteModelWithTheSentinel(t *testing.T) {
 	}
 }
 
+func TestUpsertAddIncrementsOnConflictAndReadsBack(t *testing.T) {
+	store, metas := upsertStore(t, &ticker{now: time.Now()})
+	ctx := context.Background()
+
+	first := skuItem{SKU: "B-1", Price: 2}
+	if err := store.Upsert(ctx, metas["sku"], &first, []string{"SKU"}, db.UpsertAdd("Price")); err != nil {
+		t.Fatal(err)
+	}
+	if first.Price != 2 {
+		t.Fatalf("first.Price = %d, want 2", first.Price)
+	}
+
+	second := skuItem{SKU: "B-1", Price: 3}
+	if err := store.Upsert(ctx, metas["sku"], &second, []string{"SKU"}, db.UpsertAdd("Price")); err != nil {
+		t.Fatal(err)
+	}
+	if second.ID != first.ID || second.Price != 5 {
+		t.Fatalf("second = %+v, want ID=%d Price=5", second, first.ID)
+	}
+
+	// Non-numeric / unknown / PK / conflict fields are refused before SQL.
+	for _, bad := range []string{"Missing", "ID", "SKU"} {
+		badItem := skuItem{SKU: "B-1", Price: 1}
+		if err := store.Upsert(ctx, metas["sku"], &badItem, []string{"SKU"}, db.UpsertAdd(bad)); !errors.Is(err, db.ErrUpsertTarget) {
+			t.Fatalf("UpsertAdd(%q) = %v, want ErrUpsertTarget", bad, err)
+		}
+	}
+}
+
 func TestUpsertRejectsNonStructAndMismatchedMeta(t *testing.T) {
 	store, metas := upsertStore(t, &ticker{now: time.Now()})
 	ctx := context.Background()
