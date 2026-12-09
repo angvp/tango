@@ -43,6 +43,10 @@ type config struct {
 	secret     []byte
 	exempt     func(*http.Request) bool
 	failure    http.Handler
+	// checkOrigin turns on the Origin and Sec-Fetch-Site check; trusted
+	// holds the origins WithOriginCheck listed, validated by Protect.
+	checkOrigin bool
+	trusted     []string
 }
 
 // Option configures Protect.
@@ -69,6 +73,23 @@ func WithSecret(secret []byte) Option {
 // itself another way. It runs on unsafe requests only.
 func Exempt(fn func(*http.Request) bool) Option { return func(c *config) { c.exempt = fn } }
 
+// WithOriginCheck adds a second check on every unsafe request, before the
+// token: the browser's own statement of where the request came from. It
+// refuses a request that Sec-Fetch-Site calls cross-site or same-site, and one
+// whose Origin is neither the site's own scheme and host nor one of trusted,
+// "null" included. A request with neither header (curl, a server-to-server
+// client) passes this check and still needs the token, and so does a
+// same-origin one.
+//
+// trusted lists origins, each scheme://host or scheme://host:port, that may
+// post to this site: a single-page app on another subdomain, or this site's
+// own public origin behind a proxy that rewrites the host or terminates TLS.
+// A malformed entry makes Protect panic at construction. A request refused
+// here gets 403 and the failure handler, like a bad token. Off by default.
+func WithOriginCheck(trusted ...string) Option {
+	return func(c *config) { c.checkOrigin = true; c.trusted = append(c.trusted, trusted...) }
+}
+
 // OnFailure replaces the default 403 response.
 func OnFailure(h http.Handler) Option { return func(c *config) { c.failure = h } }
 
@@ -81,8 +102,23 @@ func Token(ctx context.Context) string {
 	return token
 }
 
-// failureMessage is the default answer to a request that fails the check.
-const failureMessage = "invalid or missing CSRF token"
+// failureMessage is the default answer to a request that fails the check,
+// and originFailureMessage the one for a request the origin check refuses.
+const (
+	failureMessage       = "invalid or missing CSRF token"
+	originFailureMessage = "cross-origin request refused"
+)
+
+// refusal is the default 403: the framework's error body when a Config is
+// serving it, plain text otherwise.
+func refusal(message, code string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tango.WriteError(w, r, &tango.Error{Status: http.StatusForbidden, Message: message, Code: code}) {
+			return
+		}
+		http.Error(w, message, http.StatusForbidden)
+	})
+}
 
 // Protect returns the middleware.
 func Protect(opts ...Option) tango.Middleware {
@@ -90,13 +126,15 @@ func Protect(opts ...Option) tango.Middleware {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	trusted, err := security.NormalizeOrigins(cfg.trusted)
+	if err != nil {
+		panic("csrf: WithOriginCheck: " + err.Error())
+	}
+	cfg.trusted = trusted
+	tokenFailure, originFailure := cfg.failure, cfg.failure
 	if cfg.failure == nil {
-		cfg.failure = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if tango.WriteError(w, r, &tango.Error{Status: http.StatusForbidden, Message: failureMessage, Code: "invalid_csrf_token"}) {
-				return
-			}
-			http.Error(w, failureMessage, http.StatusForbidden)
-		})
+		tokenFailure = refusal(failureMessage, "invalid_csrf_token")
+		originFailure = refusal(originFailureMessage, "invalid_origin")
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,8 +151,12 @@ func Protect(opts ...Option) tango.Middleware {
 				next.ServeHTTP(w, r)
 				return
 			}
+			if cfg.checkOrigin && !security.OriginAllowed(r, cfg.trusted) {
+				originFailure.ServeHTTP(w, r)
+				return
+			}
 			if cookie == "" || !equal(submitted(r), cookie) {
-				cfg.failure.ServeHTTP(w, r)
+				tokenFailure.ServeHTTP(w, r)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, cookie)))

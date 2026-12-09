@@ -47,6 +47,23 @@ form, err := storage.ReadForm(store, ctx.Request(), storage.FormOptions{
 
 The middleware refuses a multipart `POST` that has no `X-CSRF-Token` header, so for those routes give `Protect` a `csrf.Exempt` that returns true for the upload path, and let `ReadForm` do the check. `Protect` still issues the cookie on the `GET`.
 
+## Check where the request came from
+
+The token proves the form came from your page. `csrf.WithOriginCheck` adds the browser's own statement of where a request came from, as a second check on every unsafe request, before the token:
+
+```go
+csrf.Protect(csrf.WithSecret(secret), csrf.WithOriginCheck("https://app.example.com"))
+```
+
+- `Sec-Fetch-Site: same-origin` passes. `cross-site` and `same-site` are refused, so a sibling subdomain cannot post to you.
+- Without that header, an `Origin` that is your own scheme and host passes, and any other, `Origin: null` included, is refused.
+- A request with neither header passes this check and still needs the token. That is `curl` and a server-to-server client: a browser attacker cannot take the headers off.
+- An origin you list passes whatever `Sec-Fetch-Site` says: a single-page app on `https://app.example.com` posting to `https://api.example.com` is `same-site`, and listing it is how it gets in. List each as `scheme://host` or `scheme://host:port`; a malformed entry (`*`, no scheme, a path) makes `Protect` panic when it is built, so a typo cannot quietly leave an origin untrusted.
+- Behind a proxy that rewrites the host or ends TLS, the site's own origin as the server sees it is not the one the browser sent. Current browsers send `Sec-Fetch-Site: same-origin` and pass regardless; for the others, list your public origin.
+- A request it refuses is a `403` with `"cross-origin request refused"` (`code: invalid_origin` in the JSON body), and `OnFailure` runs for it as for a bad token. `Exempt` skips the check along with the token. `GET` and the other safe methods are never checked: a link from another site must work.
+
+It is off by default, so an existing host changes nothing until it asks. `accounts` and the admin take the same check as an option of their own.
+
 ## Webhooks
 
 A payment provider's webhook has no cookie. Exempt it, and authenticate it by its signature:
