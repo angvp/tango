@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -225,6 +226,9 @@ func readSQLiteColumns(ctx context.Context, tx *sql.Tx, table string) ([]sqliteC
 			return nil, err
 		}
 		c.notNull = notNull != 0
+		if c.defaultValue.Valid {
+			c.defaultValue.String = sqliteDefaultClause(c.defaultValue.String)
+		}
 		c.primaryKey = pk != 0
 		c.autoIncrement = c.primaryKey && autoIncrement
 		c.references = references[c.name]
@@ -362,4 +366,44 @@ func dropSQLiteColumn(table, column string) func([]sqliteColumn) ([]sqliteColumn
 		}
 		return kept, nil
 	}
+}
+
+var (
+	sqliteNumericDefault = regexp.MustCompile(`^[+-]?(0[xX][0-9a-fA-F]+|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)$`)
+	sqliteKeywordDefault = regexp.MustCompile(`(?i)^(NULL|TRUE|FALSE|CURRENT_TIME|CURRENT_DATE|CURRENT_TIMESTAMP)$`)
+)
+
+// sqliteDefaultClause is the text to write after DEFAULT for a default that
+// PRAGMA table_info reported as raw. table_info strips the parentheses an
+// expression default was declared with, but CREATE TABLE only accepts an
+// expression (strftime(...), 1+2, 'a'||'b') inside parentheses, so a rebuild
+// that wrote raw back would produce SQL SQLite rejects. A literal or keyword
+// default is written as it is; anything else is parenthesized.
+func sqliteDefaultClause(raw string) string {
+	if sqliteNumericDefault.MatchString(raw) || sqliteKeywordDefault.MatchString(raw) ||
+		isSQLiteQuotedLiteral(raw) {
+		return raw
+	}
+	return "(" + raw + ")"
+}
+
+// isSQLiteQuotedLiteral reports whether s is exactly one string literal
+// ('...' with ” as an escaped quote) or blob literal (x'...').
+func isSQLiteQuotedLiteral(s string) bool {
+	if len(s) >= 3 && (s[0] == 'x' || s[0] == 'X') && s[1] == '\'' {
+		return s[len(s)-1] == '\'' && !strings.Contains(s[2:len(s)-1], "'")
+	}
+	if len(s) < 2 || s[0] != '\'' || s[len(s)-1] != '\'' {
+		return false
+	}
+	for i := 1; i < len(s)-1; i++ {
+		if s[i] != '\'' {
+			continue
+		}
+		if i+1 >= len(s)-1 || s[i+1] != '\'' {
+			return false // a quote that closes the literal before its end
+		}
+		i++
+	}
+	return true
 }

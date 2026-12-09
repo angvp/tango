@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- **SQLite: a second `AlterColumnDefault` with `"now"` on the same table no longer fails with `near "(": syntax error`.** Every step that rebuilds a SQLite table (`AlterColumnDefault`, `AlterColumnNotNull`, `AlterColumnType`, `DropColumn`, the decimal alter) reads each column back from `PRAGMA table_info`, which reports an expression default such as `strftime('%Y-%m-%d %H:%M:%f','now')` without the parentheses it was declared with. The rebuild wrote that text back after `DEFAULT` as it was, which `CREATE TABLE` rejects, so the first rebuild kept the default and the next one on the same table failed and left the earlier step applied. A rebuild now puts parentheses back around any default that is not a literal or keyword, so the `created_at` and `updated_at` defaults a model gets from `tango:"created"` and `tango:"updated"` migrate in one file. PostgreSQL and MySQL were not affected.
+
 ## [0.12.0] - 2026-12-09
 
 ### Added
