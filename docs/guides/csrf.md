@@ -82,6 +82,25 @@ A payment provider's webhook has no cookie. Exempt it, and authenticate it by it
 csrf.Protect(csrf.Exempt(func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/webhooks/") }))
 ```
 
+## Protect a group, exempt a bearer API
+
+Mount `csrf.Protect` on a group with `tango.WithMiddleware`, and exempt the routes that authenticate with a header instead of a cookie:
+
+```go
+bearer := func(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, "/api/") &&
+		strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+}
+registry.Routes().Include("/", urls,
+	tango.WithMiddleware(csrf.Protect(csrf.Exempt(bearer))))
+```
+
+A cookie-and-form route in the group is refused without its token. A bearer request is not, because a browser never attaches an `Authorization` header on its own, so there is no ambient credential to forge. Exempt on the pair, as above: a path prefix alone would also exempt a browser post to `/api/` that carries cookies.
+
+### How this relates to `auth.DeriveCSRFToken`
+
+`csrf.Protect` is a double-submit cookie: it needs no session and issues its own cookie. `auth.DeriveCSRFToken` and `auth.VerifyCSRFToken` derive a token from a session or login cookie you already have, for a host that renders its own forms (the [application auth guide](application-auth.md) uses them). Both are supported and neither replaces the other; a host that already uses the helpers need not move. Reach for `csrf.Protect` when you want a whole group guarded without writing the form plumbing.
+
 ## Not covered
 
 - A custom `403` page: use `csrf.OnFailure`, or set `Config.ErrorPages` to answer browsers with the project's `403.html` or `4xx.html` (see [error pages for browsers](context-and-binding.md#error-pages-for-browsers)).
