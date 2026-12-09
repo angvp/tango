@@ -54,10 +54,11 @@ func verifySessionCSRF(ctx *tango.Context) bool {
 // issuing a fresh one first if none exists yet, to be rendered as the
 // login form's hidden csrf_token field.
 func ensureLoginCSRFCookie(w http.ResponseWriter, r *http.Request) (string, error) {
-	if cookie, err := r.Cookie(loginCSRFCookieName); err == nil && cookie.Value != "" {
+	key := security.KeyFrom(r)
+	if cookie, err := r.Cookie(loginCSRFCookieName); err == nil && cookie.Value != "" && (len(key) == 0 || security.VerifySignedToken(key, cookie.Value)) {
 		return cookie.Value, nil
 	}
-	token, err := randomToken()
+	token, err := newLoginToken(key)
 	if err != nil {
 		return "", err
 	}
@@ -79,6 +80,18 @@ func verifyLoginCSRF(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
+	if key := security.KeyFrom(r); len(key) > 0 && !security.VerifySignedToken(key, cookie.Value) {
+		return false
+	}
 	submitted := r.PostFormValue(csrfFieldName)
 	return submitted != "" && subtle.ConstantTimeCompare([]byte(submitted), []byte(cookie.Value)) == 1
+}
+
+// newLoginToken is a fresh login-form token: signed under key when the app
+// has a SecretKey, a plain random value otherwise.
+func newLoginToken(key []byte) (string, error) {
+	if len(key) > 0 {
+		return security.NewSignedToken(key)
+	}
+	return randomToken()
 }

@@ -6,6 +6,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **Signed pre-session CSRF cookies from `Config.SecretKey`, and `csrf.WithMasterKey`.** With a key set, the cookies behind the `accounts` and `admin` login, register and password-reset forms are signed, each under a subkey derived for its purpose; a cookie another page of the site planted is refused. `csrf.WithMasterKey(config.SecretKey)` does the same for `csrf.Protect` and is a no-op without a key. An unsigned cookie already in a browser is replaced on the user's next page load, so a form left open across the first deploy with a key needs one reload.
+
 - **`Config.Environment` and `Config.SecretKey`, read from `TANGO_ENV` and `TANGO_SECRET_KEY`.** The environment is a free string (`tango.Production`, `Development` and `Staging` are constants, not a closed set); the key is a `tango.Secret` that prints as `[REDACTED]` through every `fmt` verb, `slog` and JSON. `tango check` now prints the tier it read, through the new `tango.CheckTo`. Nothing uses them yet: signed cookies and the production audit build on them.
 
 - **The Origin check for `accounts` and `admin`: `accounts.WithOriginCheck` and `admin.WithOriginCheck`.** The check `csrf.WithOriginCheck` offers, for the two surfaces that keep their own tokens. Opt-in. In `accounts` it covers the HTML forms and leaves the bearer-only JSON endpoints alone; in `admin` it covers every route, host pages included. A cross-site post is refused with a `403` before the view runs and before the token is read; `GET` is never checked, so a link from another site still loads. A malformed trusted origin fails registering the app.

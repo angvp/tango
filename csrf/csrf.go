@@ -69,6 +69,20 @@ func WithSecret(secret []byte) Option {
 	return func(c *config) { c.secret = append([]byte(nil), secret...) }
 }
 
+// WithMasterKey signs the token with a key derived from the app's master
+// key (tango.Config.SecretKey), under a label of its own, so a cookie another
+// page of the site planted is refused. Pass the same option to Checker. An
+// empty key changes nothing, so the option is safe to give unconditionally:
+// an app with no SecretKey keeps its unsigned tokens. It overrides
+// WithSecret when both are given.
+func WithMasterKey(key tango.Secret) Option {
+	return func(c *config) {
+		if key.Len() > 0 {
+			c.secret = security.DeriveKey(key.Bytes(), "csrf")
+		}
+	}
+}
+
 // Exempt skips the check for a request, for a webhook that authenticates
 // itself another way. It runs on unsafe requests only.
 func Exempt(fn func(*http.Request) bool) Option { return func(c *config) { c.exempt = fn } }

@@ -23,10 +23,11 @@ const preSessionCSRFCookieName = "tango_account_pre_session_csrf"
 // value, issuing a fresh one first if none exists yet, to be rendered as a
 // pre-session form's hidden csrf_token field.
 func ensurePreSessionCSRFCookie(w http.ResponseWriter, r *http.Request) (string, error) {
-	if cookie, err := r.Cookie(preSessionCSRFCookieName); err == nil && cookie.Value != "" {
+	key := security.KeyFrom(r)
+	if cookie, err := r.Cookie(preSessionCSRFCookieName); err == nil && cookie.Value != "" && (len(key) == 0 || security.VerifySignedToken(key, cookie.Value)) {
 		return cookie.Value, nil
 	}
-	token, err := randomToken()
+	token, err := newPreSessionToken(key)
 	if err != nil {
 		return "", err
 	}
@@ -48,8 +49,20 @@ func verifyPreSessionCSRF(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
+	if key := security.KeyFrom(r); len(key) > 0 && !security.VerifySignedToken(key, cookie.Value) {
+		return false
+	}
 	submitted := r.PostFormValue(csrfFieldName)
 	return submitted != "" && subtle.ConstantTimeCompare([]byte(submitted), []byte(cookie.Value)) == 1
+}
+
+// newPreSessionToken is a fresh pre-session token: signed under key when the
+// app has a SecretKey, a plain random value otherwise.
+func newPreSessionToken(key []byte) (string, error) {
+	if len(key) > 0 {
+		return security.NewSignedToken(key)
+	}
+	return randomToken()
 }
 
 // submittedCSRFToken is the csrf_token a request submitted, for

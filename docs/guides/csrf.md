@@ -33,6 +33,16 @@ data := pageData{CSRFToken: csrf.Token(ctx.Context())}
 
 An unsigned double-submit token trusts the cookie. A sibling subdomain or a man in the middle on plain HTTP can plant a cookie of its own choosing and then post a form with the same value. `WithSecret` signs the token with HMAC-SHA-256, so a cookie the app did not issue is replaced on the next `GET` and refused on a `POST`. Pass at least 32 random bytes from your config. Rotating the secret makes every outstanding form fail once; the next `GET` repairs it.
 
+When the app has a `Config.SecretKey` ([configuration](configuration.md#environment-and-secret-key)), pass it instead and let the framework derive the signing key:
+
+```go
+protect := tango.Use(csrf.Protect(csrf.WithMasterKey(config.SecretKey)))
+```
+
+`WithMasterKey` signs with a subkey derived for CSRF from the master key, so the master itself never signs anything and a value signed for another purpose does not verify here. With no key configured it changes nothing and the token stays unsigned, so the option is safe to pass unconditionally. Give `Checker` the same option. Tokens already in browsers stop being accepted when you first set a key; each user's next `GET` issues a signed one.
+
+The `accounts` and `admin` login forms sign their own pre-session cookies the same way, with no option: set `SecretKey` and they do.
+
 ## Multipart forms
 
 The middleware does not read a multipart body (it could be a large upload). A form that uploads a file puts the token field first and lets `storage.ReadForm` check it before reading any file:

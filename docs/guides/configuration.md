@@ -51,7 +51,7 @@ The address is then `TANGO_ADDR` if it's set, else `":"+PORT` if `PORT` is set, 
 
 `Environment` is a free string. `tango.Production`, `tango.Development` and `tango.Staging` are there so you do not misspell the common names, and an app may use any other (`"qa"`, `"demo-acme"`) without asking the framework. The value is not validated, and only `"production"`, compared without regard to case, is treated as production. `tango check` prints the tier it read (`environment: qa (no deploy audit rules apply)`), so a misspelt `TANGO_ENV` shows up instead of silently skipping the audit.
 
-`SecretKey` is a `tango.Secret`: printing it with any verb, logging it with `slog`, or encoding it as JSON or text shows `[REDACTED]`, never the value. `TANGO_SECRET_KEY` is read as text, so its length is counted in bytes of text: generate it with `openssl rand -hex 32` or the like, never a short word. The registry exposes both through `Registry.Environment()` and `Registry.SecretKey()`.
+`SecretKey` is a `tango.Secret`: printing it with any verb, logging it with `slog`, or encoding it as JSON or text shows `[REDACTED]`, never the value. `TANGO_SECRET_KEY` is read as text, so its length is counted in bytes of text: generate it with `openssl rand -hex 32` or the like, never a short word. With a `SecretKey` set, the pre-session CSRF cookies of the `accounts` and `admin` login, register and reset forms are signed, each with a subkey derived for that purpose, so a cookie planted by a sibling subdomain is refused. `csrf.Protect` takes it through `csrf.WithMasterKey`. Without a key nothing changes. The registry exposes both through `Registry.Environment()` and `Registry.SecretKey()`.
 
 ## Production defaults
 

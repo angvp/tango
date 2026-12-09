@@ -142,6 +142,9 @@ func New(store *db.Store, opts ...Option) tango.App {
 		}
 
 		middleware := append([]tango.Middleware{withThemeState}, cfg.middleware...)
+		if key := registry.SecretKey(); key.Len() > 0 {
+			middleware = append([]tango.Middleware{security.KeyMiddleware(security.DeriveKey(key.Bytes(), "admin-login"))}, middleware...)
+		}
 		if cfg.originCheck {
 			guard, err := originguard.New(cfg.trustedOrigins)
 			if err != nil {

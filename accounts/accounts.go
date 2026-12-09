@@ -187,6 +187,12 @@ func New(store *db.Store, opts ...Option) tango.App {
 		if m != nil {
 			routes = append(routes, m.routes()...)
 		}
+		if key := registry.SecretKey(); key.Len() > 0 {
+			keyed := security.KeyMiddleware(security.DeriveKey(key.Bytes(), "accounts-pre-session"))
+			for i := range routes {
+				tango.Use(keyed)(&routes[i])
+			}
+		}
 		if cfg.originCheck {
 			guard, err := originguard.New(cfg.trustedOrigins)
 			if err != nil {
