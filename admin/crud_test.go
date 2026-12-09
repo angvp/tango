@@ -543,3 +543,37 @@ func TestListViewOutOfRangePageShowsTheLastPage(t *testing.T) {
 		}
 	}
 }
+
+// The changelist's pager is tango.Paginate's: the ends, two pages either side
+// of the current one, and an ellipsis for each gap.
+func TestListViewPagerWindowIsPaginates(t *testing.T) {
+	handler, sqlDB := buildProductAdmin(t)
+	for i := 1; i <= 500; i++ {
+		seedProduct(t, sqlDB, fmt.Sprintf("Item%03d", i), float64(i))
+	}
+	body := doRequest(t, handler, http.MethodGet, crudBasePath+"?page=10", nil).Body.String()
+	for _, page := range []string{"?page=1\"", "?page=8\"", "?page=9\"", "?page=11\"", "?page=12\"", "?page=20\""} {
+		if !strings.Contains(body, page) {
+			t.Errorf("expected a link to %s", page)
+		}
+	}
+	for _, page := range []string{"?page=2\"", "?page=7\"", "?page=13\"", "?page=19\""} {
+		if strings.Contains(body, page) {
+			t.Errorf("unexpected link to %s outside the window", page)
+		}
+	}
+	if got := strings.Count(body, "page-ellipsis"); got != 2 {
+		t.Errorf("ellipses = %d, want 2", got)
+	}
+}
+
+func TestListViewClampsPastTheLastPage(t *testing.T) {
+	handler, sqlDB := buildProductAdmin(t)
+	for i := 1; i <= 30; i++ {
+		seedProduct(t, sqlDB, fmt.Sprintf("Item%03d", i), float64(i))
+	}
+	body := doRequest(t, handler, http.MethodGet, crudBasePath+"?page=99", nil).Body.String()
+	if !strings.Contains(body, "Showing 26 to 30 of 30 crud products") || strings.Contains(body, "Next page") {
+		t.Fatalf("page 99 of 2 was not clamped to the last page:\n%s", body)
+	}
+}

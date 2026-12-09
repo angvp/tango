@@ -56,18 +56,9 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		if err != nil {
 			return err
 		}
-		totalPages := (total + pageSize - 1) / pageSize
-		if totalPages < 1 {
-			totalPages = 1
-		}
-		if page > totalPages {
-			page = totalPages
-		}
-		// Fetch one extra row beyond the page size so HasNext reflects
-		// whether a next page actually has rows, rather than assuming one
-		// exists whenever this page happens to be exactly full.
-		query.Limit = pageSize + 1
-		query.Offset = (page - 1) * pageSize
+		paged := tango.Paginate(page, pageSize, total)
+		query.Limit = paged.Limit
+		query.Offset = paged.Offset
 
 		sliceType := reflect.SliceOf(meta.Type)
 		destPtr := reflect.New(sliceType)
@@ -91,19 +82,15 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			return err
 		}
 
-		hasNext := len(rows) > pageSize
-		if hasNext {
-			rows = rows[:pageSize]
-		}
-		pageStart := (page - 1) * pageSize
+		pageStart := paged.Offset
 
 		// params is the page-to-page state: the sort, then the pager, Back and
 		// bulk-delete return links all keep it.
 		params := sort.withParam(state)
 
-		returnTo := basePath + pageHref(params, page)
+		returnTo := basePath + pageHref(params, paged.Page)
 		themeReturn := changelistHref(basePath, params)
-		if page > 1 {
+		if paged.HasPrev {
 			themeReturn = returnTo
 		}
 		data := listPageData{
@@ -128,13 +115,13 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			Criteria:         hasCriteria(q, filters),
 			FilterActive:     len(filters.Params) > 0,
 			Empty:            len(rows) == 0,
-			TotalPages:       totalPages,
+			TotalPages:       paged.TotalPages,
 			TotalCount:       total,
-			PageLinks:        withPageHrefs(paginationLinks(page, totalPages), params),
-			HasPrev:          page > 1,
-			PrevHref:         pageHref(params, page-1),
-			HasNext:          hasNext,
-			NextHref:         pageHref(params, page+1),
+			PageLinks:        withPageHrefs(pageLinks(paged), params),
+			HasPrev:          paged.HasPrev,
+			PrevHref:         pageHref(params, paged.PrevPage),
+			HasNext:          paged.HasNext,
+			NextHref:         pageHref(params, paged.NextPage),
 			BulkDelete:       registration.Options.BulkDelete && !trash,
 			HasTrash:         softDeletes,
 			Trash:            trash,
@@ -194,59 +181,15 @@ type pageLink struct {
 	Href     string
 }
 
-// Pagination truncation constants: three page links on each side of the
-// current page and two at each end, producing a
-// "1 2 … 7 8 9 10 11 12 13 … 19 20" shape for long page ranges.
-const (
-	paginationOnEachSide = 3
-	paginationOnEnds     = 2
-)
-
-// paginationLinks builds the truncated page list for a
-// paginator with totalPages pages, currently on page current.
-func paginationLinks(current, totalPages int) []pageLink {
-	if totalPages <= 1 {
+// pageLinks is the pager's numbered links from tango.Paginate: none for a
+// single page, which the template does not render a pager for either.
+func pageLinks(paged tango.Page) []pageLink {
+	if paged.TotalPages <= 1 {
 		return nil
 	}
-
-	if totalPages <= (paginationOnEachSide+paginationOnEnds)*2 {
-		links := make([]pageLink, totalPages)
-		for i := range links {
-			links[i] = pageLink{Number: i + 1, Current: i+1 == current}
-		}
-		return links
-	}
-
-	var numbers []int
-	appendRange := func(from, to int) {
-		for i := from; i <= to; i++ {
-			numbers = append(numbers, i)
-		}
-	}
-
-	if current > (1+paginationOnEachSide+paginationOnEnds)+1 {
-		appendRange(1, paginationOnEnds)
-		numbers = append(numbers, 0)
-		appendRange(current-paginationOnEachSide, current)
-	} else {
-		appendRange(1, current)
-	}
-
-	if current < (totalPages-paginationOnEachSide-paginationOnEnds)-1 {
-		appendRange(current+1, current+paginationOnEachSide)
-		numbers = append(numbers, 0)
-		appendRange(totalPages-paginationOnEnds+1, totalPages)
-	} else {
-		appendRange(current+1, totalPages)
-	}
-
-	links := make([]pageLink, len(numbers))
-	for i, n := range numbers {
-		if n == 0 {
-			links[i] = pageLink{Ellipsis: true}
-			continue
-		}
-		links[i] = pageLink{Number: n, Current: n == current}
+	links := make([]pageLink, len(paged.Links))
+	for i, link := range paged.Links {
+		links[i] = pageLink{Number: link.Number, Current: link.Current, Ellipsis: link.Ellipsis}
 	}
 	return links
 }

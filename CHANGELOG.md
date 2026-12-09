@@ -60,6 +60,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- **The admin changelist's pager is `tango.Paginate`'s.** The page clamp, the offset and the previous and next links now come from `tango.Paginate`, so the admin and a host's public lists follow one rule. The numbered window changes shape: the first and last page and two pages either side of the current one, with an ellipsis for each gap, instead of two at each end and three either side. A last page that is exactly full no longer fetches an extra row to find out there is no next page.
+
 - **`admin.ContentSecurityPolicy()` allows the response's nonce for scripts and styles.** `script-src` and `style-src` are now `'self'` plus `tango.NonceSource()`, so an Admin page can carry a small inline `<script>` or `<style>` block, such as htmx configuration, with the value of `tango.CSPNonce`. Every other directive is unchanged, the admin's own pages use no nonce, and a nonce never allows an inline `style` attribute or event handler. A host that composes the policy now sends one nonce per response. See [the admin](docs/guides/content-security-policy.md#the-admin).
 
 ### Fixed
