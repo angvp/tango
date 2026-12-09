@@ -74,3 +74,17 @@ func TestCheckerAcceptsTheSameMasterKeyOption(t *testing.T) {
 		t.Fatal("Checker accepted a planted unsigned cookie under a master key")
 	}
 }
+
+func TestTheLaterOfWithSecretAndWithMasterKeyWins(t *testing.T) {
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	// WithSecret after WithMasterKey: tokens verify under the raw secret.
+	w, token := get(t, app(csrf.WithMasterKey(masterKey), csrf.WithSecret(secret)))
+	if got := post(app(csrf.WithSecret(secret)), cookieOf(w), url.Values{"csrf_token": {token}}, "").Code; got != http.StatusNoContent {
+		t.Fatalf("WithSecret given last did not win: %d", got)
+	}
+	// An empty master key leaves an earlier WithSecret in force.
+	w, token = get(t, app(csrf.WithSecret(secret), csrf.WithMasterKey("")))
+	if got := post(app(csrf.WithSecret(secret)), cookieOf(w), url.Values{"csrf_token": {token}}, "").Code; got != http.StatusNoContent {
+		t.Fatalf("an empty master key undid WithSecret: %d", got)
+	}
+}

@@ -73,8 +73,8 @@ func WithSecret(secret []byte) Option {
 // key (tango.Config.SecretKey), under a label of its own, so a cookie another
 // page of the site planted is refused. Pass the same option to Checker. An
 // empty key changes nothing, so the option is safe to give unconditionally:
-// an app with no SecretKey keeps its unsigned tokens. It overrides
-// WithSecret when both are given.
+// an app with no SecretKey keeps its unsigned tokens. Given with WithSecret,
+// the later option wins; an empty key does not undo an earlier WithSecret.
 func WithMasterKey(key tango.Secret) Option {
 	return func(c *config) {
 		if key.Len() > 0 {
