@@ -62,7 +62,7 @@ csrf.Protect(csrf.WithSecret(secret), csrf.WithOriginCheck("https://app.example.
 - Behind a proxy that rewrites the host or ends TLS, the site's own origin as the server sees it is not the one the browser sent. Current browsers send `Sec-Fetch-Site: same-origin` and pass regardless; for the others, list your public origin.
 - A request it refuses is a `403` with `"cross-origin request refused"` (`code: invalid_origin` in the JSON body), and `OnFailure` runs for it as for a bad token. `Exempt` skips the check along with the token. `GET` and the other safe methods are never checked: a link from another site must work.
 
-It is off by default, so an existing host changes nothing until it asks. `accounts` and the admin take the same check as an option of their own.
+It is off by default, so an existing host changes nothing until it asks. `accounts` and the admin take the same check as an option of their own, `accounts.WithOriginCheck` and `admin.WithOriginCheck`, because they keep their own tokens.
 
 ## Webhooks
 

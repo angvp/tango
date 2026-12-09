@@ -9,6 +9,7 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/originguard"
 	"github.com/angvp/tango/internal/security"
 	"github.com/angvp/tango/model"
 )
@@ -141,6 +142,13 @@ func New(store *db.Store, opts ...Option) tango.App {
 		}
 
 		middleware := append([]tango.Middleware{withThemeState}, cfg.middleware...)
+		if cfg.originCheck {
+			guard, err := originguard.New(cfg.trustedOrigins)
+			if err != nil {
+				return fmt.Errorf("admin: WithOriginCheck: %w", err)
+			}
+			middleware = append([]tango.Middleware{guard}, middleware...)
+		}
 		return registry.Routes().Include("/", routes, tango.WithMiddleware(middleware...))
 	})
 	return checkedApp{App: inner, state: state}

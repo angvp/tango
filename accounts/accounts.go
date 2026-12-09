@@ -20,6 +20,7 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/auth"
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/originguard"
 	"github.com/angvp/tango/internal/security"
 )
 
@@ -49,6 +50,9 @@ type accountsConfig struct {
 	// unset cost from an explicit one so 0 is refused, not defaulted.
 	passwordCost int
 	costSet      bool
+	// originCheck and trustedOrigins are WithOriginCheck's.
+	originCheck    bool
+	trustedOrigins []string
 	// clientKey names the client behind a request for the failed-attempt
 	// limiters; New sets it from trustedProxies after the options run.
 	clientKey func(*http.Request) string
@@ -91,6 +95,23 @@ func WithSessionDuration(d time.Duration) Option {
 // step of the cost doubles the time of each hash and verification.
 func WithPasswordCost(cost int) Option {
 	return func(c *accountsConfig) { c.passwordCost, c.costSet = cost, true }
+}
+
+// WithOriginCheck refuses a cross-origin post to any accounts form, whatever
+// its token: a request the browser marks cross-site or same-site, or whose
+// Origin is neither the site's own nor one of trusted, gets a 403 before the
+// view runs. A request with neither header (curl) passes and still needs its
+// token. It covers register, login, logout, password reset and email
+// verification; the bearer-only JSON endpoints are not checked, since they
+// carry no cookie to forge. trusted lists origins (scheme://host[:port]) that
+// may post here, such as a site's own public origin behind a TLS-terminating
+// proxy; a malformed entry fails registering the app. Off by default. See
+// csrf.WithOriginCheck for the rules.
+func WithOriginCheck(trusted ...string) Option {
+	return func(c *accountsConfig) {
+		c.originCheck = true
+		c.trustedOrigins = append(c.trustedOrigins, trusted...)
+	}
 }
 
 // cost is the bcrypt cost to hash with.
@@ -157,7 +178,6 @@ func New(store *db.Store, opts ...Option) tango.App {
 		registerLimiter := security.NewRateLimiter(registerRateLimitAttempts, registerRateLimitWindow)
 		loginLimiter := security.NewRateLimiter(loginRateLimitAttempts, loginRateLimitWindow)
 		routes := tango.URLs{
-			assetRoute(),
 			tango.Path(http.MethodGet, "/accounts/register/", registerView(store, cfg, registerLimiter, m), hiddenPage),
 			tango.Path(http.MethodPost, "/accounts/register/", registerView(store, cfg, registerLimiter, m), hiddenPage),
 			tango.Path(http.MethodGet, "/accounts/login/", loginView(store, cfg, loginLimiter), hiddenPage),
@@ -167,6 +187,16 @@ func New(store *db.Store, opts ...Option) tango.App {
 		if m != nil {
 			routes = append(routes, m.routes()...)
 		}
+		if cfg.originCheck {
+			guard, err := originguard.New(cfg.trustedOrigins)
+			if err != nil {
+				return fmt.Errorf("accounts: WithOriginCheck: %w", err)
+			}
+			for i := range routes {
+				tango.Use(guard)(&routes[i])
+			}
+		}
+		routes = append(tango.URLs{assetRoute()}, routes...)
 		if cfg.json != nil {
 			api := &jsonAPI{store: store, cfg: cfg, auth: cfg.json.Auth, mail: m, loginLimiter: loginLimiter, registerLimiter: registerLimiter}
 			routes = append(routes, api.routes()...)

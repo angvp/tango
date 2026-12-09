@@ -28,6 +28,9 @@ type adminConfig struct {
 	middleware     []tango.Middleware
 	trustedProxies []*net.IPNet
 	dashboard      DashboardConfig
+	// originCheck and trustedOrigins are WithOriginCheck's.
+	originCheck    bool
+	trustedOrigins []string
 }
 
 // WithBranding sets the admin's brand name and logo. Omitting it — calling
@@ -35,6 +38,23 @@ type adminConfig struct {
 // sidebar showing tanGO's generic default, unchanged.
 func WithBranding(b Branding) Option {
 	return func(c *adminConfig) { c.branding = b }
+}
+
+// WithOriginCheck refuses a cross-origin post to any admin route, whatever
+// its token: a request the browser marks cross-site or same-site, or whose
+// Origin is neither the site's own nor one of trusted, gets a 403 before the
+// view runs. It covers the login, every form, delete and bulk delete, the
+// preferences and the pages a host mounts with RegisterPage; a GET is never
+// checked, so a link from another site still loads. A request with neither
+// header (curl) passes and still needs its token. trusted lists origins
+// (scheme://host[:port]) that may post here, such as the public origin
+// behind a TLS-terminating proxy; a malformed entry fails registering the
+// admin. Off by default. See csrf.WithOriginCheck for the rules.
+func WithOriginCheck(trusted ...string) Option {
+	return func(c *adminConfig) {
+		c.originCheck = true
+		c.trustedOrigins = append(c.trustedOrigins, trusted...)
+	}
 }
 
 // WithMiddleware wraps every admin route with host-provided Middleware.

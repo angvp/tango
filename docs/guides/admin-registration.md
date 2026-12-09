@@ -563,6 +563,16 @@ A widget that hard-codes light colours stays light inside a dark admin; fixing i
 
 The Markdown field's preview is deliberately a white canvas in both themes. It is an isolated, sandboxed page, so it shows what your renderer produced and is not a promise that the text matches your public site, whose styling and dark-mode behaviour are yours to own.
 
+## Refusing cross-origin posts
+
+`admin.WithOriginCheck` adds the browser's own statement of where a request came from, as a second check on every admin form, before its token:
+
+```go
+admin.New(store, admin.WithOriginCheck("https://tools.example.com"))
+```
+
+A post the browser marks `cross-site` or `same-site`, or with an `Origin` that is neither the admin's own nor listed, is a `403` before the view runs. It covers the login, every create, edit, delete and bulk delete, the preferences, and pages you mount with `RegisterPage`. A `GET` is never checked, so a link from another site still loads, and a request with neither header (curl) passes and still needs its token. List the public origin when a proxy ends TLS or rewrites the host; a malformed entry fails registering the admin. It is off by default. The rules are in [check where the request came from](csrf.md#check-where-the-request-came-from).
+
 ## Content Security Policy
 
 The admin sends no Content-Security-Policy by default. A host runs the admin's pages under `admin.ContentSecurityPolicy()` by composing it into the admin tier:
