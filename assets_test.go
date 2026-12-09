@@ -90,3 +90,37 @@ func TestAssetsCDNBaseURLAndTemplateFailureOnUnknown(t *testing.T) {
 		t.Fatal("expected template render to fail on unknown asset")
 	}
 }
+
+// A CDN BaseURL says where templates point, not where this server mounts the
+// handler: the same Assets must still serve locally.
+func TestAssetsHandlerServesAtItsMountWhateverTheBaseURL(t *testing.T) {
+	fsys := fstest.MapFS{"app.css": {Data: []byte("a{}")}}
+	for _, tt := range []struct {
+		name    string
+		options []tango.AssetOption
+		mount   string
+	}{
+		{"local base", []tango.AssetOption{tango.AssetBaseURL("/assets/")}, "/assets/"},
+		{"CDN origin, default mount", []tango.AssetOption{tango.AssetBaseURL("https://cdn.example.com/")}, "/static/"},
+		{"CDN with a path, default mount", []tango.AssetOption{tango.AssetBaseURL("https://cdn.example.com/v2/")}, "/static/"},
+		{"CDN with an explicit mount", []tango.AssetOption{tango.AssetBaseURL("https://cdn.example.com/v2/"), tango.AssetMount("/files")}, "/files/"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assets, err := tango.NewAssets(fsys, tt.options...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hashed, err := assets.HashedName("app.css")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{hashed, "app.css"} {
+				rec := httptest.NewRecorder()
+				assets.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.mount+name, nil))
+				if rec.Code != http.StatusOK {
+					t.Errorf("GET %s%s = %d, want 200", tt.mount, name, rec.Code)
+				}
+			}
+		})
+	}
+}

@@ -28,7 +28,8 @@ type Page struct {
 
 // Paginate computes clamped pagination metadata for page, perPage, and total
 // rows without running any database queries. perPage must be positive;
-// Paginate panics otherwise.
+// Paginate panics otherwise, so a perPage that comes from the request must be
+// validated or clamped first.
 func Paginate(page, perPage, total int) Page {
 	if perPage <= 0 {
 		panic(fmt.Sprintf("tango: Paginate needs a positive perPage, got %d", perPage))

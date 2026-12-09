@@ -24,8 +24,10 @@ import (
 // ErrorPageData, never the error's cause.
 type ErrorPages struct {
 	Templates fs.FS
-	// TemplateSet, when set, is searched for "<status>.html", "4xx.html", or
-	// "5xx.html" before Templates, allowing error pages to share site layouts.
+	// TemplateSet, when set, is searched together with Templates, allowing
+	// error pages to share site layouts. The most specific name wins whichever
+	// source holds it: "<status>.html" from either, then "4xx.html" or
+	// "5xx.html" from either, TemplateSet first at each name.
 	TemplateSet *template.Template
 	// Data, when set, supplies the template data passed to a host error page.
 	// The built-in fallback page always receives ErrorPageData.

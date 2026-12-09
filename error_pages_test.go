@@ -162,3 +162,19 @@ func TestErrorPagesTemplateSetAndDataHook(t *testing.T) {
 		t.Fatalf("500 fallback = %d %q", broken.Code, broken.Body.String())
 	}
 }
+
+// The most specific name wins whichever source holds it: a Templates 404.html
+// beats a TemplateSet 4xx.html, and the set's 4xx.html still serves the rest.
+func TestErrorPagesSpecificNameWinsAcrossTemplateSources(t *testing.T) {
+	pages := &tango.ErrorPages{
+		Templates:   fstest.MapFS{"404.html": {Data: []byte(`<p>from the files: {{.Message}}</p>`)}},
+		TemplateSet: template.Must(template.New("site").Parse(`{{define "4xx.html"}}<p>from the set: {{.Message}}</p>{{end}}`)),
+	}
+	handler := errorPagesSite(t, pages)
+	if body := get(handler, "/missing/", browserAccept).Body.String(); !strings.Contains(body, "from the files: no such book") {
+		t.Fatalf("404 = %q, want the Templates 404.html", body)
+	}
+	if body := get(handler, "/conflict/", browserAccept).Body.String(); !strings.Contains(body, "from the set: already there") {
+		t.Fatalf("409 = %q, want the TemplateSet 4xx.html", body)
+	}
+}

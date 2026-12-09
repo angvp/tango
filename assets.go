@@ -8,24 +8,35 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 )
 
-const defaultAssetBaseURL = "/static/"
+const (
+	defaultAssetBaseURL = "/static/"
+	defaultAssetMount   = "/static/"
+)
 
 // AssetOption configures NewAssets.
 type AssetOption func(*assetsConfig)
 
 type assetsConfig struct {
 	baseURL string
+	mount   string
 }
 
 // AssetBaseURL sets the URL prefix prepended by Assets.URL (default "/static/").
 // It may be a path prefix ("/assets/") or an origin ("https://cdn.example.com/assets/").
 func AssetBaseURL(base string) AssetOption {
 	return func(c *assetsConfig) { c.baseURL = base }
+}
+
+// AssetMount sets the path prefix Assets.Handler strips from a request, which
+// is where the host mounts the handler. Without it the mount is BaseURL's path
+// when BaseURL is a path, and "/static/" when BaseURL is a full URL such as a
+// CDN's, since that says where templates point, not where this server serves.
+func AssetMount(prefix string) AssetOption {
+	return func(c *assetsConfig) { c.mount = prefix }
 }
 
 type assetEntry struct {
@@ -57,7 +68,12 @@ func NewAssets(fsys fs.FS, opts ...AssetOption) (*Assets, error) {
 		opt(&cfg)
 	}
 	baseURL := normalizeBaseURL(cfg.baseURL)
-	pathPrefix := extractPathPrefix(baseURL)
+	pathPrefix := defaultAssetMount
+	if cfg.mount != "" {
+		pathPrefix = normalizeBaseURL(cfg.mount)
+	} else if strings.HasPrefix(baseURL, "/") {
+		pathPrefix = baseURL
+	}
 
 	a := &Assets{
 		fsys:       fsys,
@@ -106,16 +122,6 @@ func normalizeBaseURL(raw string) string {
 		return raw + "/"
 	}
 	return raw
-}
-
-func extractPathPrefix(baseURL string) string {
-	if strings.HasPrefix(baseURL, "/") {
-		return baseURL
-	}
-	if u, err := url.Parse(baseURL); err == nil && u.Path != "" {
-		return normalizeBaseURL(u.Path)
-	}
-	return "/"
 }
 
 func insertHash(name, hash string) string {
