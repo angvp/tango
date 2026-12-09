@@ -1,8 +1,24 @@
 # Upgrading
 
-This page lists what a host application changes when it upgrades from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+This page lists what a host application changes when it upgrades from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
 
-## Unreleased
+## v0.11.x to v0.12.0
+
+### Nothing to migrate unless you opt in
+
+Every addition in v0.12.0 is opt-in, so a host that changes nothing runs as before: `tango.Error` and the one Error body, `tango.Assets`, `tango.URLFunc`, `tango.Paginate`, `db.UpsertAdd`, `Store.Upsert`, `Store.CreateMany`, `model.Decimal`, `tango.Compress()`, `tangotest`, listable sessions, `accounts.WithPasswordCost`, `csrf.WithOriginCheck`, `accounts.WithOriginCheck`, `admin.WithOriginCheck`, `csrf.WithMasterKey`, `Config.Environment`, `Config.SecretKey` and `AppCheck.Level`. The three sections below name what changes behavior for a host that does opt in, or that renders the admin.
+
+### Setting a `SecretKey` replaces the unsigned pre-session cookies
+
+With no `Config.SecretKey` (`TANGO_SECRET_KEY`), the cookies behind the `accounts` and `admin` login, register and password-reset forms are unsigned random values, as before. With one, they are signed, and an unsigned cookie already in a browser is replaced on that user's next page load. A user who had a login form open across the first deploy with a key sees one refused post and reloads the form. There is no key rotation in this release: changing the key invalidates the cookies the same way, once. Use at least 32 bytes of text: `tango check` with `TANGO_ENV=production` fails on a shorter key and warns about a missing one. `auth/jwt`'s `Service.Secret` is unchanged and unrelated.
+
+### `model.Decimal` needs the library and the CLI together
+
+A project that adds a `model.Decimal` field generates migration steps ending in `Decimal` (`CreateTableDecimal`, `AddColumnDecimal`, `AlterColumnTypeDecimal`). An older `tango` CLI cannot write them, and an older library refuses them by name, so upgrade both together before running `tango makemigrations`. A project with no `Decimal` field is not affected.
+
+### The admin pager follows `tango.Paginate`
+
+The changelist's numbered page window is now the first and last page and two pages either side of the current one, with an ellipsis for each gap. A host that styles or tests the admin's pager markup sees the new window shape; the previous and next links and the page clamp are unchanged in behavior.
 
 ### The admin's policy allows a nonce
 
