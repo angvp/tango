@@ -6,6 +6,16 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **Static asset manifest: `tango.Assets`.** `tango.NewAssets(fsys, opts...)` walks an `fs.FS` once at startup to compute SHA-256 content hashes and SRI digests (`sha256-...`), with `tango.AssetBaseURL` for local prefixes or CDN/object-store origins. `Assets.Handler()` / `Assets.View()` serves hashed paths with `Cache-Control: public, max-age=31536000, immutable` and original paths without `immutable`, returning `404` for unknown paths. `Assets.FuncMap()` provides `asset_url` and `asset_integrity`, failing template rendering on an unknown asset name.
+
+- **Template URL helper: `tango.URLFunc`.** Returns a `template.FuncMap` with `url` backed by `Reverser.Reverse` (`{{url "route:name" "param" .ID}}`), formatting parameter values with `fmt.Sprint` and failing template rendering on an unknown route name, odd argument count, non-string key, or missing parameter.
+
+- **Public pagination helper: `tango.Paginate`.** Pure `tango.Paginate(page, perPage, total int) Page` computing `Page`, `TotalPages`, `Offset`, `Limit`, `HasPrev`, `HasNext`, `PrevPage`, `NextPage`, and a compact `Links` window (`siblings = 2` with `Ellipsis` markers), clamping out-of-range pages to `[1, TotalPages]` (`total <= 0` gives `TotalPages = 1`, `perPage <= 0` panics).
+
+- **`db.UpsertAdd` for `Store.Upsert`.** Variadic `opts ...UpsertOption` on `Store.Upsert` with `db.UpsertAdd(fields...)` increments numeric columns atomically in SQL on conflict (`col = table.col + excluded.col`, or `+ tango_new.col` on MySQL) and reads the updated values back into `dest`. Unknown, non-numeric, primary-key, `Created`, `Updated`, or conflict fields fail with `db.ErrUpsertTarget` before SQL. See [insert or update with Upsert](docs/guides/persistence-crud-and-raw-sql.md#insert-or-update-with-upsert).
+
+- **Shared layouts and per-request data for `tango.ErrorPages`.** Additive `TemplateSet *template.Template` and `Data func(*http.Request, ErrorPageData) any` on `tango.ErrorPages`. Lookup checks `TemplateSet` before `Templates` for `<status>.html`, `4xx.html`, or `5xx.html`, while the built-in fallback page always receives `ErrorPageData`. See [error pages for browsers](docs/guides/context-and-binding.md#error-pages-for-browsers).
+
 - **`Store.CreateMany`.** Inserts a slice of rows in one transaction, all or nothing, validated and timestamped like `Create`, with primary keys filled in input order. SQLite and PostgreSQL use multi-row statements sized to the parameter limit; MySQL inserts row by row. See [CRUD](docs/guides/persistence-crud-and-raw-sql.md#crud).
 
 - **`Store.Upsert`.** Inserts a row or updates the one holding the same values in the primary key or a declared unique key, in one statement, on SQLite, PostgreSQL and MySQL. The update keeps the `created` time and sets `updated`; values are validated like `Create`. A target that is not a declared key fails with `db.ErrUpsertTarget` before any SQL, as does, on MySQL, a model with a second unique key. See [insert or update with Upsert](docs/guides/persistence-crud-and-raw-sql.md#insert-or-update-with-upsert).

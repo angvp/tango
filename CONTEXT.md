@@ -183,3 +183,9 @@ Do not call the `error` member the error: the Go error behind a failure is the c
 A `tango.Error`: an error a View returns to choose the response's status, its public message, and optionally a `code` and `fields` for the Error body. Its wrapped error is the cause: logged, never sent. Any other error a View returns is not a status error and answers the generic `500`.
 
 Do not call every error with an HTTP meaning a status error: `db.ErrNotFound` becomes one only when the host converts it.
+
+## Static asset manifest
+
+An immutable, startup-computed map of an application's bundled static files (CSS, JavaScript, fonts) from their logical names to content-hashed URLs and Subresource Integrity (SRI) digests.
+
+Do not confuse this with a `storage.Store` object: `storage` holds mutable, runtime-uploaded user files; a Static asset manifest describes read-only files shipped with the application build.
