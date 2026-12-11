@@ -12,6 +12,7 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/model"
 )
 
@@ -32,7 +33,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		}
 		sort := parseColumnSort(ctx.Query(sortParam), registration.Options.Sortable)
 		query := db.Query{OrderBy: listOrder(sort, registration.Options.Ordering, pk.Name)}
-		_, softDeletes := deletedFieldOf(meta)
+		_, softDeletes := lifecycle.Deleted(meta)
 		trash := softDeletes && ctx.Query(trashParam) == "1"
 		if trash {
 			query.Deleted = db.OnlyDeleted

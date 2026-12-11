@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/internal/sqlident"
 	"github.com/angvp/tango/model"
 )
@@ -377,7 +378,7 @@ func (s *Store) validateForeignKeys(ctx context.Context, meta model.ModelMeta, s
 			s.ident(relatedPKField.Name),
 			placeholder(s.dialect, 1),
 		)
-		if deleted, tagged := deletedField(relatedMeta); tagged {
+		if deleted, tagged := lifecycle.Deleted(relatedMeta); tagged {
 			query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted parent counts as missing
 		}
 
@@ -603,7 +604,7 @@ func (s *Store) Get(ctx context.Context, meta model.ModelMeta, pk any, dest any)
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, 1),
 	)
-	if deleted, ok := deletedField(meta); ok {
+	if deleted, ok := lifecycle.Deleted(meta); ok {
 		query += " AND " + s.ident(deleted.Name) + " IS NULL"
 	}
 
@@ -673,7 +674,7 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, len(assignments)+1),
 	)
-	if deleted, tagged := deletedField(meta); tagged {
+	if deleted, tagged := lifecycle.Deleted(meta); tagged {
 		query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted row is not found
 	}
 
@@ -702,7 +703,7 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 // marked, not removed, and the cascade marks the rows that reference it. See
 // softDelete, Restore and HardDelete.
 func (s *Store) Delete(ctx context.Context, meta model.ModelMeta, pk any) error {
-	if field, tagged := deletedField(meta); tagged {
+	if field, tagged := lifecycle.Deleted(meta); tagged {
 		return s.softDelete(ctx, meta, field, pk)
 	}
 	return s.hardDelete(ctx, meta, pk)

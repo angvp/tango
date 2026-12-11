@@ -14,6 +14,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/model"
 )
 
@@ -304,7 +305,7 @@ func buildFormFields(ctx context.Context, store *db.Store, models *model.Registr
 // created, updated or deleted fields that holds no value yet, which is every
 // field of a row being created. They show, read-only, once the row has them.
 func hiddenUntilStored(field model.FieldMeta, instance reflect.Value) bool {
-	if !(field.Created || field.Updated || field.Deleted) {
+	if !lifecycle.Is(field) {
 		return false
 	}
 	return !instance.IsValid() || instance.FieldByName(field.Name).IsZero()

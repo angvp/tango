@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/model"
 )
 
@@ -66,7 +67,7 @@ func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conf
 	if err := checkModelFields(meta, structValue.Type()); err != nil {
 		return err
 	}
-	if _, softDeleted := deletedField(meta); softDeleted {
+	if _, softDeleted := lifecycle.Deleted(meta); softDeleted {
 		return fmt.Errorf("%w: %s has a soft-delete field, which Upsert does not support", ErrUpsertTarget, meta.Name)
 	}
 	pkField, err := findPrimaryKeyField(meta)
@@ -269,17 +270,16 @@ func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, confl
 // readBackUpsert copies the stored creation time and any UpsertAdd fields into
 // dest, since an update keeps Created and increments UpsertAdd columns in SQL.
 func (s *Store) readBackUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, pkValue reflect.Value, add []string) error {
-	createdIndex := slices.IndexFunc(meta.Fields, func(field model.FieldMeta) bool { return field.Created })
-	if createdIndex < 0 && len(add) == 0 {
+	created, hasCreated := lifecycle.Created(meta)
+	if !hasCreated && len(add) == 0 {
 		return nil
 	}
 	stored := reflect.New(structValue.Type())
 	if err := s.Get(ctx, meta, pkValue.Interface(), stored.Interface()); err != nil {
 		return err
 	}
-	if createdIndex >= 0 {
-		name := meta.Fields[createdIndex].Name
-		structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))
+	if hasCreated {
+		structValue.FieldByName(created.Name).Set(stored.Elem().FieldByName(created.Name))
 	}
 	for _, name := range add {
 		structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))

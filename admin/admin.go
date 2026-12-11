@@ -9,6 +9,7 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/internal/originguard"
 	"github.com/angvp/tango/internal/security"
 	"github.com/angvp/tango/model"
@@ -225,7 +226,7 @@ func modelRoutes(modelPath string, store *db.Store, models *model.Registry, admi
 	create := htmlPage(brandOnly, requireSession(store, page, createView(store, models, adminReg, registration, nav, brand, files)))
 	edit := htmlPage(brandOnly, requireSession(store, page, editView(store, models, adminReg, registration, nav, brand, files)))
 	del := htmlPage(brandOnly, requireSession(store, page, deleteView(store, models, adminReg, registration, nav, brand)))
-	_, softDeletes := deletedFieldOf(registration.Model)
+	_, softDeletes := lifecycle.Deleted(registration.Model)
 
 	urls := tango.URLs{
 		tango.Path(http.MethodGet, modelPath, list, hiddenPage),

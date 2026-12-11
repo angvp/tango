@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/model"
 )
 
@@ -22,20 +23,10 @@ const (
 	OnlyDeleted
 )
 
-// deletedField returns meta's soft-delete field, if it declares one.
-func deletedField(meta model.ModelMeta) (model.FieldMeta, bool) {
-	for _, field := range meta.Fields {
-		if field.Deleted {
-			return field, true
-		}
-	}
-	return model.FieldMeta{}, false
-}
-
 // deletedPredicate is the WHERE group a read adds for mode on meta: "" when
 // nothing is filtered. It has no bind arguments.
 func (s *Store) deletedPredicate(meta model.ModelMeta, mode DeletedMode) (string, error) {
-	field, tagged := deletedField(meta)
+	field, tagged := lifecycle.Deleted(meta)
 	switch mode {
 	case ExcludeDeleted:
 		if !tagged {
@@ -70,7 +61,7 @@ func errNoDeletedField(call string, meta model.ModelMeta) error {
 // Delete does on a model without a tango:"deleted" field, and how a
 // soft-deleted row is purged.
 func (s *Store) HardDelete(ctx context.Context, meta model.ModelMeta, pk any) error {
-	if _, tagged := deletedField(meta); !tagged {
+	if _, tagged := lifecycle.Deleted(meta); !tagged {
 		return errNoDeletedField("HardDelete", meta)
 	}
 	return s.hardDelete(ctx, meta, pk)
@@ -106,7 +97,7 @@ func (s *Store) softDelete(ctx context.Context, meta model.ModelMeta, field mode
 			return err
 		}
 		for _, target := range targets {
-			targetField, _ := deletedField(target.meta)
+			targetField, _ := lifecycle.Deleted(target.meta)
 			targetPK, err := findPrimaryKeyField(target.meta)
 			if err != nil {
 				return err
@@ -169,7 +160,7 @@ func (s *Store) collectSoftCascade(ctx context.Context, tx execer, meta model.Mo
 					continue
 				}
 				visited[key] = true
-				if _, tagged := deletedField(other); !tagged {
+				if _, tagged := lifecycle.Deleted(other); !tagged {
 					return fmt.Errorf("%w: %s %v references %s %v and has no deleted field", ErrHasDependents, other.Name, childPK, meta.Name, pk)
 				}
 				*out = append(*out, softTarget{meta: other, pk: childPK})
@@ -187,7 +178,7 @@ func (s *Store) collectSoftCascade(ctx context.Context, tx execer, meta model.Mo
 // row's own; rows deleted earlier on their own stay deleted. A live or missing
 // row is ErrNotFound.
 func (s *Store) Restore(ctx context.Context, meta model.ModelMeta, pk any) error {
-	field, tagged := deletedField(meta)
+	field, tagged := lifecycle.Deleted(meta)
 	if !tagged {
 		return errNoDeletedField("Restore", meta)
 	}
@@ -245,7 +236,7 @@ func (s *Store) unmarkRow(ctx context.Context, tx execer, meta model.ModelMeta, 
 // row itself is unmarked, so the comparison reads the row's mark in SQL.
 func (s *Store) restoreCascade(ctx context.Context, tx execer, meta model.ModelMeta, field, pkField model.FieldMeta, pk any, visited map[string]bool) error {
 	for _, other := range s.models.All() {
-		otherField, tagged := deletedField(other)
+		otherField, tagged := lifecycle.Deleted(other)
 		otherPK, err := findPrimaryKeyField(other)
 		if !tagged || err != nil {
 			continue
@@ -295,7 +286,7 @@ func (s *Store) referencingPrimaryKeysWhere(ctx context.Context, tx execer, othe
 	args := []any{pk}
 	switch {
 	case predicate == liveOnly:
-		if otherDeleted, ok := deletedField(other); ok {
+		if otherDeleted, ok := lifecycle.Deleted(other); ok {
 			query += " AND " + s.ident(otherDeleted.Name) + " IS NULL"
 		}
 	case predicate != "":
@@ -331,7 +322,7 @@ func (s *Store) checkParentsAreLive(ctx context.Context, tx execer, meta model.M
 		if !ok {
 			continue
 		}
-		parentDeleted, tagged := deletedField(parent)
+		parentDeleted, tagged := lifecycle.Deleted(parent)
 		parentPK, err := findPrimaryKeyField(parent)
 		if !tagged || err != nil {
 			continue

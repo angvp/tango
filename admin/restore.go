@@ -15,16 +15,6 @@ import (
 // soft-deleted rows instead of its live ones.
 const trashParam = "trash"
 
-// deletedFieldOf returns the model's tango:"deleted" field, if it has one.
-func deletedFieldOf(meta model.ModelMeta) (model.FieldMeta, bool) {
-	for _, field := range meta.Fields {
-		if field.Deleted {
-			return field, true
-		}
-	}
-	return model.FieldMeta{}, false
-}
-
 // restoreView unmarks a soft-deleted row and sends staff back to the trash. It
 // is a POST only, with the same session CSRF check as every other write.
 func restoreView(store *db.Store, registration ModelRegistration, nav []navItem, brand Branding) tango.View {

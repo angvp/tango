@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/model"
 )
 
@@ -278,7 +279,7 @@ func modelName(value any) string {
 func withLifecycleFields(meta model.ModelMeta, readOnly []string) []string {
 	merged := append([]string(nil), readOnly...)
 	for _, field := range meta.Fields {
-		if !(field.Created || field.Updated || field.Deleted) {
+		if !lifecycle.Is(field) {
 			continue
 		}
 		listed := false
