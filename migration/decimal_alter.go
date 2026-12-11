@@ -78,14 +78,7 @@ func alterDecimalSize(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s 
 		column := quote(dialect, s.Column)
 		return exec(ctx, sqlDB, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s TYPE %s USING %s", quote(dialect, s.Table), column, target, column))
 	case db.MySQL:
-		info, err := mysqlColumn(ctx, sqlDB, s.Table, s.Column)
-		if err != nil {
-			return err
-		}
-		info.columnType = target
-		return exec(ctx, sqlDB, mysqlModifyFull(s.Table, s.Column, info, mysqlRestate{
-			notNull: !info.nullable, defaultKind: s.DefaultKind, defaultValue: s.DefaultValue,
-		}))
+		return mysqlRetype(ctx, sqlDB, s.Table, s.Column, target, s.DefaultKind, s.DefaultValue)
 	}
 	return rebuildSQLiteColumn(ctx, sqlDB, s.Table, s.Column, nil, func(c *sqliteColumn) { c.declType = target })
 }

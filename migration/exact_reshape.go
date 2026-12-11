@@ -83,12 +83,5 @@ func mysqlReshape(ctx context.Context, sqlDB *sql.DB, s AlterColumnType) error {
 	if s.FromWidth == s.ToWidth {
 		return nil
 	}
-	info, err := mysqlColumn(ctx, sqlDB, s.Table, s.Column)
-	if err != nil {
-		return err
-	}
-	info.columnType = "BIGINT"
-	return exec(ctx, sqlDB, mysqlModifyFull(s.Table, s.Column, info, mysqlRestate{
-		notNull: !info.nullable, defaultKind: s.DefaultKind, defaultValue: s.DefaultValue,
-	}))
+	return mysqlRetype(ctx, sqlDB, s.Table, s.Column, "BIGINT", s.DefaultKind, s.DefaultValue)
 }

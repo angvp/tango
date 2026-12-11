@@ -116,6 +116,25 @@ func mysqlRestateColumn(ctx context.Context, sqlDB *sql.DB, table, column string
 	return exec(ctx, sqlDB, mysqlModifyFull(table, column, info, restate))
 }
 
+// restating is what MODIFY COLUMN must say again to keep the column as it is:
+// its NOT NULL, and the typed default the step carries, since MySQL cannot
+// report a default in a form the step could reuse.
+func (info mysqlColumnInfo) restating(defaultKind, defaultValue string) mysqlRestate {
+	return mysqlRestate{notNull: !info.nullable, defaultKind: defaultKind, defaultValue: defaultValue}
+}
+
+// mysqlRetype rewrites the column as columnType with MODIFY COLUMN, keeping
+// its NOT NULL, the typed default the step carries and AUTO_INCREMENT, which
+// MODIFY COLUMN would otherwise drop.
+func mysqlRetype(ctx context.Context, sqlDB *sql.DB, table, column, columnType, defaultKind, defaultValue string) error {
+	info, err := mysqlColumn(ctx, sqlDB, table, column)
+	if err != nil {
+		return err
+	}
+	info.columnType = columnType
+	return exec(ctx, sqlDB, mysqlModifyFull(table, column, info, info.restating(defaultKind, defaultValue)))
+}
+
 func mysqlModifyFull(table, column string, info mysqlColumnInfo, r mysqlRestate) string {
 	statement := fmt.Sprintf("ALTER TABLE %s MODIFY COLUMN %s %s", quote(db.MySQL, table), quote(db.MySQL, column), info.columnType)
 	if r.notNull {
@@ -146,7 +165,7 @@ func mysqlAlterDefault(ctx context.Context, sqlDB *sql.DB, s AlterColumnDefault)
 		return exec(ctx, sqlDB, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET DEFAULT %s", quote(db.MySQL, s.Table), quote(db.MySQL, s.Column),
 			defaultSQL(db.MySQL, strings.ToUpper(info.columnType), s.DefaultKind, s.DefaultValue)))
 	}
-	return exec(ctx, sqlDB, mysqlModifyFull(s.Table, s.Column, info, mysqlRestate{notNull: !info.nullable, defaultKind: s.DefaultKind, defaultValue: s.DefaultValue}))
+	return exec(ctx, sqlDB, mysqlModifyFull(s.Table, s.Column, info, info.restating(s.DefaultKind, s.DefaultValue)))
 }
 
 func renameIndexStep(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s RenameIndex) error {
