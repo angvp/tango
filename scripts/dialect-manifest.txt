@@ -30,6 +30,7 @@ sqlite-only ./internal/cli  # mostly command parsing; its accounts-schema test a
 sqlite-only ./internal/clientip
 sqlite-only ./internal/clientip/clientiptest
 sqlite-only ./internal/i18nbridge
+sqlite-only ./internal/lifecycle
 sensitive ./internal/migrationcompat
 sensitive ./internal/migrationcompat/unreleased/migrations
 sensitive ./internal/migrationcompat/v0_0_1/migrations
