@@ -81,8 +81,7 @@ func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Re
 	chosen := false
 	for i := 0; i < sliceValue.Len(); i++ {
 		elem := sliceValue.Index(i)
-		pkValue := elem.FieldByName(relatedPKField.Name).Interface()
-		value := fmt.Sprint(pkValue)
+		value := rowKeyText(elem.FieldByName(relatedPKField.Name))
 		selected := value == currentValue
 
 		options[i] = SelectOption{Value: value, Text: relatedChoiceText(elem, labelField, value), Selected: selected}

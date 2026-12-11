@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strconv"
@@ -91,4 +92,14 @@ func (k rowKey) text() string {
 	default:
 		return strconv.FormatUint(k.value.Uint(), 10)
 	}
+}
+
+// rowKeyText is the canonical text of the primary key field value, as the
+// admin writes it into a URL, a form value or a filter. A kind that cannot be
+// a key is shown as fmt shows it.
+func rowKeyText(value reflect.Value) string {
+	if key, ok := rowKeyOf(value); ok {
+		return key.text()
+	}
+	return fmt.Sprint(value.Interface())
 }

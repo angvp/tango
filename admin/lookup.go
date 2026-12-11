@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
@@ -237,32 +236,24 @@ func (l lookupField) runSearch(ctx context.Context, store *db.Store, q string) (
 	answer := lookupAnswer{Items: make([]lookupItem, 0, lookupPageSize), More: rows.Len() > lookupPageSize}
 	for i := 0; i < rows.Len() && i < lookupPageSize; i++ {
 		row := rows.Index(i)
-		value := fmt.Sprint(row.FieldByName(l.pk.Name).Interface())
+		value := rowKeyText(row.FieldByName(l.pk.Name))
 		answer.Items = append(answer.Items, lookupItem{Value: value, Text: relatedChoiceText(row, l.labelField, value)})
 	}
 	return answer, nil
 }
 
 // integerKey parses q as a value of an integer primary key type. Any other
-// key type, or a q that is not a whole number of that type, matches nothing by
-// key, and the search fields still apply.
+// key type, or a q that is not the canonical text of a key of that type,
+// matches nothing by key, and the search fields still apply.
 func integerKey(typ reflect.Type, q string) (any, bool) {
-	switch typ.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-	default:
+	if typ.Kind() == reflect.String {
 		return nil, false
 	}
-	if _, err := strconv.ParseInt(q, 10, 64); err != nil {
-		if _, uerr := strconv.ParseUint(q, 10, 64); uerr != nil {
-			return nil, false
-		}
-	}
-	key, err := keyValue(typ, "", q)
-	if err != nil {
+	key, ok := parseRowKey(typ, q)
+	if !ok {
 		return nil, false
 	}
-	return key, true
+	return key.typed(), true
 }
 
 // withLookupCurrentRow fills the lookup field's context from the one row it
@@ -303,12 +294,12 @@ func currentRowLabel(ctx context.Context, store *db.Store, models *model.Registr
 	if err != nil {
 		return ""
 	}
-	key, err := keyValue(pk.Type, pk.Name, raw)
-	if err != nil {
+	key, ok := parseRowKey(pk.Type, raw)
+	if !ok {
 		return "" // malformed: the field's own error reports it on save
 	}
 	row := reflect.New(meta.Type)
-	if err := store.Get(ctx, meta, key, row.Interface()); err != nil {
+	if err := store.Get(ctx, meta, key.typed(), row.Interface()); err != nil {
 		if !errors.Is(err, db.ErrNotFound) {
 			slog.ErrorContext(ctx, "admin: reading the current row of a lookup field failed", "model", target, "error", err)
 		}

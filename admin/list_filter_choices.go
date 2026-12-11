@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"strconv"
 
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
@@ -52,7 +51,7 @@ func loadFilterChoices(ctx context.Context, store *db.Store, models *model.Regis
 	choices := make([]filterChoice, rows.Len())
 	for i := range choices {
 		row := rows.Index(i)
-		value := fmt.Sprint(row.FieldByName(pkField.Name).Interface())
+		value := rowKeyText(row.FieldByName(pkField.Name))
 		choices[i] = filterChoice{Value: value, Text: relatedChoiceText(row, labelField, value)}
 	}
 	return choices, false, nil
@@ -70,15 +69,15 @@ func loadFilterChoice(ctx context.Context, store *db.Store, models *model.Regist
 	if err != nil {
 		return filterChoice{}, false, err
 	}
-	key, err := keyValue(pkField.Type, pkField.Name, raw)
-	if err != nil {
+	key, ok := parseRowKey(pkField.Type, raw)
+	if !ok {
 		return filterChoice{}, false, nil // malformed: ignored
 	}
 
 	destPtr := reflect.New(relatedMeta.Type)
 	// The predicate is the related model's primary key, so at most one row
 	// matches and First's default ordering cannot change the result.
-	query := db.Query{Where: []db.Condition{{Field: pkField.Name, Op: db.OpEq, Value: key}}}
+	query := db.Query{Where: []db.Condition{{Field: pkField.Name, Op: db.OpEq, Value: key.typed()}}}
 	if err := store.First(ctx, relatedMeta, query, destPtr.Interface()); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return filterChoice{}, false, nil
@@ -86,36 +85,16 @@ func loadFilterChoice(ctx context.Context, store *db.Store, models *model.Regist
 		return filterChoice{}, false, fmt.Errorf("tango admin: look up %s filter value: %w", target, err)
 	}
 	row := destPtr.Elem()
-	value := fmt.Sprint(row.FieldByName(pkField.Name).Interface())
+	value := rowKeyText(row.FieldByName(pkField.Name))
 	return filterChoice{Value: value, Text: relatedChoiceText(row, labelFieldFor(adminReg, target), value)}, true, nil
 }
 
 // foreignKeyValue converts a related primary key, as it appears in a query
 // value, to the Go value the foreign key field stores.
 func foreignKeyValue(field model.FieldMeta, raw string) (any, error) {
-	return keyValue(field.Type, field.Name, raw)
-}
-
-// keyValue parses raw as a value of type typ, a string or integer key.
-func keyValue(typ reflect.Type, name, raw string) (any, error) {
-	value := reflect.New(typ).Elem()
-	switch typ.Kind() {
-	case reflect.String:
-		value.SetString(raw)
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		n, err := strconv.ParseInt(raw, 10, typ.Bits())
-		if err != nil {
-			return nil, fmt.Errorf("tango admin: filter value %q for %s: %w", raw, name, err)
-		}
-		value.SetInt(n)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		n, err := strconv.ParseUint(raw, 10, typ.Bits())
-		if err != nil {
-			return nil, fmt.Errorf("tango admin: filter value %q for %s: %w", raw, name, err)
-		}
-		value.SetUint(n)
-	default:
-		return nil, fmt.Errorf("tango admin: filter on %s has unsupported kind %s", name, typ.Kind())
+	key, ok := parseRowKey(field.Type, raw)
+	if !ok {
+		return nil, fmt.Errorf("tango admin: filter value %q for %s is not a %s key", raw, field.Name, field.Type)
 	}
-	return value.Interface(), nil
+	return key.typed(), nil
 }

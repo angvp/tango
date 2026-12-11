@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -92,25 +91,6 @@ func bulkInternalRowCount(t *testing.T, sqlDB *sql.DB) int {
 		t.Fatalf("count rows: %v", err)
 	}
 	return count
-}
-
-func TestParseBulkKeyRejectsAKeyKindItDoesNotParse(t *testing.T) {
-	cases := []struct {
-		name string
-		kind reflect.Type
-		raw  string
-	}{
-		{name: "float", kind: reflect.TypeOf(float64(0)), raw: "1"},
-		{name: "bool", kind: reflect.TypeOf(false), raw: "true"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			key, ok := parseBulkKey(model.FieldMeta{Name: "ID", Type: tc.kind}, tc.raw)
-			if ok {
-				t.Fatalf("parseBulkKey accepted %q for a %s key: %+v", tc.raw, tc.name, key)
-			}
-		})
-	}
 }
 
 func TestRemoveBulkKeysReportsADeleteTheDatabaseRefuses(t *testing.T) {

@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -145,7 +144,7 @@ func buildRows(ctx context.Context, store *db.Store, models *model.Registry, adm
 	for i := 0; i < sliceValue.Len(); i++ {
 		elem := sliceValue.Index(i)
 		row := listRow{
-			PK:    fmt.Sprint(elem.FieldByName(pkField.Name).Interface()),
+			PK:    rowKeyText(elem.FieldByName(pkField.Name)),
 			Cells: make([]listCell, len(opts.ListDisplay)),
 		}
 		for j, column := range opts.ListDisplay {

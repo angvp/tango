@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -33,68 +32,21 @@ const (
 
 var errBulkKeyMissing = errors.New("tango admin: a selected row does not exist")
 
-// bulkKey is one submitted primary key converted to the model's own key type.
-// canon is the same value as int64, uint64 or string, so keys compare equal
-// whatever width the field has.
-type bulkKey struct {
-	value reflect.Value
-	canon any
-}
-
-func parseBulkKey(field model.FieldMeta, raw string) (bulkKey, bool) {
-	value := reflect.New(field.Type).Elem()
-	switch field.Type.Kind() {
-	case reflect.String:
-		if raw == "" {
-			return bulkKey{}, false
-		}
-		value.SetString(raw)
-		return bulkKey{value: value, canon: raw}, true
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || strconv.FormatInt(n, 10) != raw || value.OverflowInt(n) {
-			return bulkKey{}, false
-		}
-		value.SetInt(n)
-		return bulkKey{value: value, canon: n}, true
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		n, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil || strconv.FormatUint(n, 10) != raw || n > math.MaxInt64 || value.OverflowUint(n) {
-			return bulkKey{}, false
-		}
-		value.SetUint(n)
-		return bulkKey{value: value, canon: n}, true
-	}
-	return bulkKey{}, false
-}
-
-// canonicalKey is the comparable form of a primary-key field value.
-func canonicalKey(value reflect.Value) any {
-	switch value.Kind() {
-	case reflect.String:
-		return value.String()
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return value.Int()
-	default:
-		return value.Uint()
-	}
-}
-
-func parseBulkKeys(field model.FieldMeta, raws []string) ([]bulkKey, bool) {
-	keys := make([]bulkKey, 0, len(raws))
+func parseBulkKeys(field model.FieldMeta, raws []string) ([]rowKey, bool) {
+	keys := make([]rowKey, 0, len(raws))
 	seen := make(map[any]struct{}, len(raws))
 	for _, raw := range raws {
-		key, ok := parseBulkKey(field, raw)
+		key, ok := parseRowKey(field.Type, raw)
 		if !ok {
 			return nil, false
 		}
-		if _, dup := seen[key.canon]; dup {
+		if _, dup := seen[key.canon()]; dup {
 			return nil, false
 		}
-		seen[key.canon] = struct{}{}
+		seen[key.canon()] = struct{}{}
 		keys = append(keys, key)
 	}
-	sort.Slice(keys, func(i, j int) bool { return bulkKeyLess(keys[i].canon, keys[j].canon) })
+	sort.Slice(keys, func(i, j int) bool { return bulkKeyLess(keys[i].canon(), keys[j].canon()) })
 	return keys, true
 }
 
@@ -112,10 +64,10 @@ func bulkKeyLess(a, b any) bool {
 // existingBulkKeys returns the canonical form of every selected key that has
 // a row. It compares keys in Go instead of trusting a row count: a collation
 // that pads trailing spaces can match "a " to the row "a".
-func existingBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []bulkKey) (map[any]struct{}, error) {
+func existingBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []rowKey) (map[any]struct{}, error) {
 	list := reflect.MakeSlice(reflect.SliceOf(field.Type), 0, len(keys))
 	for _, key := range keys {
-		list = reflect.Append(list, key.value)
+		list = reflect.Append(list, key.reflected())
 	}
 	rows := reflect.New(reflect.SliceOf(meta.Type))
 	query := db.Query{Where: []db.Condition{{Field: field.Name, Op: db.OpIn, Value: list.Interface()}}}
@@ -124,20 +76,22 @@ func existingBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, f
 	}
 	found := make(map[any]struct{}, rows.Elem().Len())
 	for i := 0; i < rows.Elem().Len(); i++ {
-		found[canonicalKey(rows.Elem().Index(i).FieldByName(field.Name))] = struct{}{}
+		if foundKey, ok := rowKeyOf(rows.Elem().Index(i).FieldByName(field.Name)); ok {
+			found[foundKey.canon()] = struct{}{}
+		}
 	}
 	return found, nil
 }
 
 // deleteBulkKeys re-reads every selected key inside the transaction tx and
 // refuses the whole action when one has no row, then removes the selection.
-func deleteBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []bulkKey) error {
+func deleteBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []rowKey) error {
 	found, err := existingBulkKeys(ctx, tx, meta, field, keys)
 	if err != nil {
 		return err
 	}
 	for _, key := range keys {
-		if _, ok := found[key.canon]; !ok {
+		if _, ok := found[key.canon()]; !ok {
 			return errBulkKeyMissing
 		}
 	}
@@ -150,9 +104,9 @@ func deleteBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, fie
 // transaction did after the re-read) is not a failure, so the outcome does
 // not depend on the order of the keys. Every selected key must be absent at
 // the end.
-func removeBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []bulkKey) error {
+func removeBulkKeys(ctx context.Context, tx *db.Store, meta model.ModelMeta, field model.FieldMeta, keys []rowKey) error {
 	for _, key := range keys {
-		if err := tx.Delete(ctx, meta, key.value.Interface()); err != nil && !errors.Is(err, db.ErrNotFound) {
+		if err := tx.Delete(ctx, meta, key.typed()); err != nil && !errors.Is(err, db.ErrNotFound) {
 			return err
 		}
 	}

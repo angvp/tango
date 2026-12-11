@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"strings"
 
@@ -100,7 +99,7 @@ func (r listRenderer) identityOf(row reflect.Value) (string, error) {
 	if len(r.columns) > 0 {
 		first = r.cell(row, r.columns[0]).Text
 	}
-	return identityText(fmt.Sprint(row.FieldByName(pkField.Name).Interface()), first), nil
+	return identityText(rowKeyText(row.FieldByName(pkField.Name)), first), nil
 }
 
 // cell renders column for one row. A Display function wins over the field
