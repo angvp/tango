@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -33,6 +34,27 @@ func TestEditAndDeleteViewsRejectMalformedPrimaryKeyInURL(t *testing.T) {
 				t.Fatalf("GET %s status = %d, want %d", path, response.Code, http.StatusNotFound)
 			}
 		})
+	}
+}
+
+// TestRowRoutesAnswerOnlyToTheCanonicalKeyText: a row has one URL. The admin
+// writes the key as the database reports it, so "0<id>" and "+<id>" are not
+// the same row under another spelling, they are not a key at all.
+func TestRowRoutesAnswerOnlyToTheCanonicalKeyText(t *testing.T) {
+	handler, sqlDB := buildProductAdmin(t)
+	id := seedProduct(t, sqlDB, "Widget", 1)
+
+	for _, suffix := range []string{"", "delete/"} {
+		canonical := fmt.Sprintf("%s%d/%s", crudBasePath, id, suffix)
+		if response := doRequest(t, handler, http.MethodGet, canonical, nil); response.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want %d", canonical, response.Code, http.StatusOK)
+		}
+		for _, spelling := range []string{"0%d", "+%d", "%d%%20"} {
+			path := fmt.Sprintf("%s%s/%s", crudBasePath, fmt.Sprintf(spelling, id), suffix)
+			if response := doRequest(t, handler, http.MethodGet, path, nil); response.Code != http.StatusNotFound {
+				t.Errorf("GET %s status = %d, want %d: it is not the canonical text of key %d", path, response.Code, http.StatusNotFound, id)
+			}
+		}
 	}
 }
 

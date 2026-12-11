@@ -37,10 +37,11 @@ func restoreView(store *db.Store, registration ModelRegistration, nav []navItem,
 		if err != nil {
 			return err
 		}
-		pkValue, err := parsePKValue(pkField, ctx.Param("pk"))
-		if err != nil {
+		key, ok := parseRowKey(pkField.Type, ctx.Param("pk"))
+		if !ok {
 			return notFound(ctx)
 		}
+		pkValue := key.typed()
 		if ctx.Request().Method != http.MethodPost {
 			return methodNotAllowed(ctx)
 		}

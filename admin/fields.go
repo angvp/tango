@@ -449,49 +449,6 @@ func setFieldFromString(fieldValue reflect.Value, fieldType reflect.Type, raw st
 	return nil
 }
 
-// parsePKValue parses raw (from a URL path segment) into a value typed to
-// match the primary key field's Go kind.
-func parsePKValue(field model.FieldMeta, raw string) (any, error) {
-	switch field.Type.Kind() {
-	case reflect.String:
-		return raw, nil
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		v, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		return v, nil
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		v, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil {
-			return nil, err
-		}
-		return v, nil
-	default:
-		return nil, fmt.Errorf("unsupported primary key kind %s", field.Type.Kind())
-	}
-}
-
-// setPKField sets fieldValue (the destination struct's primary key field)
-// from raw, matching its Go kind.
-func setPKField(fieldValue reflect.Value, field model.FieldMeta, raw string) error {
-	value, err := parsePKValue(field, raw)
-	if err != nil {
-		return err
-	}
-
-	switch v := value.(type) {
-	case string:
-		fieldValue.SetString(v)
-	case int64:
-		fieldValue.SetInt(v)
-	case uint64:
-		fieldValue.SetUint(v)
-	}
-
-	return nil
-}
-
 func primaryKeyField(meta model.ModelMeta) (model.FieldMeta, error) {
 	for _, field := range meta.Fields {
 		if field.PrimaryKey {

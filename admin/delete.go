@@ -2,7 +2,6 @@ package admin
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -25,10 +24,11 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 			return err
 		}
 
-		pkValue, err := parsePKValue(pkField, ctx.Param("pk"))
-		if err != nil {
+		key, ok := parseRowKey(pkField.Type, ctx.Param("pk"))
+		if !ok {
 			return notFound(ctx)
 		}
+		pkValue := key.typed()
 
 		switch ctx.Request().Method {
 		case http.MethodGet:
@@ -40,7 +40,7 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 				return err
 			}
 
-			pk := fmt.Sprint(pkValue)
+			pk := key.text()
 			cells := newListRenderer(ctx.Context(), store, models, adminReg, meta, registration.Options)
 			rc, err := rowChrome(ctx, cells, pageChrome, sectionName(meta, registration.Options), basePath, basePath+url.PathEscape(pk)+"/", instancePtr.Elem(), crumb{Label: i18n.T(ctx.Context(), "admin.button.delete", "Delete")})
 			if err != nil {

@@ -24,10 +24,11 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			return err
 		}
 
-		pkValue, err := parsePKValue(pkField, ctx.Param("pk"))
-		if err != nil {
+		key, ok := parseRowKey(pkField.Type, ctx.Param("pk"))
+		if !ok {
 			return notFound(ctx)
 		}
+		pkValue := key.typed()
 
 		switch ctx.Request().Method {
 		case http.MethodGet:
@@ -90,10 +91,7 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 			}
 
-			if err := setPKField(instancePtr.Elem().FieldByName(pkField.Name), pkField, ctx.Param("pk")); err != nil {
-				sub.discard(ctx)
-				return err
-			}
+			instancePtr.Elem().FieldByName(pkField.Name).Set(key.reflected())
 
 			if err := store.Update(ctx.Context(), meta, instancePtr.Interface()); err != nil {
 				sub.discard(ctx)
