@@ -66,9 +66,7 @@ func alterColumnNotNull(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, 
 			return mysqlRestate{notNull: s.NotNull, defaultKind: s.DefaultKind, defaultValue: s.DefaultValue}, nil
 		})
 	case db.SQLite:
-		return rebuildSQLiteTable(ctx, sqlDB, s.Table, func(columns []sqliteColumn) ([]sqliteColumn, error) {
-			return reshapeSQLiteColumn(columns, s.Table, s.Column, func(c *sqliteColumn) { c.notNull = s.NotNull })
-		}, nil)
+		return rebuildSQLiteColumn(ctx, sqlDB, s.Table, s.Column, nil, func(c *sqliteColumn) { c.notNull = s.NotNull })
 	}
 	return unsupportedDialect(dialect)
 }
@@ -87,29 +85,14 @@ func alterColumnDefault(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, 
 	case db.MySQL:
 		return mysqlAlterDefault(ctx, sqlDB, s)
 	case db.SQLite:
-		return rebuildSQLiteTable(ctx, sqlDB, s.Table, func(columns []sqliteColumn) ([]sqliteColumn, error) {
-			return reshapeSQLiteColumn(columns, s.Table, s.Column, func(c *sqliteColumn) {
-				c.defaultValue = sql.NullString{}
-				if s.DefaultKind != "" {
-					c.defaultValue = sql.NullString{String: defaultSQL(db.SQLite, "", s.DefaultKind, s.DefaultValue), Valid: true}
-				}
-			})
-		}, nil)
+		return rebuildSQLiteColumn(ctx, sqlDB, s.Table, s.Column, nil, func(c *sqliteColumn) {
+			c.defaultValue = sql.NullString{}
+			if s.DefaultKind != "" {
+				c.defaultValue = sql.NullString{String: defaultSQL(db.SQLite, "", s.DefaultKind, s.DefaultValue), Valid: true}
+			}
+		})
 	}
 	return unsupportedDialect(dialect)
-}
-
-// reshapeSQLiteColumn applies change to the named column of a rebuild.
-func reshapeSQLiteColumn(columns []sqliteColumn, table, column string, change func(*sqliteColumn)) ([]sqliteColumn, error) {
-	reshaped := make([]sqliteColumn, len(columns))
-	copy(reshaped, columns)
-	for i := range reshaped {
-		if reshaped[i].name == column {
-			change(&reshaped[i])
-			return reshaped, nil
-		}
-	}
-	return nil, fmt.Errorf("tango migration: column %q does not exist on table %q", column, table)
 }
 
 // mysqlRestate is what a MODIFY COLUMN must say again because MySQL drops it.

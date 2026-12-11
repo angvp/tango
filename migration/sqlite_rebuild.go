@@ -94,6 +94,28 @@ func rebuildSQLiteTable(ctx context.Context, sqlDB *sql.DB, table string, reshap
 	})
 }
 
+// rebuildSQLiteColumn rebuilds table with the one column named column
+// changed by change; every other column is kept as it is. It fails if the
+// table has no such column.
+func rebuildSQLiteColumn(ctx context.Context, sqlDB *sql.DB, table, column string, afterCopy copyFixup, change func(*sqliteColumn)) error {
+	return rebuildSQLiteTable(ctx, sqlDB, table, func(columns []sqliteColumn) ([]sqliteColumn, error) {
+		return reshapeSQLiteColumn(columns, table, column, change)
+	}, afterCopy)
+}
+
+// reshapeSQLiteColumn applies change to the named column of a rebuild.
+func reshapeSQLiteColumn(columns []sqliteColumn, table, column string, change func(*sqliteColumn)) ([]sqliteColumn, error) {
+	reshaped := make([]sqliteColumn, len(columns))
+	copy(reshaped, columns)
+	for i := range reshaped {
+		if reshaped[i].name == column {
+			change(&reshaped[i])
+			return reshaped, nil
+		}
+	}
+	return nil, fmt.Errorf("tango migration: column %q does not exist on table %q", column, table)
+}
+
 // copyFixup runs after a rebuild has copied the rows into newTable, before
 // the old table is dropped, to rewrite values SQL alone cannot convert
 // exactly. It may be nil.

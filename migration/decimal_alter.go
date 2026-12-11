@@ -87,17 +87,7 @@ func alterDecimalSize(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s 
 			notNull: !info.nullable, defaultKind: s.DefaultKind, defaultValue: s.DefaultValue,
 		}))
 	}
-	return rebuildSQLiteTable(ctx, sqlDB, s.Table, func(columns []sqliteColumn) ([]sqliteColumn, error) {
-		reshaped := append([]sqliteColumn(nil), columns...)
-		for i, c := range reshaped {
-			if c.name == s.Column {
-				reshaped[i].declType = target
-				reshaped[i].source = quote(dialect, c.name)
-				return reshaped, nil
-			}
-		}
-		return nil, fmt.Errorf("tango migration: column %q does not exist on table %q", s.Column, s.Table)
-	}, nil)
+	return rebuildSQLiteColumn(ctx, sqlDB, s.Table, s.Column, nil, func(c *sqliteColumn) { c.declType = target })
 }
 
 // preflightDecimalNarrowing fails, before any DDL, when a value in the

@@ -190,22 +190,13 @@ func alterColumnType(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s A
 	if s.From == "real" && s.To == "text" {
 		afterCopy = writeCanonicalRealText(s.Column)
 	}
-	return rebuildSQLiteTable(ctx, sqlDB, s.Table, func(columns []sqliteColumn) ([]sqliteColumn, error) {
-		reshaped := make([]sqliteColumn, len(columns))
-		copy(reshaped, columns)
-		for i, c := range reshaped {
-			if c.name != s.Column {
-				continue
-			}
-			reshaped[i].declType = baseTypeSQL(dialect, s.To, s.ToLength)
-			reshaped[i].source = convert(quote(dialect, c.name))
-			if s.Default != "" {
-				reshaped[i].defaultValue = sql.NullString{String: s.Default, Valid: true}
-			}
-			return reshaped, nil
+	return rebuildSQLiteColumn(ctx, sqlDB, s.Table, s.Column, afterCopy, func(c *sqliteColumn) {
+		c.declType = baseTypeSQL(dialect, s.To, s.ToLength)
+		c.source = convert(quote(dialect, c.name))
+		if s.Default != "" {
+			c.defaultValue = sql.NullString{String: s.Default, Valid: true}
 		}
-		return nil, fmt.Errorf("tango migration: column %q does not exist on table %q", s.Column, s.Table)
-	}, afterCopy)
+	})
 }
 
 // writeCanonicalRealText rewrites column in the rebuilt table with each old
