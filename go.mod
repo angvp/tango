@@ -14,7 +14,7 @@ require (
 	github.com/traefik/yaegi v0.16.3
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.48.0
 	modernc.org/sqlite v1.64.0
 )
