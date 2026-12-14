@@ -4,6 +4,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-14
+
 ### Changed
 
 - **Admin: a row's primary key has one text form, and only that form names the row.** The admin writes a key as the database reports it (`7`, `abc`), and every place that reads a key back now accepts exactly that text and nothing else. `/admin/products/007/` and `/admin/products/+7/` used to open row 7 and now answer 404; a foreign key filter or lookup value spelled `007` is ignored instead of applied; the lookup search no longer matches a row by key when the text typed is `007` (the search fields still apply); a key outside the width of its field type (`128` for an `int8`) is refused, and so is the empty string for a string key. The admin never writes any of those spellings, so only a URL or bookmark typed by hand is affected. Four separate readers of a key, each with its own rules, became one.
@@ -667,7 +669,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/angvp/tango/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/angvp/tango/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/angvp/tango/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/angvp/tango/compare/v0.10.0...v0.11.0
