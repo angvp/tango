@@ -4,6 +4,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-16
+
 ### Fixed
 
 - **SQLite: `AddColumn` with a `"now"` default works on a table that already exists.** SQLite refuses a non-constant default in `ALTER TABLE ADD COLUMN` ("Cannot add a column with non-constant default"), so the step now rebuilds the table with the new column, and existing rows get the current instant. A migration that adds `updated_at` to a model's existing table with the `updated` tag no longer fails.
@@ -673,7 +675,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/angvp/tango/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/angvp/tango/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/angvp/tango/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/angvp/tango/compare/v0.11.0...v0.11.1
