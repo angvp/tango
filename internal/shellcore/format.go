@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
 
@@ -71,7 +72,6 @@ func unwrap(rv reflect.Value) reflect.Value {
 
 var (
 	timeType    = reflect.TypeOf(time.Time{})
-	dateType    = reflect.TypeOf(model.Date{})
 	decimalType = reflect.TypeOf(model.Decimal{})
 	errorType   = reflect.TypeOf((*error)(nil)).Elem()
 )
@@ -81,7 +81,7 @@ func formatValue(rv reflect.Value) string {
 	if !rv.IsValid() || (rv.Kind() == reflect.Interface && rv.IsNil()) {
 		return "nil"
 	}
-	if rv.Type() == dateType {
+	if rv.Type() == modeltype.Date {
 		date := rv.Interface().(model.Date)
 		if date.IsZero() {
 			return "nil"

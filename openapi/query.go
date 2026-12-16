@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/angvp/tango/internal/modeltype"
 )
 
 // queryParameters describes the fields of a struct as query parameters. A field
@@ -36,7 +38,7 @@ func queryParameters(sample any, known *schemas) ([]map[string]any, error) {
 		for element.Kind() == reflect.Pointer {
 			element = element.Elem()
 		}
-		if element.Kind() == reflect.Struct && element != timeType && element != dateType && element != decimalType {
+		if element.Kind() == reflect.Struct && element != timeType && element != modeltype.Date && element != decimalType {
 			return nil, fmt.Errorf("%s.%s: a query parameter cannot be a struct", t.Name(), field.Name)
 		}
 		schema, err := known.forQueryType(field.Type)
@@ -57,7 +59,7 @@ func (s *schemas) forQueryType(t reflect.Type) (map[string]any, error) {
 	for base.Kind() == reflect.Pointer {
 		base = base.Elem()
 	}
-	if base == dateType {
+	if base == modeltype.Date {
 		return s.forNonPointer(base)
 	}
 	return s.forType(t)

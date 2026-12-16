@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
 
 var (
 	timeType      = reflect.TypeOf(time.Time{})
-	dateType      = reflect.TypeFor[model.Date]()
 	decimalType   = reflect.TypeFor[model.Decimal]()
 	rawJSONType   = reflect.TypeOf(json.RawMessage(nil))
 	textMarshaler = reflect.TypeOf((*encoding.TextMarshaler)(nil)).Elem()
@@ -50,7 +50,7 @@ func (s *schemas) forType(t reflect.Type) (map[string]any, error) {
 	}
 	// A zero model.Date marshals as null and the decoder reads null back as
 	// the zero Date, so every position that carries a Date allows null.
-	if t == dateType {
+	if t == modeltype.Date {
 		nullable = true
 	}
 	schema, err := s.forNonPointer(t)
@@ -73,7 +73,7 @@ func (s *schemas) forNonPointer(t reflect.Type) (map[string]any, error) {
 	switch {
 	case t == timeType:
 		return map[string]any{"type": "string", "format": "date-time"}, nil
-	case t == dateType:
+	case t == modeltype.Date:
 		return map[string]any{"type": "string", "format": "date"}, nil
 	case t == decimalType:
 		// A Decimal is a JSON string so no client reads it as a float. The

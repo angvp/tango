@@ -15,6 +15,7 @@ import (
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
 
@@ -40,10 +41,6 @@ func humanizeFieldName(name string) string {
 	}
 	return b.String()
 }
-
-// dateType is the Go type of model.Date. Date and time.Time are both structs,
-// so the admin chooses a widget by this type, never by reflect.Kind alone.
-var dateType = reflect.TypeFor[model.Date]()
 
 // setDateFromString parses raw into a model.Date field. An empty value is the
 // zero date. Anything other than an exact YYYY-MM-DD is a dateParseError, so
@@ -94,7 +91,7 @@ func inputTypeForKind(t reflect.Type) string {
 		reflect.Float32, reflect.Float64:
 		return "number"
 	case reflect.Struct:
-		if t == dateType {
+		if t == modeltype.Date {
 			return "date"
 		}
 		if t == decimalType {
@@ -335,7 +332,7 @@ func missingRequiredValue(field model.FieldMeta, value reflect.Value) bool {
 	if field.PrimaryKey || !field.NotNull || !value.IsZero() {
 		return false
 	}
-	return field.ForeignKey != "" || field.Type == reflect.TypeFor[time.Time]() || field.Type == dateType
+	return field.ForeignKey != "" || field.Type == reflect.TypeFor[time.Time]() || field.Type == modeltype.Date
 }
 
 // populateFromForm parses form values into dest's editable fields (skipping
@@ -428,7 +425,7 @@ func setFieldFromString(fieldValue reflect.Value, fieldType reflect.Type, raw st
 		}
 		fieldValue.SetFloat(v)
 	case reflect.Struct:
-		if fieldType == dateType {
+		if fieldType == modeltype.Date {
 			return setDateFromString(fieldValue, raw)
 		}
 		if fieldType == decimalType {

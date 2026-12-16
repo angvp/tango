@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
 
@@ -422,7 +423,7 @@ func coerce(value any, target reflect.Type) (reflect.Value, error) {
 		out.Set(rv)
 		return out, nil
 	}
-	if target == dateType {
+	if target == modeltype.Date {
 		if text, ok := value.(string); ok {
 			date, err := model.ParseDate(text)
 			if err != nil {

@@ -5,21 +5,19 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
-
-// dateType is the Go type of model.Date.
-var dateType = reflect.TypeFor[model.Date]()
 
 // isCalendarType reports whether t is one of the two temporal field types
 // whose zero value means "unset" and whose comparisons follow time order.
 func isCalendarType(t reflect.Type) bool {
-	return t == timeType || t == dateType
+	return t == timeType || t == modeltype.Date
 }
 
 // zeroNoun names the zero value of a calendar field type in messages.
 func zeroNoun(t reflect.Type) string {
-	if t == dateType {
+	if t == modeltype.Date {
 		return "date"
 	}
 	return "time"

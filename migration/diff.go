@@ -11,13 +11,11 @@ import (
 	"time"
 
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
 
 var timeType = reflect.TypeOf(time.Time{})
-
-// dateType is the Go type of model.Date, whose column is a DATE.
-var dateType = reflect.TypeFor[model.Date]()
 
 // decimalType is the Go type of model.Decimal, whose column is a NUMERIC or
 // DECIMAL of the declared precision and scale.
@@ -62,7 +60,7 @@ func sqlType(t reflect.Type) string {
 	switch {
 	case t == timeType:
 		return "timestamp"
-	case t == dateType:
+	case t == modeltype.Date:
 		return "date"
 	case t == decimalType:
 		return "decimal"
