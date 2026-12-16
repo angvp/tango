@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/angvp/tango v0.0.0
+	github.com/angvp/tango v0.12.1
 )
 
 require (
@@ -16,5 +16,3 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
-
-replace github.com/angvp/tango => ../..
