@@ -89,6 +89,9 @@ func (s readySources) CIRuns(context.Context, string) ([]releasecheck.CIRun, err
 	return []releasecheck.CIRun{run}, nil
 }
 func (readySources) PublishedCommit(context.Context, string) (string, error) { return "", nil }
+func (readySources) Adapters(context.Context, string) (string, []releasecheck.Adapter, error) {
+	return "v0.1.0", nil, nil
+}
 func (readySources) CorpusRegistered(context.Context, string, string) (bool, bool, error) {
 	return true, true, nil
 }

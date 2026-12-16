@@ -59,6 +59,9 @@ type Sources interface {
 	// fixture directory dir (such as v0_3_0) exists, and whether it is
 	// listed in the Generators the Generated-file contract tests read.
 	CorpusRegistered(ctx context.Context, commit, dir string) (exists, registered bool, err error)
+	// Adapters returns the release before commit and the modules of their
+	// own that it had, each with its newest tag.
+	Adapters(ctx context.Context, commit string) (previous string, adapters []Adapter, err error)
 }
 
 // CIRun is one CI workflow run and its jobs.
@@ -99,6 +102,9 @@ func Check(ctx context.Context, r Release, s Sources) (string, error) {
 		problems = append(problems, err)
 	}
 	if err := checkCorpus(ctx, r, match, s); err != nil {
+		problems = append(problems, err)
+	}
+	if err := checkAdapters(ctx, r.Commit, s); err != nil {
 		problems = append(problems, err)
 	}
 	if err := checkCI(ctx, r.Commit, s); err != nil {

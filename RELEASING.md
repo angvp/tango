@@ -37,6 +37,8 @@ For version `vX.Y.Z`, with `develop` holding the work and green CI on its latest
 6. **Read the Release job**: the outcomes are in [After the tag](#after-the-tag).
 7. **Check pkg.go.dev** lists the version ([pkg.go.dev](https://pkg.go.dev/github.com/angvp/tango); requesting the page fetches it if it doesn't).
 
+8. **Tag the adapter modules** against the new version, following [Adapter modules](#adapter-modules). `releasecheck` enforces part of this: the next release is refused while a module that this release already had has no tag at all, and it warns about one whose newest tag still requires an older minor version.
+
 Then rebase `develop` onto `main` if they differ:
 
 ```sh

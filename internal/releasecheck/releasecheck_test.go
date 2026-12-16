@@ -41,6 +41,9 @@ type fakeSources struct {
 	// value is a release whose corpus is in place.
 	noCorpus           bool
 	unregisteredCorpus bool
+	// previous and adapters are the previous release and its modules.
+	previous string
+	adapters []Adapter
 }
 
 func (f fakeSources) OnMain(context.Context, string) (bool, error)    { return f.onMain, f.err }
@@ -51,6 +54,10 @@ func (f fakeSources) PublishedCommit(context.Context, string) (string, error) {
 
 func (f fakeSources) CorpusRegistered(context.Context, string, string) (bool, bool, error) {
 	return !f.noCorpus, !f.noCorpus && !f.unregisteredCorpus, f.err
+}
+
+func (f fakeSources) Adapters(context.Context, string) (string, []Adapter, error) {
+	return f.previous, f.adapters, f.err
 }
 
 func greenRun() CIRun {

@@ -84,6 +84,9 @@ func verdict(ctx context.Context, release releasecheck.Release, sources releasec
 	} else {
 		fmt.Fprintf(out, "%s at %s may be released.\n", release.Tag, release.Commit)
 	}
+	for _, warning := range releasecheck.Warnings(ctx, release, sources) {
+		fmt.Fprintf(out, "warning: %s.\n", warning)
+	}
 	if notesPath != "" {
 		if err := os.WriteFile(notesPath, []byte(body+"\n"), 0o644); err != nil {
 			return fmt.Errorf("write the release notes: %w", err)
