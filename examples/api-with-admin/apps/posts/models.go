@@ -16,6 +16,10 @@ type Post struct {
 	AuthorID int64 `tango:"fk=Author"`
 	// Author is loaded only when a query asks for it with Query.Preload. It is
 	// not a column, so it needs no migration.
-	Author    *authors.Author `tango:"belongs_to=AuthorID" json:"author,omitempty"`
-	CreatedAt time.Time
+	Author *authors.Author `tango:"belongs_to=AuthorID" json:"author,omitempty"`
+	// tanGO fills these: created once, updated on every write, and deleted
+	// marks a soft-deleted row that every read then leaves out.
+	CreatedAt time.Time `tango:"created"`
+	UpdatedAt time.Time `tango:"updated"`
+	DeletedAt time.Time `tango:"deleted" json:"-"`
 }

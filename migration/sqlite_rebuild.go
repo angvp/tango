@@ -390,6 +390,28 @@ func dropSQLiteColumn(table, column string) func([]sqliteColumn) ([]sqliteColumn
 	}
 }
 
+// addSQLiteNowColumn appends c, a column with a "now" default, to a rebuild.
+// Existing rows get the current instant, as the default gives a new row.
+func addSQLiteNowColumn(table string, c Column) func([]sqliteColumn) ([]sqliteColumn, error) {
+	return func(columns []sqliteColumn) ([]sqliteColumn, error) {
+		for _, existing := range columns {
+			if existing.name == c.Name {
+				return nil, fmt.Errorf("tango migration: column %q already exists on table %q", c.Name, table)
+			}
+		}
+		expr := nowDefaultSQL(db.SQLite, c.DefaultKind)
+		added := sqliteColumn{
+			name:         c.Name,
+			declType:     columnTypeSQL(db.SQLite, c),
+			notNull:      c.NotNull,
+			defaultValue: sql.NullString{String: expr, Valid: true},
+			references:   c.References,
+			source:       expr,
+		}
+		return append(slices.Clone(columns), added), nil
+	}
+}
+
 var (
 	sqliteNumericDefault = regexp.MustCompile(`^[+-]?(0[xX][0-9a-fA-F]+|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)$`)
 	sqliteKeywordDefault = regexp.MustCompile(`(?i)^(NULL|TRUE|FALSE|CURRENT_TIME|CURRENT_DATE|CURRENT_TIMESTAMP)$`)

@@ -170,6 +170,7 @@ var spanish = map[string]string{
 	"admin.list.filter_too_many":                "%s tiene demasiados valores para listarlos (más de %d).",
 	"admin.list.search_label":                   "Buscar",
 	"admin.list.search_placeholder":             "Buscar %s…",
+	"admin.list.trash":                          "Papelera",
 	"admin.login.invalid":                       "Usuario o contraseña no válidos.",
 	"admin.login.page_title":                    "Iniciar sesión",
 	"admin.login.password":                      "Contraseña",

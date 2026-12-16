@@ -56,6 +56,11 @@ func applyStep(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, step Step
 		if dialect == db.MySQL {
 			return mysqlAddColumn(ctx, sqlDB, s)
 		}
+		if dialect == db.SQLite && isNowKind(s.Column.DefaultKind) {
+			// SQLite refuses a non-constant default in ADD COLUMN, so the
+			// table is rebuilt with the new column and its default.
+			return rebuildSQLiteTable(ctx, sqlDB, s.Table, addSQLiteNowColumn(s.Table, s.Column), nil)
+		}
 		return exec(ctx, sqlDB, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", quote(dialect, s.Table), addColumnDefSQL(dialect, s.Column)))
 	case DropColumn:
 		if err := refuseDropOfIndexedColumn(ctx, sqlDB, dialect, s.Table, s.Column); err != nil {

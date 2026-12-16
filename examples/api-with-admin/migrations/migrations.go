@@ -49,4 +49,16 @@ var Migrations = []migration.Migration{
 			migration.DropColumn{Table: "admin_user", Column: "is_superuser"},
 		},
 	},
+	{App: "posts", Name: "0006_post_lifecycle", Reversible: true,
+		Up: []migration.Step{
+			migration.AlterColumnDefault{Table: "post", Column: "created_at", DefaultKind: "now", DefaultValue: ""},
+			migration.AddColumn{Table: "post", Column: migration.Column{Name: "updated_at", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: false, DefaultKind: "now", DefaultValue: ""}},
+			migration.AddColumn{Table: "post", Column: migration.Column{Name: "deleted_at", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: false}},
+		},
+		Down: []migration.Step{
+			migration.DropColumn{Table: "post", Column: "deleted_at"},
+			migration.DropColumn{Table: "post", Column: "updated_at"},
+			migration.AlterColumnDefault{Table: "post", Column: "created_at"},
+		},
+	},
 }

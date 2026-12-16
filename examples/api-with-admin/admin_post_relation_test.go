@@ -87,7 +87,8 @@ func TestPostAdminShowsNoAuthorRelationField(t *testing.T) {
 	if got := changelistColumns(list); !slices.Equal(got, wantColumns) {
 		t.Errorf("changelist columns = %q, want %q", got, wantColumns)
 	}
-	wantFields := []string{"Title", "Body", "AuthorID", "CreatedAt"}
+	// CreatedAt, UpdatedAt and DeletedAt are tanGO's, so the form omits them.
+	wantFields := []string{"Title", "Body", "AuthorID"}
 	if got := formFields(form); !slices.Equal(got, wantFields) {
 		t.Errorf("form fields = %q, want %q", got, wantFields)
 	}

@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- **SQLite: `AddColumn` with a `"now"` default works on a table that already exists.** SQLite refuses a non-constant default in `ALTER TABLE ADD COLUMN` ("Cannot add a column with non-constant default"), so the step now rebuilds the table with the new column, and existing rows get the current instant. A migration that adds `updated_at` to a model's existing table with the `updated` tag no longer fails.
+
 ## [0.12.1] - 2026-12-14
 
 ### Changed
