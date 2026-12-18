@@ -21,6 +21,7 @@ examples="
 	examples/board
 	examples/existing-postgres
 	examples/notes-starter
+	examples/realtime-chat
 	examples/reusable-greetings-host
 	examples/shop
 	examples/spa-accounts

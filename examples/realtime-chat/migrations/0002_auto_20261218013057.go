@@ -1,0 +1,15 @@
+package migrations
+
+import "github.com/angvp/tango/migration"
+
+// tango:migration-json [{"app":"tasks","name":"0002_auto_20261218013057","up":[{"kind":"CreateTableV2","table":"task_record","columns":[{"Name":"id","Type":"integer","PrimaryKey":true,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"kind","Type":"varchar","Length":100,"PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"payload","Type":"text","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"run_at","Type":"timestamp","PrimaryKey":false,"Unique":false,"Indexed":true,"References":"","Default":""},{"Name":"attempts","Type":"integer","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"locked_until","Type":"timestamp","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"claim","Type":"varchar","Length":32,"PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"dead_at","Type":"timestamp","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"last_error","Type":"text","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""},{"Name":"unique_key","Type":"varchar","Length":64,"PrimaryKey":false,"Unique":true,"Indexed":false,"References":"","Default":""},{"Name":"created_at","Type":"timestamp","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":"","DefaultKind":"now"}],"def":{"Name":"","Type":"","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""}}],"down":[{"kind":"DropTable","table":"task_record","def":{"Name":"","Type":"","PrimaryKey":false,"Unique":false,"Indexed":false,"References":"","Default":""}}],"reversible":true}]
+var M0002Auto20261218013057 = []migration.Migration{
+	{App: "tasks", Name: "0002_auto_20261218013057", Reversible: true,
+		Up: []migration.Step{
+			migration.CreateTable{Table: "task_record", Columns: []migration.Column{{Name: "id", Type: "integer", PrimaryKey: true, Unique: false, Indexed: false}, {Name: "kind", Type: "varchar", Length: 100, PrimaryKey: false, Unique: false, Indexed: false}, {Name: "payload", Type: "text", PrimaryKey: false, Unique: false, Indexed: false}, {Name: "run_at", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: true}, {Name: "attempts", Type: "integer", PrimaryKey: false, Unique: false, Indexed: false}, {Name: "locked_until", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: false}, {Name: "claim", Type: "varchar", Length: 32, PrimaryKey: false, Unique: false, Indexed: false}, {Name: "dead_at", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: false}, {Name: "last_error", Type: "text", PrimaryKey: false, Unique: false, Indexed: false}, {Name: "unique_key", Type: "varchar", Length: 64, PrimaryKey: false, Unique: true, Indexed: false}, {Name: "created_at", Type: "timestamp", PrimaryKey: false, Unique: false, Indexed: false, DefaultKind: "now", DefaultValue: ""}}},
+		},
+		Down: []migration.Step{
+			migration.DropTable{Table: "task_record"},
+		},
+	},
+}

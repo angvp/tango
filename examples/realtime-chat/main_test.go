@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -49,32 +48,9 @@ func readFrame(t *testing.T, conn *ws.Conn) frame {
 }
 
 func TestChatBroadcastIdleTimerAndReconnect(t *testing.T) {
-	jwtService, err := newJWTService()
-	if err != nil {
-		t.Fatalf("newJWTService: %v", err)
-	}
-	hub, err := newChatHub()
-	if err != nil {
-		t.Fatalf("newChatHub: %v", err)
-	}
-	defer func() { _ = hub.Close(context.Background()) }()
-
-	handler, err := buildHandler(hub, jwtService)
-	if err != nil {
-		t.Fatalf("buildHandler: %v", err)
-	}
-	server := httptest.NewServer(handler)
-	defer server.Close()
-	base := toWSURL(server.URL)
-
-	aliceToken, err := jwtService.Issue("alice", time.Minute)
-	if err != nil {
-		t.Fatalf("issue alice token: %v", err)
-	}
-	bobToken, err := jwtService.Issue("bob", time.Minute)
-	if err != nil {
-		t.Fatalf("issue bob token: %v", err)
-	}
+	app := newTestApp(t, testWindows)
+	base := app.base
+	aliceToken, bobToken := app.token("alice"), app.token("bob")
 
 	alice, _, err := ws.Dial(context.Background(), base+"/rooms/r1/ws?token="+aliceToken, nil)
 	if err != nil {
@@ -131,24 +107,9 @@ func TestChatBroadcastIdleTimerAndReconnect(t *testing.T) {
 }
 
 func TestUnauthenticatedConnectionIsRejected(t *testing.T) {
-	jwtService, err := newJWTService()
-	if err != nil {
-		t.Fatalf("newJWTService: %v", err)
-	}
-	hub, err := newChatHub()
-	if err != nil {
-		t.Fatalf("newChatHub: %v", err)
-	}
-	defer func() { _ = hub.Close(context.Background()) }()
+	app := newTestApp(t, testWindows)
 
-	handler, err := buildHandler(hub, jwtService)
-	if err != nil {
-		t.Fatalf("buildHandler: %v", err)
-	}
-	server := httptest.NewServer(handler)
-	defer server.Close()
-
-	_, resp, err := ws.Dial(context.Background(), toWSURL(server.URL)+"/rooms/r1/ws", nil)
+	_, resp, err := ws.Dial(context.Background(), app.base+"/rooms/r1/ws", nil)
 	if err == nil {
 		t.Fatal("expected dial without a token to fail")
 	}
