@@ -95,7 +95,7 @@ taskadmin.Register(registry, store) // before admin.New, after the apps that dec
 
 This adds a staff-only page at `/admin/tasks/`, listed in the sidebar. It shows the dead Tasks with their kind, attempts, time of death, last error and payload, and a Requeue and a Delete button for each. A second table lists the waiting Tasks whose kind this application does not declare, such as the Tasks of a kind you removed: another process may run them, and if none does they wait for ever, so the page lets you delete them. Every form needs the admin's CSRF token; each table shows at most 100 rows; payloads, errors and kinds are escaped, and a payload longer than 1000 bytes is cut.
 
-The payload is stored as it was enqueued, so staff see what the Task holds: for `accounts.WithTasks` that is an address and an account id, never a token. Staff can already read accounts in the admin.
+The payload is stored as it was enqueued, so staff see what the Task holds: for `accounts.WithTasks` that is an address (a reset) or an account id (a verification), never a token. Anyone who can sign in to the admin can read it, so register the page only where they may.
 
 ## Mail that survives a restart
 
@@ -106,6 +106,8 @@ err := tasks.EnqueueMail(ctx, tx, mail.Message{From: from, To: to, Subject: "You
 ```
 
 The worker sends the stored message through `sender`. A failure `mail.Temporary` calls temporary (a dropped connection, a timeout, an SMTP 4xx reply) is retried like any other. Anything else goes to dead-letter at once: an SMTP 5xx refusal, an invalid message and any error `Temporary` cannot classify. A `Sender` of your own should return errors that say which they are; see [retrying a failed send](mail.md#retrying-a-failed-send). The error kept with a dead Task has the recipient and the body removed.
+
+`EnqueueMail` without `tasks.WithMail` in some process that runs Tasks stores a Task nobody claims: it waits, and shows under the admin page's unhandled Tasks.
 
 The whole message, body and attachments, sits in your database, so queue only mail without a secret: a password-reset link is made by a kind of your own when it runs, as `accounts` does. `tasks.WithMail` takes the same options as `tasks.Define` (`Timeout`, `MaxAttempts`, `Backoff`).
 

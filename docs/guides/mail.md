@@ -107,7 +107,7 @@ err := sender.Send(ctx, mail.Message{
 
 A network error from the standard library (`net.Error`) is judged by tanGO, whatever its own deprecated `Temporary` method says, and an `io.EOF` or `io.ErrUnexpectedEOF` in the chain counts as a dropped connection. Any other error with a `Temporary() bool` method decides for itself, found through wrapping, so a `Sender` of your own can classify its errors. A joined error is temporary only when every part is.
 
-`Send` itself does not retry. To have the send queued, kept across a restart and retried by that rule, use [durable tasks](tasks.md#mail-that-survives-a-restart) (experimental). A retry loop of your own looks like this:
+`Send` itself does not retry. A `Sender` of your own whose errors are not classified (no `Temporary() bool`, no `net.Error`) is never retried by durable tasks: its first failure goes to dead-letter. To have the send queued, kept across a restart and retried by that rule, use [durable tasks](tasks.md#mail-that-survives-a-restart) (experimental). A retry loop of your own looks like this:
 
 ```go
 func sendWithRetry(ctx context.Context, sender mail.Sender, message mail.Message) error {
