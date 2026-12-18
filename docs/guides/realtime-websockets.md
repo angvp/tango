@@ -110,6 +110,40 @@ A pattern is a host, optionally with a scheme, and `*` may stand in for part of 
 
 `Leave` is called exactly once, with a fresh bounded background context, in both places the connection can end: after the read loop returns normally, and after a failed `Join`. The latter exists because `Join` has no rollback (see above) — an `EventJoin` handler error can leave membership installed even though `View` is about to close the socket, so `View` always calls `Leave` before closing it. If `Join` failed before membership existed (e.g. a `Snapshot` error), that `Leave` is simply a safe, idempotent no-op.
 
+### Authenticating with the request's `Context`
+
+`View` takes an `Authenticate` that sees only the `*http.Request`, which is enough for a token in a header or a query string. An identity that needs the rest of the request, such as an `accounts` session looked up with `accounts.CurrentAccount(ctx, store, cookieName)`, uses `ViewContext`, whose function receives the `*tango.Context`:
+
+```go
+view := realtimews.ViewContext(hub, func(ctx *tango.Context) (realtime.Principal, error) {
+    account, ok, err := accounts.CurrentAccount(ctx, store, accounts.DefaultSessionCookieName)
+    if err != nil || !ok {
+        return realtime.Principal{}, errors.New("not signed in")
+    }
+    return realtime.Principal{UserID: strconv.FormatInt(account.ID, 10)}, nil
+}, roomID)
+```
+
+It runs at the same point, before the upgrade, and any error answers 401. `View` is `ViewContext` over `ctx.Request()`.
+
+### Connections that vanish: `WithPing`
+
+A client that disappears without closing, a phone that lost its network or a dropped route, is not noticed until the operating system gives up on the TCP connection. Until then the room counts that person as connected, which matters to an app that decides from who is connected, such as one that mails what a person missed. `WithPing(interval, timeout)` pings each connection every `interval` and closes the ones that do not answer within `timeout`, so their `Leave` runs:
+
+```go
+realtimews.View(hub, authenticate, roomID, realtimews.WithPing(30*time.Second, 10*time.Second))
+```
+
+It is off by default. Both values must be positive with `timeout` shorter than `interval`, or both zero; otherwise `View` panics when the application starts. A client answers pings only while it is reading from the socket, which a browser always does and a Go client must keep a read loop for.
+
+### Capping connections: `WithMaxConnections`
+
+`WithMaxConnections(n)` refuses the connection past `n` with `503` and a `Retry-After` header before the upgrade, and frees a slot when a connection ends for any reason. Zero is no limit. The count belongs to that view in that process: two views, or two instances behind a balancer, each count their own, as the rooms do. Authentication runs first, so a visitor who may not connect still gets 401.
+
+### Closing on shutdown
+
+When `Hub.Close` shuts the rooms down, a `Peer` that also implements `realtime.GoingAwayer` (`GoingAway() error`) is closed through it, and the WebSocket adapter sends close code 1001 ("going away"). A `Peer` without the method is closed with `Close()` as before, and a close for a full queue or a normal leave never uses it. Whether a client treats 1001 differently from a normal close depends on the client.
+
 ## Sequenced frames
 
 A `Logic` can opt its room in to per-connection sequence numbers by also implementing `Framer`:
@@ -171,5 +205,6 @@ What this means in practice:
 - No persistence or replay of room state across a restart or past a room's eviction.
 - No automatic game rules, bot AI, or matchmaking — `Logic` is entirely host-written.
 - No configurable backpressure policy beyond "close the slow peer."
+- Presence is per process: `WithPing` keeps it honest about dead connections, but it cannot span instances.
 
 See [limitations](../limitations.md) for the full list and the numeric defaults.
