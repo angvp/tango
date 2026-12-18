@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/angvp/tango/internal/migrationsource"
 	"io"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ func TestReleasedGeneratorHeadersReadBack(t *testing.T) {
 		t.Run(gen.Dir, func(t *testing.T) {
 			fixture := filepath.Join("..", "migrationcompat", gen.Dir)
 
-			decoded, err := loadMigrations(fixture)
+			decoded, err := migrationsource.Load(fixture)
 			if err != nil {
 				t.Fatalf("read headers: %v", err)
 			}
@@ -85,7 +86,7 @@ func TestRegeneratingReleasedCorporaIsByteIdentical(t *testing.T) {
 					t.Fatalf("%s: %v", file, err)
 				}
 				out := filepath.Join(t.TempDir(), filepath.Base(file))
-				if err := writeMigrationFile(out, migrationVarName(stem), decoded); err != nil {
+				if err := migrationsource.WriteFile(out, migrationsource.VarName(stem), decoded); err != nil {
 					t.Fatalf("%s: %v", file, err)
 				}
 				regenerated, err := os.ReadFile(out)
@@ -101,10 +102,9 @@ func TestRegeneratingReleasedCorporaIsByteIdentical(t *testing.T) {
 }
 
 func decodeFile(content []byte) ([]migration.Migration, error) {
-	for _, line := range strings.Split(string(content), "\n") {
-		if strings.HasPrefix(line, migrationJSONPrefix) {
-			return decodeMigrations([]byte(strings.TrimPrefix(line, migrationJSONPrefix)))
-		}
+	decoded, err := migrationsource.DecodeFile(content)
+	if err == nil && decoded == nil {
+		return nil, errors.New("no migration-json header")
 	}
-	return nil, errors.New("no migration-json header")
+	return decoded, err
 }

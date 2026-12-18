@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/angvp/tango/internal/migrationsource"
 	"io"
 	"io/fs"
 	"os"
@@ -20,7 +21,7 @@ import (
 func plantMigration(t *testing.T, dir string, filename string, m migration.Migration) {
 	t.Helper()
 	path := filepath.Join(dir, "migrations", filename)
-	if err := writeMigrationFile(path, migrationVarName(m.Name), []migration.Migration{m}); err != nil {
+	if err := migrationsource.WriteFile(path, migrationsource.VarName(m.Name), []migration.Migration{m}); err != nil {
 		t.Fatalf("planting %s: %v", filename, err)
 	}
 }
@@ -31,7 +32,7 @@ func plantMigration(t *testing.T, dir string, filename string, m migration.Migra
 // only its metadata.
 func syncAggregate(t *testing.T, dir string) {
 	t.Helper()
-	if err := regenerateMigrationsAggregate(dir); err != nil {
+	if err := migrationsource.RegenerateAggregate(dir); err != nil {
 		t.Fatalf("syncing aggregate: %v", err)
 	}
 }
@@ -60,7 +61,7 @@ func widgetWithNote() []migration.Model {
 // so a test can reference the name the generator actually chose.
 func loadedNames(t *testing.T, dir string) []string {
 	t.Helper()
-	existing, err := loadMigrations(dir)
+	existing, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}

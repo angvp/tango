@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/angvp/tango/internal/migrationsource"
 	"io"
 	"os"
 	"os/exec"
@@ -500,7 +501,7 @@ func TestMakeMigrationsExplicitNameAppliesToEveryApp(t *testing.T) {
 		}
 	}
 
-	migrations, err := loadMigrations(dir)
+	migrations, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
@@ -533,7 +534,7 @@ func TestWriteMigrationFileRefusesToOverwrite(t *testing.T) {
 		t.Fatalf("seed file: %v", err)
 	}
 
-	err := writeMigrationFile(filename, "M0001Named", []migration.Migration{{App: "users", Name: "0001_named"}})
+	err := migrationsource.WriteFile(filename, "M0001Named", []migration.Migration{{App: "users", Name: "0001_named"}})
 	if err == nil || !strings.Contains(err.Error(), "refusing to overwrite") {
 		t.Fatalf("error = %v, want no-overwrite error", err)
 	}
@@ -656,7 +657,7 @@ func TestMakeMigrationsRunFailures(t *testing.T) {
 				if err := os.MkdirAll(migrationsDir, 0o755); err != nil {
 					t.Fatalf("mkdir migrations: %v", err)
 				}
-				corrupted := migrationJSONPrefix + `[{"app":"users","name":"0001_auto","up":[{"kind":"Bogus"}],"down":[],"reversible":true}]` + "\n"
+				corrupted := migrationsource.JSONPrefix + `[{"app":"users","name":"0001_auto","up":[{"kind":"Bogus"}],"down":[],"reversible":true}]` + "\n"
 				if err := os.WriteFile(filepath.Join(migrationsDir, "0001_auto.go"), []byte(corrupted), 0o644); err != nil {
 					t.Fatalf("write corrupted migration: %v", err)
 				}
@@ -664,7 +665,7 @@ func TestMakeMigrationsRunFailures(t *testing.T) {
 			wantCode:   1,
 			wantStderr: "unknown migration step kind",
 			postCheck: func(t *testing.T, dir string) {
-				if err := regenerateMigrationsAggregate(dir); err == nil || !strings.Contains(err.Error(), "unknown migration step kind") {
+				if err := migrationsource.RegenerateAggregate(dir); err == nil || !strings.Contains(err.Error(), "unknown migration step kind") {
 					t.Fatalf("regenerateMigrationsAggregate error = %v, want unknown-step-kind error", err)
 				}
 			},
@@ -683,7 +684,7 @@ func TestMakeMigrationsRunFailures(t *testing.T) {
 				if err := os.MkdirAll(migrationsDir, 0o755); err != nil {
 					t.Fatalf("mkdir migrations: %v", err)
 				}
-				invalid := migrationJSONPrefix + `[{"app":"users","name":"0001_auto","up":[{"kind":"DropTable","table":"user"}],"down":[],"reversible":true}]` + "\n"
+				invalid := migrationsource.JSONPrefix + `[{"app":"users","name":"0001_auto","up":[{"kind":"DropTable","table":"user"}],"down":[],"reversible":true}]` + "\n"
 				if err := os.WriteFile(filepath.Join(migrationsDir, "0001_auto.go"), []byte(invalid), 0o644); err != nil {
 					t.Fatalf("write invalid migration: %v", err)
 				}
@@ -768,7 +769,7 @@ func TestMigrationHelpersPropagateFilesystemErrors(t *testing.T) {
 			name: "loadMigrations fails on malformed glob pattern",
 			skip: func(t *testing.T) bool { return runtime.GOOS == "windows" },
 			call: func(t *testing.T, dir string) error {
-				_, err := loadMigrations(filepath.Join(dir, "weird[project"))
+				_, err := migrationsource.Load(filepath.Join(dir, "weird[project"))
 				return err
 			},
 		},
@@ -790,7 +791,7 @@ func TestMigrationHelpersPropagateFilesystemErrors(t *testing.T) {
 				t.Cleanup(func() { _ = os.Chmod(filename, 0o644) })
 			},
 			call: func(t *testing.T, dir string) error {
-				_, err := loadMigrations(dir)
+				_, err := migrationsource.Load(dir)
 				return err
 			},
 		},
@@ -801,13 +802,13 @@ func TestMigrationHelpersPropagateFilesystemErrors(t *testing.T) {
 				if err := os.MkdirAll(migrationsDir, 0o755); err != nil {
 					t.Fatalf("mkdir migrations: %v", err)
 				}
-				corrupted := migrationJSONPrefix + `not valid json` + "\n"
+				corrupted := migrationsource.JSONPrefix + `not valid json` + "\n"
 				if err := os.WriteFile(filepath.Join(migrationsDir, "0001_auto.go"), []byte(corrupted), 0o644); err != nil {
 					t.Fatalf("write corrupted migration: %v", err)
 				}
 			},
 			call: func(t *testing.T, dir string) error {
-				_, err := loadMigrations(dir)
+				_, err := migrationsource.Load(dir)
 				return err
 			},
 		},
@@ -822,13 +823,13 @@ func TestMigrationHelpersPropagateFilesystemErrors(t *testing.T) {
 				if err := os.MkdirAll(migrationsDir, 0o755); err != nil {
 					t.Fatalf("mkdir migrations: %v", err)
 				}
-				corrupted := migrationJSONPrefix + `[{"app":"users","name":"0001_auto","up":[],"down":[{"kind":"Bogus"}],"reversible":true}]` + "\n"
+				corrupted := migrationsource.JSONPrefix + `[{"app":"users","name":"0001_auto","up":[],"down":[{"kind":"Bogus"}],"reversible":true}]` + "\n"
 				if err := os.WriteFile(filepath.Join(migrationsDir, "0001_auto.go"), []byte(corrupted), 0o644); err != nil {
 					t.Fatalf("write corrupted migration: %v", err)
 				}
 			},
 			call: func(t *testing.T, dir string) error {
-				_, err := loadMigrations(dir)
+				_, err := migrationsource.Load(dir)
 				return err
 			},
 			wantErrContains: "unknown migration step kind",
@@ -897,7 +898,7 @@ func TestMigrationHelpersPropagateFilesystemErrors(t *testing.T) {
 			name: "writeMigrationFile fails when parent directory is missing",
 			call: func(t *testing.T, dir string) error {
 				filename := filepath.Join(dir, "does-not-exist", "0001_named.go")
-				return writeMigrationFile(filename, "M0001Named", []migration.Migration{{App: "users", Name: "0001_named"}})
+				return migrationsource.WriteFile(filename, "M0001Named", []migration.Migration{{App: "users", Name: "0001_named"}})
 			},
 			wantErrNotContains: "already exists",
 		},
@@ -979,7 +980,7 @@ func TestMakeMigrationsGeneratesUniqueAndIndexStepsAcrossRuns(t *testing.T) {
 	// The round trip through loadMigrations (used by both the next
 	// makemigrations run and regenerateMigrationsAggregate) must also decode
 	// these step kinds back correctly.
-	migrations, err := loadMigrations(dir)
+	migrations, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}

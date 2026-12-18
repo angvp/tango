@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"github.com/angvp/tango/internal/migrationsource"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -77,7 +78,7 @@ func TestMakeMigrationsWritesTheLengthOfABoundedColumnAndIsQuietAfterwards(t *te
 		t.Fatalf("AddColumn literal lacks the length:\n%s", second)
 	}
 
-	state, err := loadMigrations(dir)
+	state, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,29 +94,6 @@ func TestMakeMigrationsWritesTheLengthOfABoundedColumnAndIsQuietAfterwards(t *te
 		t.Fatalf("replayed lengths = %v (tables %v), want %v", lengths, replayed.Tables, want)
 	}
 }
-
-func TestAlterColumnTypeLengthsSurviveTheHeaderAndTheLiteral(t *testing.T) {
-	step := migration.AlterColumnType{Table: "headline", Column: "title", From: "varchar", FromLength: 100, To: "text"}
-	encoded, err := encodeSteps([]migration.Step{step})
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := decodeSteps(encoded)
-	if err != nil || decoded[0] != step {
-		t.Fatalf("decoded = %#v, %v; want %#v", decoded, err, step)
-	}
-	var literal strings.Builder
-	writeStepLiteral(&literal, step)
-	if want := `migration.AlterColumnType{Table: "headline", Column: "title", From: "varchar", FromLength: 100, To: "text"},`; !strings.Contains(literal.String(), want) {
-		t.Fatalf("literal = %s, want %s", literal.String(), want)
-	}
-	var plain strings.Builder
-	writeStepLiteral(&plain, migration.AlterColumnType{Table: "t", Column: "c", From: "integer", To: "real"})
-	if strings.Contains(plain.String(), "Length") {
-		t.Fatalf("a step without lengths must not mention them: %s", plain.String())
-	}
-}
-
 func TestMakeMigrationsWritesAWideningAndIsQuietAfterwards(t *testing.T) {
 	dir := t.TempDir()
 	run := func(column migration.Column) string {

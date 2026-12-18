@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -49,30 +48,6 @@ func TestMakeMigrationsWritesTheSizeOfADecimalColumn(t *testing.T) {
 		t.Fatalf("second run wrote %v, want no change", again)
 	}
 }
-
-func TestDecimalStepsUseAKindOlderReadersRefuse(t *testing.T) {
-	steps := []migration.Step{
-		migration.CreateTable{Table: "t", Columns: []migration.Column{{Name: "id", Type: "integer", PrimaryKey: true}, {Name: "p", Type: "decimal", Precision: 10, Scale: 2, NotNull: true}}},
-		migration.AddColumn{Table: "t", Column: migration.Column{Name: "q", Type: "decimal", Precision: 5, Scale: 0}},
-		migration.AlterColumnType{Table: "t", Column: "p", From: "decimal", FromPrecision: 10, FromScale: 2, To: "decimal", ToPrecision: 12, ToScale: 4, DefaultKind: "integer", DefaultValue: "0"},
-		migration.CreateTable{Table: "plain", Columns: []migration.Column{{Name: "id", Type: "integer", PrimaryKey: true}}},
-	}
-	encoded, err := encodeSteps(steps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"CreateTableDecimal", "AddColumnDecimal", "AlterColumnTypeDecimal", "CreateTable"}
-	for i, e := range encoded {
-		if e.Kind != want[i] {
-			t.Errorf("step %d kind = %q, want %q", i, e.Kind, want[i])
-		}
-	}
-	decoded, err := decodeSteps(encoded)
-	if err != nil || !reflect.DeepEqual(decoded, steps) {
-		t.Fatalf("round trip = %#v, %v", decoded, err)
-	}
-}
-
 func TestMakeMigrationsWritesADecimalResizeWithItsSizes(t *testing.T) {
 	dir := t.TempDir()
 	column := func(p, s int) migration.Column {

@@ -1,4 +1,4 @@
-package cli
+package migrationsource
 
 import (
 	"encoding/json"

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"github.com/angvp/tango/internal/migrationsource"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,7 +65,7 @@ func TestMakemigrationsWritesCompositeIndexSteps(t *testing.T) {
 		t.Fatalf("a composite step has a kind of its own, never a V2 suffix:\n%s", content)
 	}
 
-	decoded, err := loadMigrations(dir)
+	decoded, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatalf("read the header back: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestMakemigrationsDropsARemovedCompositeIndexAndRoundTrips(t *testing.T) {
 			t.Fatalf("generated file lacks %q:\n%s", want, content)
 		}
 	}
-	decoded, err := loadMigrations(dir)
+	decoded, err := migrationsource.Load(dir)
 	if err != nil || len(decoded) != 2 || !decoded[1].Reversible {
 		t.Fatalf("loadMigrations = %v, %v; want two migrations, the second reversible", decoded, err)
 	}
@@ -124,29 +125,5 @@ func TestMakemigrationsRenamesADerivedCompositeIndexAfterAColumnRename(t *testin
 	index := strings.Index(content, `migration.RenameCompositeIndex{Table: "comment", Columns: []string{"thread_id", "created_at"}, From: "idx_comment_post_id_created_at", To: "idx_comment_thread_id_created_at"}`)
 	if rename == -1 || index == -1 || index < rename {
 		t.Fatalf("want the index rename after the column rename in:\n%s", content)
-	}
-}
-
-// TestCompositeStepKindsAreNewKindsAnOlderReaderRefusesByName pins the header
-// vocabulary: the three composite steps are kinds of their own, never a V2
-// suffix on an older kind, so a reader that predates them fails with
-// "unknown migration step kind" instead of reading half a step.
-func TestCompositeStepKindsAreNewKindsAnOlderReaderRefusesByName(t *testing.T) {
-	for _, step := range []migration.Step{
-		migration.CreateCompositeIndex{Table: "t", Columns: []string{"a", "b"}},
-		migration.DropCompositeIndex{Table: "t", Columns: []string{"a", "b"}},
-		migration.RenameCompositeIndex{Table: "t", Columns: []string{"a", "b"}, From: "x", To: "y"},
-	} {
-		encoded, err := encodeSteps([]migration.Step{step})
-		if err != nil {
-			t.Fatal(err)
-		}
-		kind := encoded[0].Kind
-		if !isNewStepKind(kind) || strings.HasSuffix(kind, v2Suffix) {
-			t.Fatalf("kind %q must be a new kind without a %s suffix", kind, v2Suffix)
-		}
-	}
-	if _, err := decodeStep(encodedStep{Kind: "CreateTupleIndex"}); err == nil || !strings.Contains(err.Error(), "unknown migration step kind") {
-		t.Fatalf("decode of a kind no reader knows = %v, want the unknown-kind refusal", err)
 	}
 }

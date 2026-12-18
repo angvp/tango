@@ -32,6 +32,7 @@ sqlite-only ./internal/clientip/clientiptest
 sqlite-only ./internal/i18nbridge
 sqlite-only ./internal/lifecycle
 sqlite-only ./internal/mailredact
+sqlite-only ./internal/migrationsource  # reads and writes generated migration files; no database
 sensitive ./internal/migrationcompat
 sensitive ./internal/migrationcompat/unreleased/migrations
 sensitive ./internal/migrationcompat/v0_0_1/migrations

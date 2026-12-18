@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"github.com/angvp/tango/internal/migrationsource"
 	"io"
 	"os"
 	"path/filepath"
@@ -42,7 +43,7 @@ func TestAccountsMailSchemaIsAnAdditiveUpgrade(t *testing.T) {
 			t.Fatalf("makemigrations %d exit code = %d: %s", i+1, code, stderr.String())
 		}
 	}
-	migrations, err := loadMigrations(dir)
+	migrations, err := migrationsource.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestAccountsMailSchemaIsAnAdditiveUpgrade(t *testing.T) {
 	if code := Run(context.Background(), []string{"makemigrations"}, dir, &stdout, io.Discard, rawDumpRunner{output: after}); code != 0 {
 		t.Fatalf("third makemigrations exit code = %d", code)
 	}
-	if again, _ := loadMigrations(dir); len(again) != 2 {
+	if again, _ := migrationsource.Load(dir); len(again) != 2 {
 		t.Fatalf("a third makemigrations generated more: %d migrations", len(again))
 	}
 }
