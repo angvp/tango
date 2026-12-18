@@ -6,6 +6,7 @@ package websocket
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -43,6 +44,8 @@ type AuthenticateContext func(*tango.Context) (realtime.Principal, error)
 // passed to it.
 type viewConfig struct {
 	acceptOptions *ws.AcceptOptions
+	pingInterval  time.Duration
+	pingTimeout   time.Duration
 }
 
 // ViewOption configures View.
@@ -77,6 +80,60 @@ func WithInsecureSkipVerify() ViewOption {
 	return func(c *viewConfig) {
 		c.acceptOptions = ensureAcceptOptions(c.acceptOptions)
 		c.acceptOptions.InsecureSkipVerify = true
+	}
+}
+
+// WithPing makes the view ping each connection every interval and close the
+// ones that do not answer within timeout. Without it a client that vanishes
+// without closing, a phone that lost its network or a dropped route, is not
+// noticed until the operating system gives up on the TCP connection, so the
+// room goes on counting it as connected. Closing it runs the connection's
+// Leave as for any other close.
+//
+// It is off by default, and a zero interval and timeout mean off. Otherwise
+// both must be positive and timeout shorter than interval; View panics when
+// it is built with anything else. 30 seconds and 10 seconds suit an app that
+// decides something from who is connected. The client's library answers pings
+// by itself, but only while it is reading from the socket.
+func WithPing(interval, timeout time.Duration) ViewOption {
+	return func(c *viewConfig) {
+		c.pingInterval, c.pingTimeout = interval, timeout
+	}
+}
+
+// validate panics on a ping setting that cannot work: it is a mistake in the
+// code that builds the view, found when the application starts.
+func (c viewConfig) validate() {
+	if c.pingInterval == 0 && c.pingTimeout == 0 {
+		return
+	}
+	if c.pingInterval <= 0 || c.pingTimeout <= 0 || c.pingTimeout >= c.pingInterval {
+		panic(fmt.Sprintf("realtime/websocket: WithPing(%s, %s): interval and timeout must be positive and timeout shorter than interval, or both zero", c.pingInterval, c.pingTimeout))
+	}
+}
+
+// keepAlive pings conn every interval until ctx ends, and closes it when a
+// ping is not answered within timeout, which ends the read loop.
+func keepAlive(ctx context.Context, conn *ws.Conn, interval, timeout time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		pingCtx, cancel := context.WithTimeout(ctx, timeout)
+		err := conn.Ping(pingCtx)
+		cancel()
+		if err != nil {
+			if ctx.Err() == nil {
+				// The peer does not answer, so a close handshake would only
+				// wait for it: drop the connection at once.
+				_ = conn.CloseNow()
+			}
+			return
+		}
 	}
 }
 
@@ -124,6 +181,7 @@ func ViewContext(coordinator realtime.Coordinator, authenticate AuthenticateCont
 	for _, opt := range opts {
 		opt(&config)
 	}
+	config.validate()
 
 	return func(ctx *tango.Context) error {
 		principal, err := authenticate(ctx)
@@ -158,6 +216,11 @@ func ViewContext(coordinator realtime.Coordinator, authenticate AuthenticateCont
 			return nil
 		}
 
+		if config.pingInterval > 0 {
+			pingCtx, stopPing := context.WithCancel(ctx.Context())
+			defer stopPing()
+			go keepAlive(pingCtx, conn, config.pingInterval, config.pingTimeout)
+		}
 		readLoop(ctx.Context(), coordinator, room, principal, peer, conn)
 
 		bestEffortLeave(coordinator, room, principal, peer)
