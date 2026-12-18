@@ -54,6 +54,7 @@ sensitive ./internal/migrationcompat/v0_11_1/migrations
 sensitive ./internal/migrationcompat/v0_12_0/migrations
 sensitive ./internal/migrationcompat/v0_12_1/migrations
 sensitive ./internal/migrationcompat/v0_12_2/migrations
+sensitive ./internal/migrationcompat/v0_13_0/migrations
 sensitive ./internal/migrationtest
 sqlite-only ./internal/modeltype  # a reflect type, no database
 sensitive ./internal/preflight

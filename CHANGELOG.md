@@ -4,10 +4,12 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-18
+
 ### Added
 
 - **`realtime/websocket`: `ViewContext`, `WithPing` and `WithMaxConnections`, and a 1001 close on shutdown.** `ViewContext` authenticates a socket with the request's `*tango.Context`, for an `accounts` session; `View` is unchanged. `WithPing(interval, timeout)` pings each connection and closes the ones that stop answering, so a client that vanished is no longer counted as connected; it is off by default. `WithMaxConnections(n)` refuses the connection past `n` with 503 and `Retry-After` before the upgrade. A `realtime.Peer` that implements the new optional `realtime.GoingAwayer` is closed through it when `Hub.Close` shuts the rooms down, and the WebSocket adapter closes with code 1001. See the [realtime guide](docs/guides/realtime-websockets.md).
-- **`tasks` (experimental): durable work kept in the application's database.** `tasks.Define` declares a kind with a typed payload and `Enqueue` stores it, also inside `db.Store.InTx`. An app registers the kinds it handles with `Registry.RegisterTaskKind`, and `tasks.New` installs the model and a worker that runs them at least once under `ServeContext`. A failed Task is retried with backoff and, after ten attempts or a `tasks.Permanent` error, kept as dead. `tasks.Unique` keeps one waiting Task per key. `tasks.Dead`, `Unhandled`, `Requeue` and `Delete`, and the `tasks/taskadmin` admin page, manage Tasks that were given up on. `accounts.WithTasks` keeps reset and verification emails in the database and retries them. `tango check` fails when a task kind is declared and `tasks.New` is not installed. `tasks.EnqueueMail` and `tasks.WithMail` queue a `mail.Message` and send it from the worker, retrying what `mail.Temporary` accepts. `tasks.Concurrency` sizes the worker, `-worker` runs it alone without HTTP or jobs (`tango.WithoutHTTPServer`), and `TANGO_TASKS_WORKER=off` turns it off in a web process. `Registry.Logger` and `Registry.Recorder` are new. `examples/realtime-chat` now keeps its messages in a database and mails members what they missed, through Tasks. See the [tasks guide](docs/guides/tasks.md).
+- **`tasks` (experimental): durable work kept in the application's database.** `tasks.Define` declares a kind with a typed payload and `Enqueue` stores it, also inside `db.Store.InTx`. An app registers the kinds it handles with `Registry.RegisterTaskKind`, and `tasks.New` installs the model and a worker that runs them at least once under `ServeContext`. A failed Task is retried with backoff and, after ten attempts or a `tasks.Permanent` error, kept as dead. `tasks.Unique` keeps one waiting Task per key. `tasks.Dead`, `Unhandled`, `Requeue` and `Delete`, and the `tasks/taskadmin` admin page, manage Tasks that were given up on. `accounts.WithTasks` keeps reset and verification emails in the database and retries them. `tango check` fails when a task kind is declared and `tasks.New` is not installed. `tasks.EnqueueMail` and `tasks.WithMail` queue a `mail.Message` and send it from the worker, retrying what `mail.Temporary` accepts. `tasks.Concurrency` sizes the worker, `-worker` runs it alone without HTTP or jobs (`tango.WithoutHTTPServer`), and `TANGO_TASKS_WORKER=off` turns it off in a web process. `Registry.Logger` and `Registry.Recorder` are new. `examples/realtime-chat` now keeps its messages in a database and mails members what they missed, through Tasks. Installing `tasks.New` adds a table: run `tango makemigrations`, then apply the migration; an application that does not install it is unchanged. See the [tasks guide](docs/guides/tasks.md).
 
 ## [0.12.2] - 2026-12-16
 
@@ -680,7 +682,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.12.2...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/angvp/tango/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/angvp/tango/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/angvp/tango/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/angvp/tango/compare/v0.11.1...v0.12.0
