@@ -33,6 +33,12 @@ const leaveTimeout = 5 * time.Second
 // else; this package never imports auth, auth/jwt, or accounts.
 type Authenticate func(*http.Request) (realtime.Principal, error)
 
+// AuthenticateContext is Authenticate for a host whose identity needs the
+// request's tango.Context, for example to look an account up with
+// accounts.CurrentAccount. It is used with ViewContext and runs at the same
+// point as Authenticate: before any upgrade.
+type AuthenticateContext func(*tango.Context) (realtime.Principal, error)
+
 // viewConfig holds View's tunables, built from the ViewOption values
 // passed to it.
 type viewConfig struct {
@@ -104,13 +110,23 @@ func ensureAcceptOptions(opts *ws.AcceptOptions) *ws.AcceptOptions {
 // page served from a different origin, such as a frontend dev server on
 // another port or a separate production domain.
 func View(coordinator realtime.Coordinator, authenticate Authenticate, roomID func(*tango.Context) (string, error), opts ...ViewOption) tango.View {
+	return ViewContext(coordinator, func(ctx *tango.Context) (realtime.Principal, error) {
+		return authenticate(ctx.Request())
+	}, roomID, opts...)
+}
+
+// ViewContext is View with an AuthenticateContext, for an identity that is
+// found through the request's tango.Context. Everything else is as View
+// documents: a failed authentication answers a plain JSON 401 before any
+// upgrade, and the room is resolved before upgrading too.
+func ViewContext(coordinator realtime.Coordinator, authenticate AuthenticateContext, roomID func(*tango.Context) (string, error), opts ...ViewOption) tango.View {
 	config := viewConfig{}
 	for _, opt := range opts {
 		opt(&config)
 	}
 
 	return func(ctx *tango.Context) error {
-		principal, err := authenticate(ctx.Request())
+		principal, err := authenticate(ctx)
 		if err != nil {
 			return ctx.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		}
