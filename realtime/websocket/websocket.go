@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	ws "github.com/coder/websocket"
@@ -46,6 +47,7 @@ type viewConfig struct {
 	acceptOptions *ws.AcceptOptions
 	pingInterval  time.Duration
 	pingTimeout   time.Duration
+	maxConns      int
 }
 
 // ViewOption configures View.
@@ -101,9 +103,28 @@ func WithPing(interval, timeout time.Duration) ViewOption {
 	}
 }
 
+// retryAfterSeconds is the Retry-After a refused connection carries.
+const retryAfterSeconds = "5"
+
+// WithMaxConnections caps how many connections the view serves at once. The
+// next one is refused before the upgrade with 503 and a Retry-After header,
+// which any client reads as "try again later", and a slot frees when a
+// connection ends for any reason. Zero, the default, is no limit; a negative
+// number makes View panic when it is built.
+//
+// The count belongs to the one view this option is given to and to the
+// process: two views, or two instances behind a balancer, each count their own.
+// Authentication runs first, so a visitor who may not connect still gets 401.
+func WithMaxConnections(n int) ViewOption {
+	return func(c *viewConfig) { c.maxConns = n }
+}
+
 // validate panics on a ping setting that cannot work: it is a mistake in the
 // code that builds the view, found when the application starts.
 func (c viewConfig) validate() {
+	if c.maxConns < 0 {
+		panic(fmt.Sprintf("realtime/websocket: WithMaxConnections(%d): the cap cannot be negative", c.maxConns))
+	}
 	if c.pingInterval == 0 && c.pingTimeout == 0 {
 		return
 	}
@@ -182,6 +203,7 @@ func ViewContext(coordinator realtime.Coordinator, authenticate AuthenticateCont
 		opt(&config)
 	}
 	config.validate()
+	var open atomic.Int64
 
 	return func(ctx *tango.Context) error {
 		principal, err := authenticate(ctx)
@@ -192,6 +214,15 @@ func ViewContext(coordinator realtime.Coordinator, authenticate AuthenticateCont
 		room, err := roomID(ctx)
 		if err != nil {
 			return ctx.JSON(http.StatusBadRequest, map[string]string{"error": "bad request"})
+		}
+
+		if config.maxConns > 0 {
+			if open.Add(1) > int64(config.maxConns) {
+				open.Add(-1)
+				ctx.ResponseWriter().Header().Set("Retry-After", retryAfterSeconds)
+				return ctx.JSON(http.StatusServiceUnavailable, map[string]string{"error": "too many connections"})
+			}
+			defer open.Add(-1)
 		}
 
 		conn, err := ws.Accept(ctx.ResponseWriter(), ctx.Request(), config.acceptOptions)
