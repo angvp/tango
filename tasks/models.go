@@ -31,6 +31,9 @@ type TaskRecord struct {
 	DeadAt time.Time
 	// LastError is why the latest attempt failed.
 	LastError string
+	// UniqueKey is set while a Task given Unique is waiting for its first
+	// claim: a digest of its kind and key.
+	UniqueKey string    `tango:"varchar=64,unique"`
 	CreatedAt time.Time `tango:"created"`
 }
 

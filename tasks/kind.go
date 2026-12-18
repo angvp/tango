@@ -16,6 +16,12 @@ var (
 	// ErrInvalidKind refuses a kind name that is blank or longer than 100
 	// characters.
 	ErrInvalidKind = errors.New("tasks: invalid kind")
+	// ErrAlreadyQueued is returned by Enqueue with Unique when a Task of the
+	// kind with that key is still waiting. Nothing was added, and the
+	// transaction it ran in is still usable.
+	ErrAlreadyQueued = errors.New("tasks: already queued")
+	// ErrInvalidKey refuses an empty Unique key.
+	ErrInvalidKey = errors.New("tasks: invalid unique key")
 	// ErrNoHandler refuses registering a kind without a handler.
 	ErrNoHandler = errors.New("tasks: kind has no handler")
 )
@@ -104,16 +110,29 @@ func (k *Kind[T]) policy() policy {
 }
 
 // EnqueueOption changes one Enqueue.
-type EnqueueOption func(*TaskRecord)
+type EnqueueOption func(*enqueueConfig)
+
+type enqueueConfig struct {
+	runAt  time.Time
+	key    string
+	unique bool
+}
 
 // At makes the Task due at t.
 func At(t time.Time) EnqueueOption {
-	return func(q *TaskRecord) { q.RunAt = t }
+	return func(c *enqueueConfig) { c.runAt = t }
 }
 
 // After makes the Task due d from now.
 func After(d time.Duration) EnqueueOption {
-	return func(q *TaskRecord) { q.RunAt = time.Now().Add(d) }
+	return func(c *enqueueConfig) { c.runAt = time.Now().Add(d) }
+}
+
+// Unique adds the Task only if no Task of its kind with this key is waiting.
+// The key is freed for good when a worker claims the Task, so an event that
+// arrives while it runs adds a new one. Keys are compared byte for byte.
+func Unique(key string) EnqueueOption {
+	return func(c *enqueueConfig) { c.key, c.unique = key, true }
 }
 
 // Enqueue stores a Task of this kind with payload, due now unless an option
@@ -129,22 +148,18 @@ func (k *Kind[T]) Enqueue(ctx context.Context, store *db.Store, payload T, opts 
 	if store == nil {
 		return fmt.Errorf("tasks: enqueue %q: nil Store", k.name)
 	}
+	var cfg enqueueConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	if cfg.unique && cfg.key == "" {
+		return fmt.Errorf("%w: kind %q", ErrInvalidKey, k.name)
+	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("tasks: enqueue %q: encode payload: %w", k.name, err)
 	}
-
-	row := TaskRecord{Kind: k.name, Payload: string(data), RunAt: time.Now()}
-	for _, opt := range opts {
-		opt(&row)
-	}
-	// A zero instant is stored as NULL, which is never due.
-	if row.RunAt.IsZero() {
-		row.RunAt = time.Now()
-	}
-	row.RunAt = row.RunAt.UTC().Truncate(time.Microsecond)
-
-	if err := store.Create(ctx, taskRecordMeta(), &row); err != nil {
+	if err := insert(ctx, store, k.name, data, cfg); err != nil {
 		return fmt.Errorf("tasks: enqueue %q: %w", k.name, err)
 	}
 	return nil

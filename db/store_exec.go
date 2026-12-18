@@ -8,7 +8,13 @@ import (
 	"github.com/angvp/tango/internal/storeexec"
 )
 
-func init() { storeexec.Exec = execRows }
+func init() {
+	storeexec.Exec = execRows
+	storeexec.IsMySQL = func(store any) bool {
+		s, ok := store.(*Store)
+		return ok && s != nil && s.dialect == MySQL
+	}
+}
 
 // execRows is storeexec.Exec.
 func execRows(ctx context.Context, store any, query string, args ...any) (int64, error) {

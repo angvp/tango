@@ -8,3 +8,7 @@ import "context"
 // transaction the Store is bound to, if any. query numbers its placeholders
 // $1, $2, … on every dialect. Package db sets it.
 var Exec func(ctx context.Context, store any, query string, args ...any) (int64, error)
+
+// IsMySQL reports whether store is a *db.Store of the MySQL dialect, for the
+// few statements MySQL spells differently. Package db sets it.
+var IsMySQL func(store any) bool

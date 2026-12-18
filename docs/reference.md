@@ -338,12 +338,13 @@ A durable queue in the application's database, run at least once. **Experimental
 | `func New(store *db.Store, opts ...Option) tango.App`, `func PollInterval(time.Duration) Option` | The opt-in app: registers the `TaskRecord` model (run `tango makemigrations` and `tango migrate`) and the worker, which runs under `ServeContext`. |
 | `func (*Kind[T]) Enqueue(ctx, store *db.Store, payload T, opts ...EnqueueOption) error` | Stores one Task, due now. Given the `Store` of an `InTx` callback, it is stored only if that transaction commits. |
 | `func At(time.Time) EnqueueOption`, `func After(time.Duration) EnqueueOption` | Delay the Task. |
+| `func Unique(key string) EnqueueOption`, `ErrAlreadyQueued`, `ErrInvalidKey` | At most one Task of a kind with this key waits for its first run; a second `Enqueue` adds nothing and returns `ErrAlreadyQueued`, without failing the transaction. |
 | `func MaxAttempts(int) KindOption`, `func Backoff(func(attempt int) time.Duration) KindOption`, `func DefaultBackoff(attempt int) time.Duration` | Retry policy: ten attempts by default, waits doubling from ten seconds to an hour with jitter. |
 | `func Permanent(error) error`, `func IsPermanent(error) bool` | A handler returns a permanent error to send its Task to dead-letter at once. |
 | `const EventFailed = "tango.tasks.failed"`, `const EventDead = "tango.tasks.dead"` | Logged, for a retry and for a dead Task, with the kind, Task ID, attempt and error. |
 | `observability.MetricTaskRuns = "tango_tasks_runs_total"` | Counter with `kind` and `outcome`. |
 | `func (*tango.Registry) Logger() *slog.Logger`, `func (*tango.Registry) Recorder() observability.Recorder` | What the application is served with, for a `Lifecycle`'s `Start`. |
-| `type TaskRecord struct{ ID int64; Kind, Payload string; RunAt time.Time; Attempts int; LockedUntil time.Time; Claim string; DeadAt time.Time; LastError string; CreatedAt time.Time }` | One stored Task. tanGO writes it; a host does not. |
+| `type TaskRecord struct{ ID int64; Kind, Payload string; RunAt time.Time; Attempts int; LockedUntil time.Time; Claim string; DeadAt time.Time; LastError, UniqueKey string; CreatedAt time.Time }` | One stored Task. tanGO writes it; a host does not. |
 
 ## `accounts` (`github.com/angvp/tango/accounts`)
 

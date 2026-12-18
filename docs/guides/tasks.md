@@ -42,6 +42,17 @@ Inside `InTx` the Task is stored only if the transaction commits. Delay it with 
 
 Put in the payload what is wanted (which account, what for), never a token or other secret: the payload is readable in the database. Generate those in the handler.
 
+### One waiting Task per key
+
+```go
+err := Digest.Enqueue(ctx, store, payload, tasks.After(5*time.Minute), tasks.Unique("ana/room-7"))
+if errors.Is(err, tasks.ErrAlreadyQueued) {
+	// The waiting Task will cover this event too.
+}
+```
+
+While a Task of the kind with that key waits for its first run, another `Enqueue` with it adds nothing and returns `tasks.ErrAlreadyQueued`. Inside `InTx` the transaction stays usable: do not return that error from the callback unless you want to roll back. Claiming a Task frees its key for good, so an event that arrives while it runs, or between its retries, creates a new Task. A due time is not moved by a later `Enqueue`; use different keys for things with different urgency.
+
 ## How they run
 
 The worker starts with the application under `tango.ServeContext` (not `tango.Serve`, which runs no lifecycle). It runs up to four Tasks at once and looks for due ones every second (`tasks.PollInterval`). It only takes kinds registered in its own process, so during a rolling deploy an older process leaves newer kinds alone.

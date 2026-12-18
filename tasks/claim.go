@@ -18,7 +18,7 @@ const claimCandidates = 10
 // Claiming is one conditional UPDATE, the same on every dialect: of two
 // workers that saw a Task as free, only one changes its row.
 const (
-	claimSQL = `UPDATE task_record SET claim = $1, locked_until = $2, attempts = attempts + 1
+	claimSQL = `UPDATE task_record SET claim = $1, locked_until = $2, attempts = attempts + 1, unique_key = NULL
 WHERE id = $3 AND dead_at IS NULL AND (locked_until IS NULL OR locked_until < $4)`
 	releaseSQL = `UPDATE task_record SET claim = '', locked_until = NULL, attempts = attempts - 1
 WHERE id = $1 AND claim = $2`
