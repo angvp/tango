@@ -123,6 +123,23 @@ An expired, used, replaced or unknown link gets the same "This link is not valid
 - **What's lost:** a crash loses whatever is queued, and nothing is retried.
 - **Per process:** the cooldown and the outbox are per process, like the login rate limiter.
 
+#### Durable email (experimental)
+
+`accounts.WithTasks()` replaces the outbox with [durable tasks](tasks.md): the request stores a Task in your database, and the worker sends it, so a restart loses no email, a full queue drops none, and a send that fails temporarily is retried.
+
+```go
+InstalledApps: []tango.App{
+    tasks.New(store),
+    accounts.New(store, accounts.WithMail(mailConfig), accounts.WithTasks()),
+},
+```
+
+- **Needs:** `WithMail`, and `tasks.New` in `InstalledApps` (with its table migrated). Without `WithMail`, registration fails; without `tasks.New`, `tango check` fails.
+- **What a Task holds:** the purpose, the address (reset) or the account id (verification), the locale and which flow built the link. Never a token or a link: the worker issues the token and builds the link when it runs, so each attempt issues its own, and one that was never sent stays valid until it expires.
+- **Failures:** a send `mail.Temporary` calls temporary is retried with backoff; any other goes to dead-letter at once. `tango.accounts.mail_failed` is logged with the address and link redacted, and so is the error kept with the dead Task. `WithTasks` takes the options of `tasks.Define` (`Timeout`, `MaxAttempts`, `Backoff`).
+- **Unchanged:** the responses, the enumeration-safe answers, the per-address cooldown and the per-IP limits. The cooldown stays in memory, per process.
+- **Without `WithTasks`** nothing changes and no table is needed.
+
 ### Requiring a verified email
 
 Verification never stops anyone logging in. To require it for a page, use `accounts.RequireVerified`, shaped like `RequireLogin`:

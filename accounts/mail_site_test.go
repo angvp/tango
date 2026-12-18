@@ -20,9 +20,12 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/accounts"
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/migrationtest"
 	"github.com/angvp/tango/mail"
 	"github.com/angvp/tango/mail/mailtest"
 	"github.com/angvp/tango/model"
+	"github.com/angvp/tango/tasks"
+	"github.com/angvp/tango/testdb"
 )
 
 // mailSite is the accounts app with mail enabled, a capturing sender and
@@ -46,6 +49,18 @@ const testBaseURL = "https://example.com"
 // worker now.
 func newMailSite(t *testing.T, sender mail.Sender, start bool, opts ...accounts.Option) *mailSite {
 	t.Helper()
+	return buildMailSite(t, sender, start, false, opts...)
+}
+
+// newTaskSite is newMailSite with WithTasks: the emails go through the
+// tasks table, and the worker is the lifecycle start runs.
+func newTaskSite(t *testing.T, sender mail.Sender, start bool, opts ...accounts.Option) *mailSite {
+	t.Helper()
+	return buildMailSite(t, sender, start, true, opts...)
+}
+
+func buildMailSite(t *testing.T, sender mail.Sender, start, withTasks bool, opts ...accounts.Option) *mailSite {
+	t.Helper()
 	logger, logs := newCapturedLogger()
 	site := &mailSite{t: t, logs: logs, now: time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)}
 	if s, ok := sender.(*mailtest.Sender); ok {
@@ -55,8 +70,24 @@ func newMailSite(t *testing.T, sender mail.Sender, start bool, opts ...accounts.
 		accounts.WithMail(accounts.MailConfig{Sender: sender, From: "Shop <noreply@example.com>", BaseURL: testBaseURL, Logger: logger}),
 		accounts.WithClock(site.clock),
 	}, opts...)
-	site.db, site.store = migratedAccountsDB(t)
 	registry := tango.NewRegistry()
+	if withTasks {
+		sqlDB, dialect := testdb.Open(t)
+		models := model.NewRegistry()
+		for _, m := range []any{accounts.Account{}, accounts.AccountSession{}, accounts.AccountToken{}, tasks.TaskRecord{}} {
+			if err := models.Register(m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		migrationtest.Apply(t, sqlDB, dialect, models.All())
+		site.db, site.store = sqlDB, db.NewStore(sqlDB, dialect)
+		opts = append([]accounts.Option{accounts.WithTasks()}, opts...) // a test's own WithTasks comes later and wins
+		if err := registry.Register(tasks.New(site.store, tasks.PollInterval(5*time.Millisecond), tasks.Concurrency(1))); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		site.db, site.store = migratedAccountsDB(t)
+	}
 	if err := registry.Register(accounts.New(site.store, opts...)); err != nil {
 		t.Fatal(err)
 	}

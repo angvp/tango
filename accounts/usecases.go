@@ -130,6 +130,7 @@ func rehashPassword(ctx context.Context, logger *slog.Logger, store *db.Store, c
 func (m *mailer) requestPasswordReset(ctx context.Context, email string, link linker) {
 	m.queue(ctx, email, outboxJob{
 		purpose: PurposePasswordReset,
+		request: mailRequest{Purpose: PurposePasswordReset, Email: email, Flow: link.flow},
 		prepare: func(jobCtx context.Context) (delivery, bool, error) { return m.prepareReset(jobCtx, email, link) },
 	})
 }

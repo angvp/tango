@@ -51,3 +51,27 @@ func (r *Registry) RegisterTaskKind(kind TaskKind) error {
 func (r *Registry) TaskKinds() []TaskKind {
 	return slices.Clone(r.taskKinds)
 }
+
+// taskRecordModel is the name of the model tasks.New registers, the table
+// every Task is stored in.
+const taskRecordModel = "TaskRecord"
+
+// taskChecks fails when an app declared a kind of Task but nothing installed
+// tasks.New: Enqueue would then fail at run time for want of a table, and
+// nothing would run the Task anyway.
+func (r *Registry) taskChecks() []AppCheck {
+	if len(r.taskKinds) == 0 {
+		return nil
+	}
+	if _, ok := r.Models().Get(taskRecordModel); ok {
+		return nil
+	}
+	names := make([]string, len(r.taskKinds))
+	for i, kind := range r.taskKinds {
+		names[i] = kind.TaskName()
+	}
+	return []AppCheck{{
+		Description: "tasks are installed for the kinds apps declared",
+		Err:         fmt.Errorf("task kinds %q are declared but tasks.New is not in InstalledApps, so they are never queued or run", names),
+	}}
+}

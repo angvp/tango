@@ -57,7 +57,7 @@ func (m *mailer) askForReset(ctx *tango.Context, limiter *security.RateLimiter) 
 		})
 	}
 	email := normalizeEmail(address.Address)
-	m.requestPasswordReset(ctx.Context(), email, m.pageLinker("/accounts/password-reset/confirm/"))
+	m.requestPasswordReset(ctx.Context(), email, m.pageLinker(resetConfirmPath))
 	return render(ctx, http.StatusOK, passwordResetSentTemplate, nil)
 }
 

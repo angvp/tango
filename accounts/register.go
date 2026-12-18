@@ -132,7 +132,7 @@ func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *
 		return err
 	}
 	if m != nil {
-		m.queueVerification(ctx.Context(), account, m.pageLinker("/accounts/verify/"))
+		m.queueVerification(ctx.Context(), account, m.pageLinker(verifyPath))
 	}
 	return ctx.Redirect(safeAccountsNext(next, defaultPostLoginRedirect))
 }

@@ -100,7 +100,8 @@ type mailer struct {
 	resendLimiter *security.RateLimiter
 }
 
-// newMailer validates cfg.mail and registers the outbox's worker.
+// newMailer validates cfg.mail and registers what sends the emails: the
+// outbox's worker, or with WithTasks the kind of Task that does.
 func newMailer(registry *tango.Registry, store *db.Store, cfg accountsConfig) (*mailer, error) {
 	baseURL, err := cfg.mail.validate()
 	if err != nil {
@@ -110,12 +111,18 @@ func newMailer(registry *tango.Registry, store *db.Store, cfg accountsConfig) (*
 		store:    store,
 		cfg:      cfg,
 		baseURL:  baseURL,
-		outbox:   newOutbox(cfg.outboxCapacity, cfg.mail.Sender, cfg.mail.Logger),
 		cooldown: newCooldown(mailCooldown),
 
 		resetLimiter:  security.NewRateLimiter(mailRateLimitAttempts, mailRateLimitWindow),
 		resendLimiter: security.NewRateLimiter(mailRateLimitAttempts, mailRateLimitWindow),
 	}
+	if cfg.tasks {
+		if err := registry.RegisterTaskKind(m.mailTaskKind()); err != nil {
+			return nil, err
+		}
+		return m, nil
+	}
+	m.outbox = newOutbox(cfg.outboxCapacity, cfg.mail.Sender, cfg.mail.Logger)
 	if err := registry.RegisterLifecycle(m.outbox.lifecycle()); err != nil {
 		return nil, err
 	}
@@ -145,29 +152,65 @@ func (m *mailer) routes() tango.URLs {
 // person out. Unknown addresses take a cooldown too, so it never depends
 // on whether an account exists.
 func (m *mailer) queue(ctx context.Context, email string, job outboxJob) {
-	queued := outboxJob{purpose: job.purpose, prepare: job.prepare, locale: i18n.Locale(ctx)}
+	queued := outboxJob{purpose: job.purpose, request: job.request, prepare: job.prepare, locale: i18n.Locale(ctx)}
 	key := cooldownKey{purpose: job.purpose, email: email}
 	at := m.cfg.now()
 	if !m.cooldown.reserve(key, at) {
 		return
 	}
-	if !m.outbox.enqueue(ctx, queued) {
+	if !m.enqueue(ctx, queued) {
 		m.cooldown.release(key, at)
 	}
 }
 
 // linker builds the link an email carries for a token: the HTML flow's
 // /accounts/... page, or a JSON-mode template pointing at a separate client.
-type linker func(token string) string
+type linker struct {
+	// flow names which of the two it is, so a queued Task can say it
+	// without carrying the link.
+	flow  linkFlow
+	build func(token string) string
+}
+
+// linkFlow is which flow built a link: accounts' own pages or a JSON-mode
+// template.
+type linkFlow string
+
+const (
+	flowPage linkFlow = "page"
+	flowJSON linkFlow = "json"
+)
+
+// Paths of the pages the emails link to.
+const (
+	resetConfirmPath = "/accounts/password-reset/confirm/"
+	verifyPath       = "/accounts/verify/"
+)
 
 // pageLinker links to one of accounts' own pages on the base URL.
 func (m *mailer) pageLinker(path string) linker {
-	return func(token string) string { return m.baseURL + path + "?token=" + token }
+	return linker{flow: flowPage, build: func(token string) string { return m.baseURL + path + "?token=" + token }}
 }
 
 // templateLinker fills a validated JSON-mode link template.
 func templateLinker(template string) linker {
-	return func(token string) string { return strings.Replace(template, "{token}", token, 1) }
+	return linker{flow: flowJSON, build: func(token string) string { return strings.Replace(template, "{token}", token, 1) }}
+}
+
+// linkFor rebuilds the linker a flow and purpose had when the email was
+// asked for, from configuration alone.
+func (m *mailer) linkFor(flow linkFlow, purpose TokenPurpose) (linker, error) {
+	switch {
+	case flow == flowPage && purpose == PurposePasswordReset:
+		return m.pageLinker(resetConfirmPath), nil
+	case flow == flowPage && purpose == PurposeEmailVerification:
+		return m.pageLinker(verifyPath), nil
+	case flow == flowJSON && m.cfg.json != nil && purpose == PurposePasswordReset:
+		return templateLinker(m.cfg.json.ResetURL), nil
+	case flow == flowJSON && m.cfg.json != nil && purpose == PurposeEmailVerification:
+		return templateLinker(m.cfg.json.VerifyURL), nil
+	}
+	return linker{}, fmt.Errorf("accounts: no link for %s emails in the %q flow", purpose, flow)
 }
 
 // emailWithLink is the delivery for an email to account carrying token in
@@ -180,7 +223,7 @@ func (m *mailer) emailWithLink(ctx context.Context, account Account, token strin
 			Subject: i18n.T(ctx, content.subjectKey, content.subject),
 			// The link is a T argument, so a translation that lost its %s
 			// falls back to the English body instead of dropping the link.
-			Text: i18n.T(ctx, content.bodyKey, content.body, link(token)),
+			Text: i18n.T(ctx, content.bodyKey, content.body, link.build(token)),
 		},
 		secret: token,
 	}

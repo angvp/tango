@@ -45,6 +45,7 @@ With `accounts.WithMail`, emails wait in an in-memory outbox in the instance tha
 
 - **What you get:** a person who asks again within the cooldown, and reaches a different instance, can trigger another email, so up to N emails per cooldown window for one address. Anything queued when an instance dies is lost, and a failed send is never retried.
 - **What still holds:** the link in any email that is sent works on every instance, because the token is a database row.
+- **With `accounts.WithTasks()`:** emails are Tasks in the shared database, so a dying instance loses none and any instance sends them (see [durable tasks](tasks.md)). The cooldown stays per instance.
 - **Workaround:** apply the edge rate limit to `/accounts/password-reset/` and `/accounts/verify/resend/`. Give the instance a long enough shutdown timeout for its outbox to drain on a deploy; see [application lifecycle](application-lifecycle.md).
 
 ### A cache

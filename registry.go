@@ -151,7 +151,7 @@ func (r *Registry) Checks() []AppCheck {
 		}
 		checks = append(checks, checker.Checks()...)
 	}
-	return checks
+	return append(checks, r.taskChecks()...)
 }
 
 // Environment is the deployment tier the app was configured with, "" if none.

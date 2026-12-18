@@ -30,6 +30,8 @@ type delivery struct {
 // request, keeps every request the same however the lookup turns out.
 type outboxJob struct {
 	purpose TokenPurpose
+	// request is the same job as plain data, which is what a Task stores.
+	request mailRequest
 	// locale is the locale the i18n middleware resolved for the request that
 	// asked for the email ("" for English), kept so the worker renders it in that language.
 	// It is the only thing of the request the job holds.

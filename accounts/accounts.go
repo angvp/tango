@@ -10,6 +10,7 @@
 package accounts
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/originguard"
 	"github.com/angvp/tango/internal/security"
+	"github.com/angvp/tango/tasks"
 )
 
 // registerRateLimitAttempts and registerRateLimitWindow bound how many
@@ -42,6 +44,8 @@ type accountsConfig struct {
 	sessionDuration   time.Duration
 	sessionCookieName string
 	mail              *MailConfig
+	tasks             bool
+	taskOptions       []tasks.KindOption
 	json              *JSONConfig
 	now               func() time.Time
 	outboxCapacity    int
@@ -161,6 +165,9 @@ func New(store *db.Store, opts ...Option) tango.App {
 			return fmt.Errorf("accounts: WithPasswordCost(%d): %w (bcrypt allows %d to %d)", cfg.passwordCost, auth.ErrInvalidPasswordCost, bcrypt.MinCost, bcrypt.MaxCost)
 		}
 
+		if cfg.tasks && cfg.mail == nil {
+			return errors.New("accounts: WithTasks needs WithMail")
+		}
 		var m *mailer
 		if cfg.mail != nil {
 			var err error

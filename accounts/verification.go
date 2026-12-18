@@ -17,6 +17,7 @@ func (m *mailer) queueVerification(ctx context.Context, account Account, link li
 	id := account.ID
 	m.queue(ctx, normalizeEmail(account.Email), outboxJob{
 		purpose: PurposeEmailVerification,
+		request: mailRequest{Purpose: PurposeEmailVerification, AccountID: id, Flow: link.flow},
 		prepare: func(jobCtx context.Context) (delivery, bool, error) { return m.prepareVerification(jobCtx, id, link) },
 	})
 }
@@ -92,7 +93,7 @@ func resendVerificationView(m *mailer, limiter *security.RateLimiter) tango.View
 		}
 		limiter.RecordFailure(key)
 		if account.EmailVerifiedAt.IsZero() {
-			m.queueVerification(ctx.Context(), account, m.pageLinker("/accounts/verify/"))
+			m.queueVerification(ctx.Context(), account, m.pageLinker(verifyPath))
 		}
 		return render(ctx, http.StatusOK, verificationSentTemplate, nil)
 	}
