@@ -65,6 +65,9 @@ func (k *Kind[T]) TaskName() string { return k.name }
 
 // Validate refuses a kind that cannot be registered.
 func (k *Kind[T]) Validate() error {
+	if k == nil {
+		return fmt.Errorf("%w: nil", ErrInvalidKind)
+	}
 	if err := validateKindName(k.name); err != nil {
 		return err
 	}
@@ -104,6 +107,9 @@ func After(d time.Duration) EnqueueOption {
 // says otherwise. Given the Store of an InTx callback, the Task is stored
 // only if that transaction commits.
 func (k *Kind[T]) Enqueue(ctx context.Context, store *db.Store, payload T, opts ...EnqueueOption) error {
+	if k == nil {
+		return fmt.Errorf("%w: nil", ErrInvalidKind)
+	}
 	if err := validateKindName(k.name); err != nil {
 		return err
 	}

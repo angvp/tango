@@ -192,3 +192,13 @@ func TestEnqueueTreatsTheZeroTimeAsNow(t *testing.T) {
 		t.Fatal("RunAt is zero: the Task would never be due")
 	}
 }
+
+func TestNilKindIsRefused(t *testing.T) {
+	var kind *tasks.Kind[welcome]
+	if err := kind.Enqueue(context.Background(), testdb.Store(t), welcome{}); !errors.Is(err, tasks.ErrInvalidKind) {
+		t.Errorf("Enqueue = %v, want ErrInvalidKind", err)
+	}
+	if _, err := build(t, kinds(kind)); !errors.Is(err, tasks.ErrInvalidKind) {
+		t.Errorf("RegisterTaskKind = %v, want ErrInvalidKind", err)
+	}
+}

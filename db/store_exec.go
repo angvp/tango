@@ -21,6 +21,9 @@ func execRows(ctx context.Context, store any, query string, args ...any) (int64,
 		if order != nil {
 			ordered := make([]any, len(order))
 			for i, n := range order {
+				if n < 1 || n > len(args) {
+					return 0, fmt.Errorf("tango db: exec: no argument for $%d", n)
+				}
 				ordered[i] = args[n-1]
 			}
 			args = ordered
