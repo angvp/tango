@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- **`examples/realtime-chat`: a test no longer depends on the order two connections are handled.** `TestWhatWasReadLiveIsNotMailedWhenAnEarlierNoticeComesDue` could fail on PostgreSQL when a member joined before the room had handled a message sent just before. The framework is unchanged.
+
 ## [0.13.0] - 2026-12-18
 
 ### Added
