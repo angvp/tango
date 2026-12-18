@@ -125,6 +125,27 @@ func (a *testApp) leave(watcher, leaver *ws.Conn, name string) {
 	}
 }
 
+// stored waits until the room has kept n messages. A say is a write on its
+// own connection, so without this a later join can be handled first and the
+// joiner would receive the message live instead of catching up with it.
+func (a *testApp) stored(room string, n int64) {
+	a.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		last, err := a.service.latest(ctx, room)
+		cancel()
+		if err != nil {
+			a.t.Fatalf("latest: %v", err)
+		}
+		if last >= n {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	a.t.Fatalf("the room never kept message %d", n)
+}
+
 // mailTo waits for n mails to address and returns them.
 func (a *testApp) mailTo(address string, n int) []mail.Message {
 	a.t.Helper()
@@ -282,6 +303,7 @@ func TestWhatWasReadLiveIsNotMailedWhenAnEarlierNoticeComesDue(t *testing.T) {
 	app := newTestApp(t, windows{Urgent: 60 * time.Millisecond, Digest: 700 * time.Millisecond})
 	alice := app.absentBob()
 	app.say(alice, "said while bob was away") // a notice for bob is now waiting
+	app.stored("r", 1)                        // the room has handled it before bob arrives
 	bob := app.join("r", "bob")               // catching up reads that message
 	app.say(alice, "said while bob watched")  // read live: the marker must move
 	if got := readFrame(t, bob); got.text != "alice: said while bob watched" {
