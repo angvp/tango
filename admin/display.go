@@ -5,7 +5,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/model"
 )
@@ -62,21 +61,19 @@ const emptyCellText = "—"
 
 // listRenderer builds the cells of one changelist page's rows.
 type listRenderer struct {
-	ctx      context.Context
-	store    *db.Store
-	models   *model.Registry
-	adminReg *adminregistry.Registry
-	meta     model.ModelMeta
-	display  map[string]DisplayFunc
-	columns  []string
+	ctx     context.Context
+	site    site
+	meta    model.ModelMeta
+	display map[string]DisplayFunc
+	columns []string
 	// labels holds the labels preloaded for each foreign-key column of a page,
 	// keyed by the column name. A column absent from labels is looked up one
 	// row at a time, which is what a renderer built for a single row does.
 	labels map[string]map[any]string
 }
 
-func newListRenderer(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, meta model.ModelMeta, opts adminregistry.Options) listRenderer {
-	return listRenderer{ctx: ctx, store: store, models: models, adminReg: adminReg, meta: meta, display: opts.Display, columns: opts.ListDisplay}
+func (s site) newListRenderer(ctx context.Context, meta model.ModelMeta, opts adminregistry.Options) listRenderer {
+	return listRenderer{ctx: ctx, site: s, meta: meta, display: opts.Display, columns: opts.ListDisplay}
 }
 
 // identityText is the label a row goes by: its first list column's text, or
@@ -117,7 +114,7 @@ func (r listRenderer) cell(row reflect.Value, column string) listCell {
 		if labels, preloaded := r.labels[column]; preloaded {
 			return plainCell(labelFor(labels, fieldValue.Interface()))
 		}
-		return plainCell(relatedLabel(r.ctx, r.store, r.models, r.adminReg, field.ForeignKey, fieldValue.Interface()))
+		return plainCell(r.site.relatedLabel(r.ctx, field.ForeignKey, fieldValue.Interface()))
 	}
 	return plainCell(formatFieldValue(fieldValue))
 }

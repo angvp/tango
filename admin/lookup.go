@@ -259,14 +259,14 @@ func integerKey(typ reflect.Type, q string) (any, bool) {
 // withLookupCurrentRow fills the lookup field's context from the one row it
 // points at, read by primary key. An unset key (empty or zero) shows an empty
 // control. A read-only field shows "label (key)" in place of the key.
-func withLookupCurrentRow(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, target string, fc FieldContext) FieldContext {
+func (s site) withLookupCurrentRow(ctx context.Context, target string, fc FieldContext) FieldContext {
 	if fc.Value == "0" {
 		fc.Value = ""
 	}
 	if fc.Value == "" {
 		return fc
 	}
-	label := currentRowLabel(ctx, store, models, adminReg, target, fc.Value)
+	label := s.currentRowLabel(ctx, target, fc.Value)
 	switch {
 	case label == "":
 	case fc.ReadOnly:
@@ -281,12 +281,12 @@ func withLookupCurrentRow(ctx context.Context, store *db.Store, models *model.Re
 // once by key. It is empty when the target has no Label, the key is malformed
 // or names no row, or the read fails; the key itself is then all that is
 // shown.
-func currentRowLabel(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, target, raw string) string {
-	labelField := labelFieldFor(adminReg, target)
+func (s site) currentRowLabel(ctx context.Context, target, raw string) string {
+	labelField := labelFieldFor(s.reg, target)
 	if labelField == "" {
 		return ""
 	}
-	meta, ok := models.Get(target)
+	meta, ok := s.models.Get(target)
 	if !ok {
 		return ""
 	}
@@ -299,7 +299,7 @@ func currentRowLabel(ctx context.Context, store *db.Store, models *model.Registr
 		return "" // malformed: the field's own error reports it on save
 	}
 	row := reflect.New(meta.Type)
-	if err := store.Get(ctx, meta, key.typed(), row.Interface()); err != nil {
+	if err := s.store.Get(ctx, meta, key.typed(), row.Interface()); err != nil {
 		if !errors.Is(err, db.ErrNotFound) {
 			slog.ErrorContext(ctx, "admin: reading the current row of a lookup field failed", "model", target, "error", err)
 		}

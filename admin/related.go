@@ -26,21 +26,21 @@ func labelFieldFor(adminReg *adminregistry.Registry, targetName string) string {
 // related row's configured Label field, or the raw value itself if the
 // target model is unregistered, has no Label configured, or the referenced
 // row no longer exists — never a hard error.
-func relatedLabel(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, targetName string, value any) string {
+func (s site) relatedLabel(ctx context.Context, targetName string, value any) string {
 	fallback := fmt.Sprint(value)
 
-	labelField := labelFieldFor(adminReg, targetName)
+	labelField := labelFieldFor(s.reg, targetName)
 	if labelField == "" {
 		return fallback
 	}
 
-	relatedMeta, ok := models.Get(targetName)
+	relatedMeta, ok := s.models.Get(targetName)
 	if !ok {
 		return fallback
 	}
 
 	instancePtr := reflect.New(relatedMeta.Type)
-	if err := store.Get(ctx, relatedMeta, value, instancePtr.Interface()); err != nil {
+	if err := s.store.Get(ctx, relatedMeta, value, instancePtr.Interface()); err != nil {
 		return fallback
 	}
 
@@ -53,9 +53,9 @@ func relatedLabel(ctx context.Context, store *db.Store, models *model.Registry, 
 // choice while a listed row is selected. Returns (nil, false) if the target isn't a registered
 // model at all — callers fall back to an ordinary numeric input in that
 // case, which should only happen if ValidateForeignKeys was skipped.
-func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, currentValue string) ([]SelectOption, bool) {
+func (s site) relatedSelectOptions(ctx context.Context, field model.FieldMeta, currentValue string) ([]SelectOption, bool) {
 	targetName := field.ForeignKey
-	relatedMeta, ok := models.Get(targetName)
+	relatedMeta, ok := s.models.Get(targetName)
 	if !ok {
 		return nil, false
 	}
@@ -63,18 +63,18 @@ func relatedSelectOptions(ctx context.Context, store *db.Store, models *model.Re
 	if err != nil {
 		return nil, false
 	}
-	noun := targetNoun(adminReg, targetName, relatedMeta)
+	noun := targetNoun(s.reg, targetName, relatedMeta)
 
 	sliceType := reflect.SliceOf(relatedMeta.Type)
 	destPtr := reflect.New(sliceType)
-	if err := store.List(ctx, relatedMeta, db.Query{OrderBy: []string{relatedPKField.Name}}, destPtr.Interface()); err != nil {
+	if err := s.store.List(ctx, relatedMeta, db.Query{OrderBy: []string{relatedPKField.Name}}, destPtr.Interface()); err != nil {
 		// The form still renders, with only the empty choice, so an unrelated
 		// outage on the related table does not hide the whole page.
 		slog.ErrorContext(ctx, "admin: listing related rows for a foreign key select failed", "model", targetName, "error", err)
 		return []SelectOption{emptyOption(ctx, field, currentValue, noun)}, true
 	}
 
-	labelField := labelFieldFor(adminReg, targetName)
+	labelField := labelFieldFor(s.reg, targetName)
 
 	sliceValue := destPtr.Elem()
 	options := make([]SelectOption, sliceValue.Len())
@@ -159,8 +159,8 @@ func (r listRenderer) preloadLabels(rows reflect.Value) listRenderer {
 		if !ok {
 			continue
 		}
-		labelField := labelFieldFor(r.adminReg, field.ForeignKey)
-		relatedMeta, found := r.models.Get(field.ForeignKey)
+		labelField := labelFieldFor(r.site.reg, field.ForeignKey)
+		relatedMeta, found := r.site.models.Get(field.ForeignKey)
 		if labelField == "" || !found {
 			continue
 		}
@@ -180,7 +180,7 @@ func (r listRenderer) loadLabels(rows reflect.Value, keyField string, relatedMet
 		return nil
 	}
 	loaded := reflect.MakeMap(reflect.MapOf(pkField.Type, relatedMeta.Type))
-	if err := r.store.Related(r.ctx, rows.Interface(), keyField, relatedMeta, loaded.Interface()); err != nil {
+	if err := r.site.store.Related(r.ctx, rows.Interface(), keyField, relatedMeta, loaded.Interface()); err != nil {
 		slog.ErrorContext(r.ctx, "admin: loading related labels for a changelist column failed", "model", relatedMeta.Name, "field", keyField, "error", err)
 		return nil
 	}

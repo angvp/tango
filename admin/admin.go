@@ -12,7 +12,6 @@ import (
 	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/internal/originguard"
 	"github.com/angvp/tango/internal/security"
-	"github.com/angvp/tango/model"
 )
 
 // Options controls how a model appears in the admin.
@@ -137,9 +136,10 @@ func New(store *db.Store, opts ...Option) tango.App {
 		for _, mounted := range pages {
 			routes = append(routes, pageRoutes(mounted, store, page, brand, cfg.branding)...)
 		}
+		pageSite := site{store: store, models: registry.Models(), reg: registry.Admin(), nav: nav, brand: cfg.branding}
 		for _, registration := range registrations {
 			modelPath := modelAdminPath(registration.Model.Name)
-			routes = append(routes, modelRoutes(modelPath, store, registry.Models(), registry.Admin(), registration, nav, cfg.branding, files[registration.Model.Name], lookups[registration.Model.Name])...)
+			routes = append(routes, modelRoutes(modelPath, pageSite, registration, files[registration.Model.Name], lookups[registration.Model.Name])...)
 		}
 
 		middleware := append([]tango.Middleware{withThemeState}, cfg.middleware...)
@@ -219,13 +219,13 @@ func (a checkedApp) fallbackChecks() []tango.AppCheck {
 	}}
 }
 
-func modelRoutes(modelPath string, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, registration ModelRegistration, nav []navItem, brand Branding, files *fileFields, lookups lookupFields) tango.URLs {
-	brandOnly := chrome{Brand: brand}
-	page := chrome{Nav: nav, Brand: brand}
-	list := htmlPage(brandOnly, requireSession(store, page, listView(store, models, adminReg, registration, nav, brand)))
-	create := htmlPage(brandOnly, requireSession(store, page, createView(store, models, adminReg, registration, nav, brand, files)))
-	edit := htmlPage(brandOnly, requireSession(store, page, editView(store, models, adminReg, registration, nav, brand, files)))
-	del := htmlPage(brandOnly, requireSession(store, page, deleteView(store, models, adminReg, registration, nav, brand)))
+func modelRoutes(modelPath string, s site, registration ModelRegistration, files *fileFields, lookups lookupFields) tango.URLs {
+	brandOnly := chrome{Brand: s.brand}
+	page := chrome{Nav: s.nav, Brand: s.brand}
+	list := htmlPage(brandOnly, requireSession(s.store, page, listView(s, registration)))
+	create := htmlPage(brandOnly, requireSession(s.store, page, createView(s, registration, files)))
+	edit := htmlPage(brandOnly, requireSession(s.store, page, editView(s, registration, files)))
+	del := htmlPage(brandOnly, requireSession(s.store, page, deleteView(s, registration)))
 	_, softDeletes := lifecycle.Deleted(registration.Model)
 
 	urls := tango.URLs{
@@ -238,19 +238,19 @@ func modelRoutes(modelPath string, store *db.Store, models *model.Registry, admi
 		tango.Path(http.MethodPost, modelPath+"{pk}/delete/", del, hiddenPage),
 	}
 	if softDeletes {
-		restore := htmlPage(brandOnly, requireSession(store, page, restoreView(store, registration, nav, brand)))
+		restore := htmlPage(brandOnly, requireSession(s.store, page, restoreView(s.store, registration, s.nav, s.brand)))
 		urls = append(urls, tango.Path(http.MethodPost, modelPath+"{pk}/restore/", restore, hiddenPage))
-		urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/restore/", brand, http.MethodPost)...)
+		urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/restore/", s.brand, http.MethodPost)...)
 	}
 	if registration.Options.BulkDelete {
-		bulk := htmlPage(brandOnly, requireSession(store, page, bulkDeleteView(store, registration, nav, brand)))
+		bulk := htmlPage(brandOnly, requireSession(s.store, page, bulkDeleteView(s.store, registration, s.nav, s.brand)))
 		urls = append(urls, tango.Path(http.MethodPost, modelPath+"delete-selected/", bulk, hiddenPage))
-		urls = append(urls, unhandledMethodRoutes(modelPath+"delete-selected/", brand, http.MethodPost)...)
+		urls = append(urls, unhandledMethodRoutes(modelPath+"delete-selected/", s.brand, http.MethodPost)...)
 	}
-	urls = append(urls, unhandledMethodRoutes(modelPath, brand, http.MethodGet)...)
-	urls = append(urls, unhandledMethodRoutes(modelPath+"new/", brand, http.MethodGet, http.MethodPost)...)
-	urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/", brand, http.MethodGet, http.MethodPost)...)
-	urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/delete/", brand, http.MethodGet, http.MethodPost)...)
-	urls = append(urls, previewRoutes(modelPath, store, registration)...)
-	return append(urls, lookupRoutes(modelPath, store, brand, lookups)...)
+	urls = append(urls, unhandledMethodRoutes(modelPath, s.brand, http.MethodGet)...)
+	urls = append(urls, unhandledMethodRoutes(modelPath+"new/", s.brand, http.MethodGet, http.MethodPost)...)
+	urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/", s.brand, http.MethodGet, http.MethodPost)...)
+	urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/delete/", s.brand, http.MethodGet, http.MethodPost)...)
+	urls = append(urls, previewRoutes(modelPath, s.store, registration)...)
+	return append(urls, lookupRoutes(modelPath, s.store, s.brand, lookups)...)
 }

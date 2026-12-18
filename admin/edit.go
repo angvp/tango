@@ -8,14 +8,12 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
-	"github.com/angvp/tango/internal/adminregistry"
-	"github.com/angvp/tango/model"
 )
 
-func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, registration ModelRegistration, nav []navItem, brand Branding, files *fileFields) tango.View {
+func editView(s site, registration ModelRegistration, files *fileFields) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
-	pageChrome := chrome{Nav: nav, Active: meta.Name, Brand: brand}
+	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {
 		title := i18n.T(ctx.Context(), "admin.edit.title", "Edit %s", displayNoun(meta, registration.Options))
@@ -33,23 +31,23 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		switch ctx.Request().Method {
 		case http.MethodGet:
 			instancePtr := reflect.New(meta.Type)
-			if err := store.Get(ctx.Context(), meta, pkValue, instancePtr.Interface()); err != nil {
+			if err := s.store.Get(ctx.Context(), meta, pkValue, instancePtr.Interface()); err != nil {
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
 				return err
 			}
 
-			rc, err := rowChrome(ctx, newListRenderer(ctx.Context(), store, models, adminReg, meta, registration.Options), pageChrome, sectionName(meta, registration.Options), basePath, "", instancePtr.Elem())
+			rc, err := rowChrome(ctx, s.newListRenderer(ctx.Context(), meta, registration.Options), pageChrome, sectionName(meta, registration.Options), basePath, "", instancePtr.Elem())
 			if err != nil {
 				return err
 			}
-			fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, instancePtr.Elem(), formOptionsFromRequest(ctx, files))
+			fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOptionsFromRequest(ctx, files))
 			return render(ctx, http.StatusOK, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 
 		case http.MethodPost:
 			existingPtr := reflect.New(meta.Type)
-			if err := store.Get(ctx.Context(), meta, pkValue, existingPtr.Interface()); err != nil {
+			if err := s.store.Get(ctx.Context(), meta, pkValue, existingPtr.Interface()); err != nil {
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
@@ -61,7 +59,7 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				return forbiddenCSRF(ctx)
 			}
 
-			rc, err := rowChrome(ctx, newListRenderer(ctx.Context(), store, models, adminReg, meta, registration.Options), pageChrome, sectionName(meta, registration.Options), basePath, "", existingPtr.Elem())
+			rc, err := rowChrome(ctx, s.newListRenderer(ctx.Context(), meta, registration.Options), pageChrome, sectionName(meta, registration.Options), basePath, "", existingPtr.Elem())
 			if err != nil {
 				return err
 			}
@@ -73,11 +71,11 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = fieldErrors
 				formOpts.Submitted = sub.values
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, existingPtr.Elem(), formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, existingPtr.Elem(), formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 			instancePtr := reflect.New(meta.Type)
-			if err := populateFromForm(ctx.Context(), store, models, adminReg, instancePtr.Elem(), meta, registration.Options, sub.form, existingPtr.Elem()); err != nil {
+			if err := s.populateFromForm(ctx.Context(), instancePtr.Elem(), meta, registration.Options, sub.form, existingPtr.Elem()); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), existingPtr.Elem())
 				var refused *formFieldErrors
@@ -87,13 +85,13 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = refused.messages
 				formOpts.Submitted = sub.values
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, instancePtr.Elem(), formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 			}
 
 			instancePtr.Elem().FieldByName(pkField.Name).Set(key.reflected())
 
-			if err := store.Update(ctx.Context(), meta, instancePtr.Interface()); err != nil {
+			if err := s.store.Update(ctx.Context(), meta, instancePtr.Interface()); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), existingPtr.Elem())
 				if errors.Is(err, db.ErrNotFound) {
@@ -105,7 +103,7 @@ func editView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				}
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = fieldErrors
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, instancePtr.Elem(), formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 

@@ -68,7 +68,7 @@ type listFilters struct {
 // query and returns the applied ones. Unknown or malformed values, and
 // foreign key IDs the related model does not have, are ignored rather than
 // reported, so an operator's stale or hand-edited URL still renders.
-func resolveListFilters(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, meta model.ModelMeta, opts adminregistry.Options, query func(string) string) (listFilters, error) {
+func (s site) resolveListFilters(ctx context.Context, meta model.ModelMeta, opts adminregistry.Options, query func(string) string) (listFilters, error) {
 	result := listFilters{Params: url.Values{}}
 	for _, name := range opts.Filters {
 		field, ok := findFieldMeta(meta, name)
@@ -83,7 +83,7 @@ func resolveListFilters(ctx context.Context, store *db.Store, models *model.Regi
 		if _, isLookup := opts.Widgets[name].(LookupWidget); isLookup && field.ForeignKey != "" {
 			lookupURL = lookupPath(meta.Name, name)
 		}
-		control, applied, err := resolveListFilter(ctx, store, models, adminReg, field, label, query(filterKey(name)), lookupURL)
+		control, applied, err := s.resolveListFilter(ctx, field, label, query(filterKey(name)), lookupURL)
 		if err != nil {
 			return listFilters{}, err
 		}
@@ -109,17 +109,17 @@ func filterLabel(field model.FieldMeta, name string) string {
 }
 
 // resolveListFilter dispatches one filter to its kind's resolver.
-func resolveListFilter(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, label, raw, lookupURL string) (filterControl, *appliedFilter, error) {
+func (s site) resolveListFilter(ctx context.Context, field model.FieldMeta, label, raw, lookupURL string) (filterControl, *appliedFilter, error) {
 	control := filterControl{
 		Key:   filterKey(field.Name),
 		ID:    "filter-" + db.ColumnName(field.Name),
 		Label: label,
 	}
 	if lookupURL != "" {
-		return lookupFilter(ctx, store, models, adminReg, field, control, raw, lookupURL)
+		return s.lookupFilter(ctx, field, control, raw, lookupURL)
 	}
 	if field.ForeignKey != "" {
-		return foreignKeyFilter(ctx, store, models, adminReg, field, control, raw)
+		return s.foreignKeyFilter(ctx, field, control, raw)
 	}
 	return booleanFilter(ctx, field, control, raw)
 }
@@ -147,13 +147,13 @@ func booleanFilter(ctx context.Context, field model.FieldMeta, control filterCon
 
 // foreignKeyFilter offers any plus the related rows, in the same order as the
 // foreign key select. A raw value applies only if it names one of those rows.
-func foreignKeyFilter(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, control filterControl, raw string) (filterControl, *appliedFilter, error) {
-	choices, overCap, err := loadFilterChoices(ctx, store, models, adminReg, field.ForeignKey)
+func (s site) foreignKeyFilter(ctx context.Context, field model.FieldMeta, control filterControl, raw string) (filterControl, *appliedFilter, error) {
+	choices, overCap, err := s.loadFilterChoices(ctx, field.ForeignKey)
 	if err != nil {
 		return filterControl{}, nil, err
 	}
 	if overCap {
-		return overCapFilter(ctx, store, models, adminReg, field, control, raw)
+		return s.overCapFilter(ctx, field, control, raw)
 	}
 
 	options := []filterOption{{Value: filterAny, Text: i18n.T(ctx, "admin.list.filter_any", "Any")}}
@@ -182,13 +182,13 @@ func foreignKeyFilter(ctx context.Context, store *db.Store, models *model.Regist
 // so it never lists the related rows. A value in the URL is read on its own by
 // primary key and applied when the row exists; a malformed or missing one is
 // ignored, so a stale URL still renders.
-func lookupFilter(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, control filterControl, raw, lookupURL string) (filterControl, *appliedFilter, error) {
+func (s site) lookupFilter(ctx context.Context, field model.FieldMeta, control filterControl, raw, lookupURL string) (filterControl, *appliedFilter, error) {
 	control.Lookup = true
 	control.LookupURL = lookupURL
 	if raw == "" {
 		return control, nil, nil
 	}
-	choice, found, err := loadFilterChoice(ctx, store, models, adminReg, field.ForeignKey, raw)
+	choice, found, err := s.loadFilterChoice(ctx, field.ForeignKey, raw)
 	if err != nil || !found {
 		return control, nil, err
 	}
@@ -209,13 +209,13 @@ func lookupFilter(ctx context.Context, store *db.Store, models *model.Registry, 
 // overCapFilter handles a foreign key filter whose related model is too
 // large to list. The cap limits what is offered, not what can be filtered: a
 // value in the URL is looked up on its own and applied when the row exists.
-func overCapFilter(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, control filterControl, raw string) (filterControl, *appliedFilter, error) {
+func (s site) overCapFilter(ctx context.Context, field model.FieldMeta, control filterControl, raw string) (filterControl, *appliedFilter, error) {
 	control.Message = i18n.T(ctx, "admin.list.filter_too_many",
 		"%s has too many values to list (more than %d).", control.Label, maxFilterChoices)
 	if raw == "" {
 		return control, nil, nil
 	}
-	choice, found, err := loadFilterChoice(ctx, store, models, adminReg, field.ForeignKey, raw)
+	choice, found, err := s.loadFilterChoice(ctx, field.ForeignKey, raw)
 	if err != nil || !found {
 		return control, nil, err
 	}

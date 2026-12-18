@@ -16,7 +16,7 @@ import (
 	"github.com/angvp/tango/model"
 )
 
-func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, registration ModelRegistration, nav []navItem, brand Branding) tango.View {
+func listView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
 
@@ -43,7 +43,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 				query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpLike, Value: "%" + q + "%"})
 			}
 		}
-		filters, err := resolveListFilters(ctx.Context(), store, models, adminReg, meta, registration.Options, ctx.Query)
+		filters, err := s.resolveListFilters(ctx.Context(), meta, registration.Options, ctx.Query)
 		if err != nil {
 			return err
 		}
@@ -52,7 +52,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		// Count first so an out-of-range page is clamped to the last page
 		// before any rows are fetched; rows and pager then describe the
 		// same page.
-		total, err := store.Count(ctx.Context(), meta, query)
+		total, err := s.store.Count(ctx.Context(), meta, query)
 		if err != nil {
 			return err
 		}
@@ -63,7 +63,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 		sliceType := reflect.SliceOf(meta.Type)
 		destPtr := reflect.New(sliceType)
 
-		if err := store.List(ctx.Context(), meta, query, destPtr.Interface()); err != nil {
+		if err := s.store.List(ctx.Context(), meta, query, destPtr.Interface()); err != nil {
 			return err
 		}
 
@@ -77,7 +77,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			clearFilters = withTrash(clearFilters)
 		}
 		columns := withSortLinks(listColumns(meta, registration.Options), registration.Options.ListDisplay, registration.Options.Sortable, sort, basePath, state)
-		rows, err := buildRows(ctx.Context(), store, models, adminReg, destPtr.Elem(), meta, registration.Options, columns)
+		rows, err := s.buildRows(ctx.Context(), destPtr.Elem(), meta, registration.Options, columns)
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 			themeReturn = returnTo
 		}
 		data := listPageData{
-			chrome:           chrome{Nav: nav, Active: meta.Name, Brand: brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))).withReturnTo(themeReturn),
+			chrome:           chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}.withContext(ctx.Context()).withPageTitle(capitalizeFirst(pluralNoun(meta, registration.Options))).withReturnTo(themeReturn),
 			Heading:          capitalizeFirst(pluralNoun(meta, registration.Options)),
 			Singular:         displayNoun(meta, registration.Options),
 			Plural:           pluralNoun(meta, registration.Options),
@@ -134,13 +134,13 @@ func listView(store *db.Store, models *model.Registry, adminReg *adminregistry.R
 	}
 }
 
-func buildRows(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, sliceValue reflect.Value, meta model.ModelMeta, opts adminregistry.Options, columns []listColumn) ([]listRow, error) {
+func (s site) buildRows(ctx context.Context, sliceValue reflect.Value, meta model.ModelMeta, opts adminregistry.Options, columns []listColumn) ([]listRow, error) {
 	pkField, err := primaryKeyField(meta)
 	if err != nil {
 		return nil, err
 	}
 
-	cells := newListRenderer(ctx, store, models, adminReg, meta, opts).preloadLabels(sliceValue)
+	cells := s.newListRenderer(ctx, meta, opts).preloadLabels(sliceValue)
 	rows := make([]listRow, 0, sliceValue.Len())
 	for i := 0; i < sliceValue.Len(); i++ {
 		elem := sliceValue.Index(i)

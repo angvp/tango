@@ -174,7 +174,7 @@ type formContextOptions struct {
 	Files *fileFields
 }
 
-func buildFieldContext(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, field model.FieldMeta, opts adminregistry.Options, instance reflect.Value, formOpts formContextOptions) (FieldContext, bool) {
+func (s site) buildFieldContext(ctx context.Context, field model.FieldMeta, opts adminregistry.Options, instance reflect.Value, formOpts formContextOptions) (FieldContext, bool) {
 	fc := FieldContext{
 		Name:      field.Name,
 		Label:     humanizeFieldName(field.Name),
@@ -219,15 +219,15 @@ func buildFieldContext(ctx context.Context, store *db.Store, models *model.Regis
 	if _, isLookup := opts.Widgets[field.Name].(LookupWidget); isLookup {
 		// A lookup never lists its target: it reads the one row the field
 		// points at, so the form costs one read however large the target is.
-		fc = withLookupCurrentRow(ctx, store, models, adminReg, field.ForeignKey, fc)
+		fc = s.withLookupCurrentRow(ctx, field.ForeignKey, fc)
 	} else {
 		var options []SelectOption
-		options, ok = relatedSelectOptions(ctx, store, models, adminReg, field, fc.Value)
+		options, ok = s.relatedSelectOptions(ctx, field, fc.Value)
 		fc.SelectOptions = options
 	}
-	if registration, adminRegistered := adminReg.Get(field.ForeignKey); adminRegistered && formOpts.CurrentURL != "" {
-		fc.RelatedCreateURL = relatedCreateURL(field.ForeignKey, adminReg, formOpts.CurrentURL, field.Name)
-		fc.RelatedCreateLabel = i18n.T(ctx, "admin.fk.add_new", "Add new %s", targetNoun(adminReg, field.ForeignKey, registration.Model))
+	if registration, adminRegistered := s.reg.Get(field.ForeignKey); adminRegistered && formOpts.CurrentURL != "" {
+		fc.RelatedCreateURL = relatedCreateURL(field.ForeignKey, s.reg, formOpts.CurrentURL, field.Name)
+		fc.RelatedCreateLabel = i18n.T(ctx, "admin.fk.add_new", "Add new %s", targetNoun(s.reg, field.ForeignKey, registration.Model))
 	}
 	return fc, ok
 }
@@ -267,14 +267,14 @@ func widgetForField(field model.FieldMeta, opts adminregistry.Options, fc FieldC
 // is the zero reflect.Value). Each field is rendered by its Widget, backed
 // by store/models/adminReg for foreign-key fields — pass
 // nil for all three from a caller that never registers foreign keys.
-func buildFormFields(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, meta model.ModelMeta, opts adminregistry.Options, instance reflect.Value, formOpts formContextOptions) []formField {
+func (s site) buildFormFields(ctx context.Context, meta model.ModelMeta, opts adminregistry.Options, instance reflect.Value, formOpts formContextOptions) []formField {
 	var fields []formField
 
 	for _, field := range orderedEditableFields(meta, opts.FieldOrder) {
 		if hiddenUntilStored(field, instance) {
 			continue
 		}
-		fc, fkResolved := buildFieldContext(ctx, store, models, adminReg, field, opts, instance, formOpts)
+		fc, fkResolved := s.buildFieldContext(ctx, field, opts, instance, formOpts)
 		widget := widgetForField(field, opts, fc, fkResolved)
 		if _, ok := widget.(PreviewWidget); ok {
 			fc.PreviewURL = previewPath(meta.Name, field.Name)
@@ -345,7 +345,7 @@ func missingRequiredValue(field model.FieldMeta, value reflect.Value) bool {
 // Widget.Parse receives the same FieldContext buildFormFields would have
 // rendered it with (built from existing, so an edit's Parse sees the row's
 // current values, the values the form was rendered from), not a bare field name.
-func populateFromForm(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, dest reflect.Value, meta model.ModelMeta, opts adminregistry.Options, form FieldValues, existing reflect.Value) error {
+func (s site) populateFromForm(ctx context.Context, dest reflect.Value, meta model.ModelMeta, opts adminregistry.Options, form FieldValues, existing reflect.Value) error {
 	var fieldErrors map[string]string
 	for _, field := range meta.Fields {
 		if field.PrimaryKey {
@@ -361,7 +361,7 @@ func populateFromForm(ctx context.Context, store *db.Store, models *model.Regist
 			continue
 		}
 
-		fc, fkResolved := buildFieldContext(ctx, store, models, adminReg, field, opts, existing, formContextOptions{})
+		fc, fkResolved := s.buildFieldContext(ctx, field, opts, existing, formContextOptions{})
 		widget := widgetForField(field, opts, fc, fkResolved)
 
 		if err := widget.Parse(ctx, fc, form, fieldValue); err != nil {

@@ -9,21 +9,20 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
-	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/model"
 )
 
-func createView(store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, registration ModelRegistration, nav []navItem, brand Branding, files *fileFields) tango.View {
+func createView(s site, registration ModelRegistration, files *fileFields) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
-	pageChrome := chrome{Nav: nav, Active: meta.Name, Brand: brand}
+	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {
 		title := i18n.T(ctx.Context(), "admin.create.title", "New %s", displayNoun(meta, registration.Options))
 		createChrome := pageChrome.withContext(ctx.Context()).withCrumbs(crumb{Label: sectionName(meta, registration.Options), Href: basePath}, crumb{Label: title})
 		switch ctx.Request().Method {
 		case http.MethodGet:
-			fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, reflect.Value{}, formOptionsFromRequest(ctx, files))
+			fields := s.buildFormFields(ctx.Context(), meta, registration.Options, reflect.Value{}, formOptionsFromRequest(ctx, files))
 			return render(ctx, http.StatusOK, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 
 		case http.MethodPost:
@@ -39,12 +38,12 @@ func createView(store *db.Store, models *model.Registry, adminReg *adminregistry
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = fieldErrors
 				formOpts.Submitted = sub.values
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, reflect.Value{}, formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, reflect.Value{}, formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 
 			instancePtr := reflect.New(meta.Type)
-			if err := populateFromForm(ctx.Context(), store, models, adminReg, instancePtr.Elem(), meta, registration.Options, sub.form, reflect.Value{}); err != nil {
+			if err := s.populateFromForm(ctx.Context(), instancePtr.Elem(), meta, registration.Options, sub.form, reflect.Value{}); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), reflect.Value{})
 				var refused *formFieldErrors
@@ -54,11 +53,11 @@ func createView(store *db.Store, models *model.Registry, adminReg *adminregistry
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = refused.messages
 				formOpts.Submitted = sub.values
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, instancePtr.Elem(), formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 			}
 
-			if err := store.Create(ctx.Context(), meta, instancePtr.Interface()); err != nil {
+			if err := s.store.Create(ctx.Context(), meta, instancePtr.Interface()); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), reflect.Value{})
 				fieldErrors, formError, refused := storeFailure(ctx.Context(), err, meta, registration.Options)
@@ -67,7 +66,7 @@ func createView(store *db.Store, models *model.Registry, adminReg *adminregistry
 				}
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = fieldErrors
-				fields := buildFormFields(ctx.Context(), store, models, adminReg, meta, registration.Options, instancePtr.Elem(), formOpts)
+				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 

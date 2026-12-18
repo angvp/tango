@@ -7,7 +7,6 @@ import (
 	"reflect"
 
 	"github.com/angvp/tango/db"
-	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/model"
 )
 
@@ -26,8 +25,8 @@ type filterChoice struct {
 // loadFilterChoices lists the related model target in primary key order, the
 // same order as the foreign key select, in one query. It reports overCap, and
 // no choices, when the model has more than maxFilterChoices rows.
-func loadFilterChoices(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, target string) ([]filterChoice, bool, error) {
-	relatedMeta, ok := models.Get(target)
+func (s site) loadFilterChoices(ctx context.Context, target string) ([]filterChoice, bool, error) {
+	relatedMeta, ok := s.models.Get(target)
 	if !ok {
 		return nil, false, fmt.Errorf("tango admin: filter target %q is not a registered model", target)
 	}
@@ -38,7 +37,7 @@ func loadFilterChoices(ctx context.Context, store *db.Store, models *model.Regis
 
 	destPtr := reflect.New(reflect.SliceOf(relatedMeta.Type))
 	query := db.Query{OrderBy: []string{pkField.Name}, Limit: maxFilterChoices + 1}
-	if err := store.List(ctx, relatedMeta, query, destPtr.Interface()); err != nil {
+	if err := s.store.List(ctx, relatedMeta, query, destPtr.Interface()); err != nil {
 		return nil, false, fmt.Errorf("tango admin: list %s filter choices: %w", target, err)
 	}
 
@@ -47,7 +46,7 @@ func loadFilterChoices(ctx context.Context, store *db.Store, models *model.Regis
 		return nil, true, nil
 	}
 
-	labelField := labelFieldFor(adminReg, target)
+	labelField := labelFieldFor(s.reg, target)
 	choices := make([]filterChoice, rows.Len())
 	for i := range choices {
 		row := rows.Index(i)
@@ -60,8 +59,8 @@ func loadFilterChoices(ctx context.Context, store *db.Store, models *model.Regis
 // loadFilterChoice looks up the one related row a bookmarked URL names, for a
 // foreign key filter too large to list. It reports false, without error, for
 // a value that is malformed or names no row, so a stale URL still renders.
-func loadFilterChoice(ctx context.Context, store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, target, raw string) (filterChoice, bool, error) {
-	relatedMeta, ok := models.Get(target)
+func (s site) loadFilterChoice(ctx context.Context, target, raw string) (filterChoice, bool, error) {
+	relatedMeta, ok := s.models.Get(target)
 	if !ok {
 		return filterChoice{}, false, fmt.Errorf("tango admin: filter target %q is not a registered model", target)
 	}
@@ -78,7 +77,7 @@ func loadFilterChoice(ctx context.Context, store *db.Store, models *model.Regist
 	// The predicate is the related model's primary key, so at most one row
 	// matches and First's default ordering cannot change the result.
 	query := db.Query{Where: []db.Condition{{Field: pkField.Name, Op: db.OpEq, Value: key.typed()}}}
-	if err := store.First(ctx, relatedMeta, query, destPtr.Interface()); err != nil {
+	if err := s.store.First(ctx, relatedMeta, query, destPtr.Interface()); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return filterChoice{}, false, nil
 		}
@@ -86,7 +85,7 @@ func loadFilterChoice(ctx context.Context, store *db.Store, models *model.Regist
 	}
 	row := destPtr.Elem()
 	value := rowKeyText(row.FieldByName(pkField.Name))
-	return filterChoice{Value: value, Text: relatedChoiceText(row, labelFieldFor(adminReg, target), value)}, true, nil
+	return filterChoice{Value: value, Text: relatedChoiceText(row, labelFieldFor(s.reg, target), value)}, true, nil
 }
 
 // foreignKeyValue converts a related primary key, as it appears in a query

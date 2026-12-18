@@ -13,10 +13,10 @@ import (
 	"github.com/angvp/tango/model"
 )
 
-func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry.Registry, registration ModelRegistration, nav []navItem, brand Branding) tango.View {
+func deleteView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
-	pageChrome := chrome{Nav: nav, Active: meta.Name, Brand: brand}
+	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {
 		pkField, err := primaryKeyField(meta)
@@ -33,7 +33,7 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 		switch ctx.Request().Method {
 		case http.MethodGet:
 			instancePtr := reflect.New(meta.Type)
-			if err := store.Get(ctx.Context(), meta, pkValue, instancePtr.Interface()); err != nil {
+			if err := s.store.Get(ctx.Context(), meta, pkValue, instancePtr.Interface()); err != nil {
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
@@ -41,7 +41,7 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 			}
 
 			pk := key.text()
-			cells := newListRenderer(ctx.Context(), store, models, adminReg, meta, registration.Options)
+			cells := s.newListRenderer(ctx.Context(), meta, registration.Options)
 			rc, err := rowChrome(ctx, cells, pageChrome, sectionName(meta, registration.Options), basePath, basePath+url.PathEscape(pk)+"/", instancePtr.Elem(), crumb{Label: i18n.T(ctx.Context(), "admin.button.delete", "Delete")})
 			if err != nil {
 				return err
@@ -64,12 +64,12 @@ func deleteView(store *db.Store, models *model.Registry, adminReg *adminregistry
 			if !verifySessionCSRF(ctx) {
 				return forbiddenCSRF(ctx)
 			}
-			if err := store.Delete(ctx.Context(), meta, pkValue); err != nil {
+			if err := s.store.Delete(ctx.Context(), meta, pkValue); err != nil {
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
 				if isForeignKeyViolation(err) || errors.Is(err, db.ErrHasDependents) {
-					return deleteRefused(ctx, meta, registration.Options, basePath, nav, brand)
+					return deleteRefused(ctx, meta, registration.Options, basePath, s.nav, s.brand)
 				}
 				return err
 			}

@@ -81,7 +81,7 @@ func TestRelatedLabelFallsBackToRawValue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store, models, adminReg := tt.setup(t)
-			got := relatedLabel(context.Background(), store, models, adminReg, "relatedInternalAuthor", tt.id)
+			got := site{store: store, models: models, reg: adminReg}.relatedLabel(context.Background(), "relatedInternalAuthor", tt.id)
 			if got != tt.want {
 				t.Fatalf("relatedLabel = %q, want %q", got, tt.want)
 			}
@@ -98,7 +98,7 @@ func TestRelatedSelectOptionsFalseForUnregisteredTargetModel(t *testing.T) {
 	models := model.NewRegistry()
 	adminReg := adminregistry.NewRegistry(models)
 
-	options, ok := relatedSelectOptions(context.Background(), store, models, adminReg, model.FieldMeta{ForeignKey: "NoSuchModel"}, "")
+	options, ok := site{store: store, models: models, reg: adminReg}.relatedSelectOptions(context.Background(), model.FieldMeta{ForeignKey: "NoSuchModel"}, "")
 	if ok {
 		t.Fatalf("relatedSelectOptions ok = true, want false for an unregistered target model")
 	}
