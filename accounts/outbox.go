@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"sort"
-	"strings"
 	"sync"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/i18n"
+	"github.com/angvp/tango/internal/mailredact"
 	"github.com/angvp/tango/internal/observabilitysafe"
 	tangomail "github.com/angvp/tango/mail"
 )
@@ -158,37 +157,9 @@ func (o *outbox) log(ctx context.Context, event string, attrs ...slog.Attr) {
 	observabilitysafe.Call(func() { o.logger.LogAttrs(ctx, slog.LevelError, event, attrs...) })
 }
 
-// redact removes from text the email's recipient, its text (whole and line
-// by line) and its secret, so a Sender's error that echoes them can be
-// logged. tanGO's own SMTP sender already keeps credentials out of its
-// errors.
+// redact removes from text the email's recipient, its text and its secret,
+// so a Sender's error that echoes them can be logged. tanGO's own SMTP
+// sender already keeps credentials out of its errors.
 func redact(text string, d delivery) string {
-	secrets := []string{d.message.To, d.message.Text, d.secret}
-	secrets = append(secrets, strings.Split(d.message.Text, "\n")...)
-	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
-	for _, s := range secrets {
-		if s = strings.TrimSpace(s); s != "" {
-			text = replaceFold(text, s, "[redacted]")
-		}
-	}
-	return text
-}
-
-// replaceFold replaces every case-insensitive occurrence of old in s.
-func replaceFold(s, old, replacement string) string {
-	lowerS, lowerOld := strings.ToLower(s), strings.ToLower(old)
-	if len(lowerS) != len(s) || len(lowerOld) != len(old) {
-		return strings.ReplaceAll(s, old, replacement) // case mapping changed lengths
-	}
-	var b strings.Builder
-	for {
-		i := strings.Index(lowerS, lowerOld)
-		if i < 0 {
-			b.WriteString(s)
-			return b.String()
-		}
-		b.WriteString(s[:i])
-		b.WriteString(replacement)
-		s, lowerS = s[i+len(old):], lowerS[i+len(old):]
-	}
+	return mailredact.Text(text, d.message, d.secret)
 }

@@ -45,6 +45,12 @@ func New(store *db.Store, opts ...Option) tango.App {
 		for _, opt := range opts {
 			opt(w)
 		}
+		if w.mail != nil {
+			kind := Define(MailKind, sendMail(w.mail), w.mailOptions...)
+			if err := registry.RegisterTaskKind(kind); err != nil {
+				return err
+			}
+		}
 		return registry.RegisterLifecycle(w.lifecycle())
 	})
 }

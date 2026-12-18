@@ -215,3 +215,22 @@ func TestStopCancelsAndReleasesWithoutSpendingAnAttempt(t *testing.T) {
 		t.Fatalf("row = %+v, want released with no attempt spent", row)
 	}
 }
+
+// startApp runs a worker over store configured with opts alone, for kinds
+// that tasks.New itself registers.
+func startApp(t *testing.T, store *db.Store, opts ...tasks.Option) {
+	t.Helper()
+	registry, err := build(t, tasks.New(store, append([]tasks.Option{tasks.PollInterval(poll)}, opts...)...))
+	if err != nil {
+		t.Fatalf("RunRegistration: %v", err)
+	}
+	worker := registry.Lifecycles()[0]
+	if err := worker.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = worker.Stop(ctx)
+	})
+}

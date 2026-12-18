@@ -72,6 +72,18 @@ After ten attempts (`tasks.MaxAttempts`) the Task is **dead**: it is no longer r
 
 Each run is counted in `tango_tasks_runs_total` with the labels `kind` and `outcome` (`success`, `retry`, `dead`, `released`). A retry logs `tango.tasks.failed` and a dead Task logs `tango.tasks.dead`, with the logger given to `ServeContext`.
 
+## Mail that survives a restart
+
+```go
+tasks.New(store, tasks.WithMail(sender))   // in InstalledApps
+
+err := tasks.EnqueueMail(ctx, tx, mail.Message{From: from, To: to, Subject: "Your order shipped", Text: body})
+```
+
+The worker sends the stored message through `sender`. A failure `mail.Temporary` calls temporary (a dropped connection, a timeout, an SMTP 4xx reply) is retried like any other. Anything else goes to dead-letter at once: an SMTP 5xx refusal, an invalid message and any error `Temporary` cannot classify. A `Sender` of your own should return errors that say which they are; see [retrying a failed send](mail.md#retrying-a-failed-send). The error kept with a dead Task has the recipient and the body removed.
+
+The whole message, body and attachments, sits in your database, so queue only mail without a secret: a password-reset link is made by a kind of your own when it runs, as `accounts` does. `tasks.WithMail` takes the same options as `tasks.Define` (`Timeout`, `MaxAttempts`, `Backoff`).
+
 ## A separate worker process
 
 By default the web process runs Tasks too. To run them elsewhere, start the same binary in two roles:

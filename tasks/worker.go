@@ -14,6 +14,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/observabilitysafe"
 	"github.com/angvp/tango/internal/storeexec"
+	"github.com/angvp/tango/mail"
 	"github.com/angvp/tango/observability"
 )
 
@@ -60,6 +61,8 @@ type worker struct {
 	registry    *tango.Registry
 	poll        time.Duration
 	concurrency int
+	mail        mail.Sender
+	mailOptions []KindOption
 
 	// Set by start, read by the goroutines it starts.
 	kinds    map[string]workerKind
