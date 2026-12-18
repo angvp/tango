@@ -207,6 +207,12 @@ func (p *connPeer) Send(ctx context.Context, payload []byte) error {
 	return p.conn.Write(ctx, ws.MessageBinary, payload)
 }
 
+// GoingAway closes with close code 1001, which tells the client the server is
+// stopping. realtime.Hub.Close uses it on every connection it still holds.
+func (p *connPeer) GoingAway() error {
+	return p.conn.Close(ws.StatusGoingAway, "")
+}
+
 func (p *connPeer) Close() error {
 	return p.conn.Close(ws.StatusNormalClosure, "")
 }

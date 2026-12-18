@@ -2,6 +2,7 @@ package realtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -388,8 +389,17 @@ func (r *room) shutdown(reason error) {
 	for userID, m := range r.members {
 		delete(r.members, userID)
 		m.cancel()
-		go func(p Peer) { _ = p.Close() }(m.peer)
+		go func(p Peer) { _ = closePeer(p, reason) }(m.peer)
 	}
+}
+
+// closePeer closes p for a room shutdown: through GoingAway when the Hub is
+// closing and p supports it, and through Close otherwise.
+func closePeer(p Peer, reason error) error {
+	if goingAway, ok := p.(GoingAwayer); ok && errors.Is(reason, ErrClosed) {
+		return goingAway.GoingAway()
+	}
+	return p.Close()
 }
 
 func (r *room) broadcast(payload []byte, exceptUserID string) {

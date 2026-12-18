@@ -54,6 +54,17 @@ type Peer interface {
 	Close() error
 }
 
+// GoingAwayer is an optional interface for a Peer. When Hub.Close shuts a
+// room down, a Peer that implements it is closed through GoingAway instead of
+// Close, so a transport can tell its client the server is stopping (a
+// WebSocket peer sends close code 1001). A Peer that does not implement it is
+// closed with Close, as before. Closes for any other reason, a full queue or
+// a normal leave, always use Close. Whether a client treats 1001 differently
+// from a normal close depends on the client.
+type GoingAwayer interface {
+	GoingAway() error
+}
+
 // RoomContext is the handle Logic uses to affect its own room. Its methods
 // are only ever called from that room's own event-loop goroutine, while
 // handling one Event or computing one Snapshot — never concurrently, and
