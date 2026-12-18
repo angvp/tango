@@ -1,6 +1,6 @@
 # Background jobs
 
-For one-off work that must survive a restart, see [durable tasks](tasks.md) (experimental).
+For one-off work that must survive a restart, see [durable tasks](tasks.md) (experimental), and [Tasks or jobs](tasks-or-jobs.md) to choose between them.
 
 A `tango.Job` is a name, an interval and a function. An app records it from its `Register` callback, and `tango.ServeContext` runs it on a ticker for as long as the server is up. Use it for small, in-process recurring work: pruning expired rows, a periodic reconciliation, refreshing something the app owns.
 

@@ -2,6 +2,8 @@
 
 **Experimental.** A Task is work you ask to have done later, kept in your own database until it has succeeded. It survives a restart, unlike a [background job](background-jobs.md), which recurs on an interval and lives only in the process.
 
+New to Tasks? Build one in [your first durable Task](tasks-walkthrough.md). Not sure a Task is what you want? See [Tasks or jobs](tasks-or-jobs.md). Running them for real: [Tasks in production](tasks-in-production.md). Testing them: [testing Tasks](testing-tasks.md).
+
 ## Declare a kind
 
 A kind is a name, a payload type and a handler:
@@ -111,9 +113,22 @@ The worker sends the stored message through `sender`. A failure `mail.Temporary`
 
 The whole message, body and attachments, sits in your database, so queue only mail without a secret: a password-reset link is made by a kind of your own when it runs, as `accounts` does. `tasks.WithMail` takes the same options as `tasks.Define` (`Timeout`, `MaxAttempts`, `Backoff`).
 
+## What experimental means
+
+The [compatibility promise](../compatibility.md#what-is-not-covered) does not cover Tasks: a minor release may change the `tasks` API, `Registry.RegisterTaskKind` and `tango.TaskKind`, and the model that stores them, without a deprecation window. It is tested on SQLite, PostgreSQL and MySQL, and the first release to carry it is v0.13.0.
+
+In practice:
+
+- **A change to the table arrives as a migration.** Read the changelog before each minor upgrade, run `tango makemigrations`, and apply what it writes, as for any model you own.
+- **Your payloads are yours.** The JSON of your own payload types is stored as you defined it; only the way tanGO stores and runs it can change.
+- **Keep the use in one place.** Call `tasks.Define` and `Enqueue` from a small set of functions of your own, so an API change is an edit in one file. Write rows only through the package's functions, never with `Store.Update` on `TaskRecord`, and treat the column names in your own monitoring queries as something that can change.
+- **Plan for the limits.** At least once, no priorities, no cron, no results and no cancelling by id: see the [limitations](../limitations.md#durable-tasks-experimental). If you need those, Tasks are not the tool yet.
+
+The page does not say when Tasks stop being experimental, because that has not been decided. When it is, the changelog and [compatibility](../compatibility.md) will say so.
+
 ## Runnable references
 
-[`examples/realtime-chat`](../../examples/realtime-chat) mails a member what they missed in a room: one waiting Task per member and room (`tasks.Unique`), a short delay for mentions and direct messages and a longer one for everything else (`tasks.After`), and a handler that works out what is still unread when it runs and queues the mail and its marker in one transaction. The same design runs with real accounts, a separate worker process and a killed worker in the dogfood chat described in the [limitations](../limitations.md#durable-tasks-experimental).
+[Your first durable Task](tasks-walkthrough.md) is a complete program, small enough to read in a minute and verified to run. [`examples/realtime-chat`](../../examples/realtime-chat) is the larger one: it mails a member what they missed in a room: one waiting Task per member and room (`tasks.Unique`), a short delay for mentions and direct messages and a longer one for everything else (`tasks.After`), and a handler that works out what is still unread when it runs and queues the mail and its marker in one transaction. The same design runs with real accounts, a separate worker process and a killed worker in the dogfood chat described in the [limitations](../limitations.md#durable-tasks-experimental).
 
 ## A separate worker process
 

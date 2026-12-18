@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Documentation for Tasks:** [your first durable Task](docs/guides/tasks-walkthrough.md), a complete program that was built and run; [Tasks or jobs](docs/guides/tasks-or-jobs.md), with the steps to move a Job's work to Tasks; [Tasks in production](docs/guides/tasks-in-production.md), on sizing, what to watch and dead Tasks; [testing Tasks](docs/guides/testing-tasks.md); and what [experimental](docs/guides/tasks.md#what-experimental-means) means for a host. No code changed.
+
 ## [0.13.1] - 2026-12-18
 
 ### Fixed

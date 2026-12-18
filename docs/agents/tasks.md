@@ -2,7 +2,7 @@
 
 Use this when work must survive a restart or a crash and be retried: sending an email, notifying someone later, calling an unreliable service. For recurring in-process maintenance use `jobs.md` instead. The package is experimental.
 
-Canonical example: `examples/realtime-chat` (`examples/realtime-chat/service.go`: a delayed, unique, grouped Task that mails what is unread). Human guide: `docs/guides/tasks.md`; limits: `docs/limitations.md` ("Durable tasks").
+Canonical example: `examples/realtime-chat` (`examples/realtime-chat/service.go`: a delayed, unique, grouped Task that mails what is unread). Human guides: `docs/guides/tasks.md`, with `docs/guides/tasks-walkthrough.md` (a complete program), `docs/guides/tasks-or-jobs.md` (choosing, and moving a Job), `docs/guides/tasks-in-production.md` (sizing, watching, dead Tasks) and `docs/guides/testing-tasks.md`; limits: `docs/limitations.md` ("Durable tasks").
 
 ## Build
 
@@ -13,7 +13,8 @@ Canonical example: `examples/realtime-chat` (`examples/realtime-chat/service.go`
 - Mail: `tasks.New(store, tasks.WithMail(sender))` and `tasks.EnqueueMail(ctx, tx, message)`. For `accounts`, opt in with `accounts.WithTasks()`, which needs `accounts.WithMail`.
 - Give a long handler a `tasks.Timeout`: the lease is that timeout plus 30 seconds.
 - To run Tasks apart from HTTP, start `./app -worker`, and set `TANGO_TASKS_WORKER=off` on the web processes. Install `tasks/taskadmin` to requeue or delete Tasks that were given up on.
-- Tests: build the registry on a migrated database, call `registry.RunRegistration()`, start the `Lifecycles`, and use short `tasks.After` windows.
+- Tests: build the registry on a migrated database, call `registry.RunRegistration()`, start the `Lifecycles`, set `tasks.PollInterval` short, wait on a channel with a timeout and not a sleep, and give the kind a short `tasks.Backoff` to test a retry. `docs/guides/testing-tasks.md` has a complete test.
+- A Job that loops over rows and does unreliable work per row: keep the Job to find the rows and enqueue one Task each with `tasks.Unique(key)`, treating `tasks.ErrAlreadyQueued` as success (`docs/guides/tasks-or-jobs.md`).
 
 ## Don't
 

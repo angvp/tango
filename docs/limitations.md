@@ -25,6 +25,7 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **The payload is stored in the clear**, and anyone who can sign in to the admin can read it on the dead-letter page. A Task records intent, never a secret.
 - **Dead Tasks stay** until someone requeues or deletes them; nothing expires them.
 - **One database.** Tasks live in the database the application uses, and share its load. SQLite, PostgreSQL and MySQL are supported; the feature is experimental ([compatibility](compatibility.md)).
+- **Choosing and operating.** [Tasks or jobs](guides/tasks-or-jobs.md) says when a Task is the wrong tool, and [Tasks in production](guides/tasks-in-production.md) says what to watch.
 - **Rooms stay per process.** A chat that notifies absent members keeps who is present in memory, so the Task decides from what was read, not from presence ([multiple instances](guides/running-more-than-one-instance.md)).
 
 ## Security boundaries
