@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/schemaattr"
@@ -220,7 +222,17 @@ func BuildRegistry(config Config) (*Registry, error) {
 
 // DispatchFlags handles tanGO's app-side CLI flags. It returns handled=true
 // when a flag path ran and the caller should exit after checking err.
+//
+// The -worker flag serves the application with WithoutHTTPServer until the
+// process is interrupted or terminated, then returns handled=true.
 func DispatchFlags(config Config, sqlDB *sql.DB, dialect db.Dialect, migrations []migration.Migration) (bool, error) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return dispatchFlags(ctx, config, sqlDB, dialect, migrations)
+}
+
+// dispatchFlags is DispatchFlags, with the context -worker runs until.
+func dispatchFlags(ctx context.Context, config Config, sqlDB *sql.DB, dialect db.Dialect, migrations []migration.Migration) (bool, error) {
 	flags := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	check := flags.Bool("check", false, "validate app registration and exit")
@@ -229,6 +241,7 @@ func DispatchFlags(config Config, sqlDB *sql.DB, dialect db.Dialect, migrations 
 	openAPI := flags.Bool("tango-openapi", false, "print the OpenAPI document of the installed openapi app and exit")
 	migrateFlag := flags.Bool("migrate", false, "apply pending migrations and exit")
 	down := flags.Bool("down", false, "roll back the last applied migration (with -migrate)")
+	worker := flags.Bool("worker", false, "run background work only, with no HTTP server and no jobs, until interrupted")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		return true, err
 	}
@@ -276,6 +289,10 @@ func DispatchFlags(config Config, sqlDB *sql.DB, dialect db.Dialect, migrations 
 		}
 		fmt.Fprintln(os.Stdout, describeApplied(applied))
 		return true, nil
+	case *worker:
+		// Last, so that combined with any other flag the other one wins and
+		// nothing is served.
+		return true, ServeContext(ctx, config, sqlDB, dialect, WithoutHTTPServer())
 	default:
 		return false, nil
 	}

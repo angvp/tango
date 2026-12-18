@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,8 +18,7 @@ import (
 )
 
 const (
-	// concurrency is how many Tasks one worker runs at once.
-	concurrency         = 4
+	defaultConcurrency  = 4
 	defaultPollInterval = time.Second
 	// leaseMargin is how much longer a lease lasts than the handler's
 	// timeout, so a handler that stops on time settles its own Task.
@@ -55,9 +56,10 @@ type workerKind struct {
 
 // worker claims and runs the Tasks of the kinds the application registered.
 type worker struct {
-	store    *db.Store
-	registry *tango.Registry
-	poll     time.Duration
+	store       *db.Store
+	registry    *tango.Registry
+	poll        time.Duration
+	concurrency int
 
 	// Set by start, read by the goroutines it starts.
 	kinds    map[string]workerKind
@@ -77,6 +79,9 @@ func (w *worker) lifecycle() tango.Lifecycle {
 
 // start runs after every App.Register, so every kind is known by now.
 func (w *worker) start(ctx context.Context) error {
+	if !w.enabled() {
+		return nil
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.kinds, w.names = map[string]workerKind{}, nil
@@ -108,7 +113,7 @@ func (w *worker) run(ctx context.Context, stop <-chan struct{}, done chan<- stru
 		running.Wait()
 		close(done)
 	}()
-	slots := make(chan struct{}, concurrency)
+	slots := make(chan struct{}, w.concurrency)
 	for {
 		select {
 		case <-stop:
@@ -234,4 +239,21 @@ func (w *worker) shutdown(ctx context.Context) error {
 
 func (w *worker) log(ctx context.Context, event string, attrs ...slog.Attr) {
 	observabilitysafe.Call(func() { w.logger.LogAttrs(ctx, slog.LevelError, event, attrs...) })
+}
+
+// EnvWorker names the environment variable that turns the worker off in a web
+// process when it is "off", "false", "0" or "no". A process served with
+// tango.WithoutHTTPServer (the -worker flag) runs it whatever the variable says.
+const EnvWorker = "TANGO_TASKS_WORKER"
+
+// enabled reports whether this process runs Tasks.
+func (w *worker) enabled() bool {
+	if w.registry.WorkerProcess() {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(EnvWorker))) {
+	case "off", "false", "0", "no":
+		return false
+	}
+	return true
 }

@@ -107,11 +107,13 @@ var pairOutcomes = map[string]pairOutcome{
 	"migrate tango-status":      {kind: statusJSON},
 	"migrate tango-dump-models": {kind: refuse},
 	"migrate tango-openapi":     {kind: precedenceError},
+	"migrate worker":            {kind: refuse},
 	"check migrate":             {kind: refuse},
 	"check down":                {kind: refuse},
 	"check tango-status":        {kind: refuse},
 	"check tango-dump-models":   {kind: refuse},
 	"check tango-openapi":       {kind: precedenceError},
+	"check worker":              {kind: refuse},
 }
 
 // Combined flags may change which path runs, but no pair may apply a write

@@ -37,6 +37,7 @@ type serveConfig struct {
 	readHeaderTimeout time.Duration
 	dbPool            DBPool
 	dbPoolSet         bool
+	withoutHTTP       bool
 }
 
 // ServeOption configures ServeContext.
@@ -76,6 +77,15 @@ func WithShutdownTimeout(d time.Duration) ServeOption {
 // to 10 seconds; 0 disables it. d must not be negative.
 func WithReadHeaderTimeout(d time.Duration) ServeOption {
 	return func(c *serveConfig) { c.readHeaderTimeout = d }
+}
+
+// WithoutHTTPServer makes ServeContext run only what the application's
+// Lifecycles do: it starts them, opens no listener, runs no Job, and stops
+// them when ctx ends. It is how a process runs as a background worker, such
+// as the tasks worker, beside web processes of the same application. In it
+// Registry.WorkerProcess is true. Experimental.
+func WithoutHTTPServer() ServeOption {
+	return func(c *serveConfig) { c.withoutHTTP = true }
 }
 
 // WithLogger configures framework-owned structured logging.
@@ -144,7 +154,7 @@ func ServeContext(ctx context.Context, config Config, sqlDB *sql.DB, dialect db.
 	}
 	registry.SetStore(db.NewStore(sqlDB, dialect))
 	registry.Routes().setObservability(sc.logger, sc.recorder, sc.recorderEnabled)
-	registry.logger, registry.recorder = sc.logger, sc.recorder
+	registry.logger, registry.recorder, registry.workerProcess = sc.logger, sc.recorder, sc.withoutHTTP
 	handler, err := registry.Routes().Handler()
 	if err != nil {
 		return fmt.Errorf("compile routes: %w", err)
@@ -159,6 +169,11 @@ func ServeContext(ctx context.Context, config Config, sqlDB *sql.DB, dialect db.
 	defer cancelApp()
 
 	lifecycles := schedulerLifecyclesWithObservability(registry, sc.logger, sc.recorder)
+	if sc.withoutHTTP {
+		// Jobs run in every process, so a worker beside web processes would
+		// run them twice over.
+		lifecycles = registry.Lifecycles()
+	}
 	started := make([]Lifecycle, 0, len(lifecycles))
 	for _, lc := range lifecycles {
 		if err := ctx.Err(); err != nil {
@@ -207,6 +222,12 @@ func ServeContext(ctx context.Context, config Config, sqlDB *sql.DB, dialect db.
 			}
 		}
 		started = append(started, lc)
+	}
+
+	if sc.withoutHTTP {
+		<-ctx.Done()
+		cancelApp()
+		return errors.Join(stopStarted(started, sc.shutdownTimeout)...)
 	}
 
 	listener, err := newListener("tcp", config.Addr)

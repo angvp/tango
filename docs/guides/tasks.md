@@ -59,6 +59,7 @@ The worker starts with the application under `tango.ServeContext` (not `tango.Se
 
 - **At least once.** A process can die after the work and before recording it, so a handler must be safe to run again.
 - **Timeout.** A handler's context is cancelled after one minute, or `tasks.Timeout(d)`. A handler must honour its context: a Task held past its lease (the timeout plus 30 seconds) is taken by another worker.
+- **Concurrency.** Four at once; `tasks.New(store, tasks.Concurrency(n))` changes it.
 - **Shutdown.** The worker stops taking Tasks and waits for the running ones within the shutdown timeout, then cancels them and releases them without counting the attempt.
 
 ## Failures
@@ -70,5 +71,14 @@ After ten attempts (`tasks.MaxAttempts`) the Task is **dead**: it is no longer r
 `LastError` and the logs hold the error's text as your handler returned it. Keep tokens, passwords and message bodies out of your errors.
 
 Each run is counted in `tango_tasks_runs_total` with the labels `kind` and `outcome` (`success`, `retry`, `dead`, `released`). A retry logs `tango.tasks.failed` and a dead Task logs `tango.tasks.dead`, with the logger given to `ServeContext`.
+
+## A separate worker process
+
+By default the web process runs Tasks too. To run them elsewhere, start the same binary in two roles:
+
+- `./app -worker` serves no HTTP and runs no `Job`, only the application's lifecycles, including the worker, until it gets an interrupt or SIGTERM. It needs `tango.DispatchFlags` in `main`, as every generated project has.
+- `TANGO_TASKS_WORKER=off ./app` serves HTTP and leaves Tasks to others. The variable is read by the web process only: `-worker` always runs them.
+
+A worker process runs every lifecycle your application registered, because handlers may depend on them, but not `Job`s: those run in the web processes, as ever. Two worker processes, or a worker and web processes, can share one database.
 
 Several instances can share one database: two workers do not hold the same Task while its lease lasts.

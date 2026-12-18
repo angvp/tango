@@ -37,6 +37,7 @@ type Registry struct {
 	taskKinds        []TaskKind
 	logger           *slog.Logger
 	recorder         observability.Recorder
+	workerProcess    bool
 	environment      string
 	secretKey        Secret
 }
@@ -177,3 +178,8 @@ func (r *Registry) Recorder() observability.Recorder {
 	}
 	return r.recorder
 }
+
+// WorkerProcess reports whether the application is served with
+// WithoutHTTPServer: this process runs background work only. It is false
+// before serving. Experimental.
+func (r *Registry) WorkerProcess() bool { return r.workerProcess }
