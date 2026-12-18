@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
@@ -17,6 +18,10 @@ import (
 
 	"github.com/angvp/tango"
 )
+
+// violationWait bounds how long the test waits for the browser to report a
+// violation it has already blocked.
+const violationWait = 10 * time.Second
 
 // TestStrictCSPBlocksCrossOriginFormAction serves a form that posts to a second
 // origin under the baseline policy the middleware applies with no options. The
@@ -64,14 +69,26 @@ func TestStrictCSPBlocksCrossOriginFormAction(t *testing.T) {
 	s := &smoke{t: t, ctx: browserCtx, base: site.URL, rec: rec}
 	s.visit("cross-origin form", "/", chromedp.Click("#send"))
 
-	rec.mu.Lock()
-	findings := slices.Clone(rec.findings)
-	rec.mu.Unlock()
+	// The browser reports the violation through the console, which a separate
+	// goroutine reads, so a fixed settle can end before the report arrives.
+	// Wait for it, up to a bound.
+	var findings []finding
 	var blocked []string
-	for _, f := range findings {
-		if f.source == "securitypolicyviolation" && strings.Contains(f.detail, "directive form-action") {
-			blocked = append(blocked, f.detail)
+	deadline := time.Now().Add(violationWait)
+	for {
+		rec.mu.Lock()
+		findings = slices.Clone(rec.findings)
+		rec.mu.Unlock()
+		blocked = blocked[:0]
+		for _, f := range findings {
+			if f.source == "securitypolicyviolation" && strings.Contains(f.detail, "directive form-action") {
+				blocked = append(blocked, f.detail)
+			}
 		}
+		if len(blocked) > 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 	if len(blocked) == 0 {
 		t.Errorf("no form-action violation was reported for the cross-origin form; findings=%+v", findings)
