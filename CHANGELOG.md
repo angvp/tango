@@ -4,6 +4,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-18
+
 ### Fixed
 
 - **`examples/realtime-chat`: a test no longer depends on the order two connections are handled.** `TestWhatWasReadLiveIsNotMailedWhenAnEarlierNoticeComesDue` could fail on PostgreSQL when a member joined before the room had handled a message sent just before. The framework is unchanged.
@@ -686,7 +688,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/angvp/tango/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/angvp/tango/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/angvp/tango/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/angvp/tango/compare/v0.12.0...v0.12.1
