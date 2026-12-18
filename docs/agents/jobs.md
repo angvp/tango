@@ -5,6 +5,7 @@ Use this for small, in-process recurring maintenance: pruning expired rows, peri
 Canonical example: `docs/tutorial/09-jobs-logging-and-shutdown.md`, built in `examples/board/apps/housekeeping`. Human guide: `docs/guides/background-jobs.md`; lifecycle guide: `docs/guides/application-lifecycle.md`.
 
 ## Build
+- A Job recurs on an interval and lives in the process. Work that must survive a restart, be retried or be queued by a request is a durable Task (experimental): see `tasks.md`.
 
 - Register `tango.Job{Name, Interval, Run}` from an app's `Register` callback.
 - Give every Job a stable, non-empty unique name and a positive interval.

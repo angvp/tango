@@ -5,6 +5,7 @@ Use this when an app sends email, or tests code that does.
 Canonical files: `mail/mail.go`, `mail/smtp.go`, `mail/writer.go`, and `mail/mailtest/mailtest.go`. Runnable proof: `examples/accounts-mail` (`WriterSender` in development, `mailtest.Sender` in its test).
 
 ## Rule
+- To queue a message so it survives a restart and is retried (experimental), use `tasks.WithMail(sender)` and `tasks.EnqueueMail`, ideally inside `Store.InTx`; only mail without a secret, because the message is stored. See `tasks.md`.
 
 - Depend on `mail.Sender` (`Send(ctx, mail.Message) error`), and construct the concrete sender in `main`.
 - Production: `mail.SMTPSenderFromEnv()` reads `TANGO_SMTP_URL`, and returns `mail.ErrNotConfigured` when it's unset. Schemes:

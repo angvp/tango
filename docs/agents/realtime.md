@@ -5,6 +5,7 @@ Use this for a chat room, turn-based game, presence feature, or any other case w
 Canonical example: `examples/realtime-chat`. Human guide: `docs/guides/realtime-websockets.md`.
 
 ## Build
+- To tell a person about what happened while they were away (mail, a push), queue a durable Task from `Logic.Handle` instead of sending inline, and decide from what was read, not from who is connected: presence is per process. Runnable proof: `examples/realtime-chat`. See `tasks.md`.
 
 - Construct one `realtime.Hub` per room *type* — a host running chat and a game constructs two Hubs, not one with per-room overrides.
 - Implement `Logic.Handle`/`Snapshot`; only call `*realtime.RoomContext` methods from inside those two calls, never store the context.
