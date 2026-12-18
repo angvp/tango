@@ -132,38 +132,63 @@ func TestEnqueueRefusesBadInput(t *testing.T) {
 	}
 }
 
-func build(t *testing.T, app tango.App) (*tango.Registry, error) {
+func kinds(all ...tango.TaskKind) tango.App {
+	return tango.NewApp("host", func(registry *tango.Registry) error {
+		for _, kind := range all {
+			if err := registry.RegisterTaskKind(kind); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func build(t *testing.T, apps ...tango.App) (*tango.Registry, error) {
 	t.Helper()
-	registry, err := tango.BuildRegistry(tango.Config{InstalledApps: []tango.App{app}})
+	registry, err := tango.BuildRegistry(tango.Config{InstalledApps: apps})
 	if err != nil {
 		t.Fatalf("BuildRegistry: %v", err)
 	}
 	return registry, registry.RunRegistration()
 }
 
-func TestNewRegistersTheModel(t *testing.T) {
-	registry, err := build(t, tasks.New(testdb.Store(t), tasks.Define("welcome", noop)))
+func TestNewRegistersTheModelAndTheWorker(t *testing.T) {
+	registry, err := build(t, tasks.New(testdb.Store(t)), kinds(tasks.Define("welcome", noop)))
 	if err != nil {
 		t.Fatalf("RunRegistration: %v", err)
 	}
 	if _, ok := registry.Models().Get("TaskRecord"); !ok {
 		t.Fatal("TaskRecord is not registered")
 	}
+	if len(registry.Lifecycles()) != 1 || len(registry.TaskKinds()) != 1 {
+		t.Fatalf("lifecycles = %d, kinds = %d, want 1 and 1", len(registry.Lifecycles()), len(registry.TaskKinds()))
+	}
 }
 
-func TestNewRefusesBadKinds(t *testing.T) {
+func TestRegisterTaskKindRefusesBadKinds(t *testing.T) {
 	cases := map[string]struct {
-		kinds []tasks.Definition
+		kinds []tango.TaskKind
 		want  error
 	}{
-		"blank":      {[]tasks.Definition{tasks.Define("", noop)}, tasks.ErrInvalidKind},
-		"duplicate":  {[]tasks.Definition{tasks.Define("a", noop), tasks.Define("a", noop)}, tasks.ErrDuplicateKind},
-		"no handler": {[]tasks.Definition{tasks.Define[welcome]("a", nil)}, tasks.ErrNoHandler},
-		"nil":        {[]tasks.Definition{nil}, tasks.ErrInvalidKind},
+		"blank":      {[]tango.TaskKind{tasks.Define("", noop)}, tasks.ErrInvalidKind},
+		"too long":   {[]tango.TaskKind{tasks.Define(strings.Repeat("k", 101), noop)}, tasks.ErrInvalidKind},
+		"duplicate":  {[]tango.TaskKind{tasks.Define("a", noop), tasks.Define("a", noop)}, tango.ErrDuplicateTaskKind},
+		"no handler": {[]tango.TaskKind{tasks.Define[welcome]("a", nil)}, tasks.ErrNoHandler},
+		"nil":        {[]tango.TaskKind{nil}, tango.ErrNilTaskKind},
 	}
 	for name, tc := range cases {
-		if _, err := build(t, tasks.New(testdb.Store(t), tc.kinds...)); !errors.Is(err, tc.want) {
+		if _, err := build(t, kinds(tc.kinds...)); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
+	}
+}
+
+func TestEnqueueTreatsTheZeroTimeAsNow(t *testing.T) {
+	store := migratedStore(t)
+	if err := tasks.Define("welcome", noop).Enqueue(context.Background(), store, welcome{}, tasks.At(time.Time{})); err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	if queued(t, store)[0].RunAt.IsZero() {
+		t.Fatal("RunAt is zero: the Task would never be due")
 	}
 }

@@ -1,41 +1,40 @@
 package tasks
 
 import (
-	"fmt"
+	"time"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 )
 
-// New constructs the tasks application over store, with every kind the
-// application has a handler for.
-func New(store *db.Store, kinds ...Definition) tango.App {
-	return tango.NewApp("tasks", func(registry *tango.Registry) error {
-		if err := validateKinds(kinds); err != nil {
-			return err
+// Option changes the tasks application.
+type Option func(*worker)
+
+// PollInterval sets how long an idle worker waits before looking for due
+// Tasks again. The default, also for a value that is not positive, is one
+// second.
+func PollInterval(d time.Duration) Option {
+	return func(w *worker) {
+		if d > 0 {
+			w.poll = d
 		}
-		registry.SetStore(store)
-		return registry.Models().Register(TaskRecord{})
-	})
+	}
 }
 
-func validateKinds(kinds []Definition) error {
-	seen := make(map[string]bool, len(kinds))
-	for _, kind := range kinds {
-		if kind == nil {
-			return fmt.Errorf("%w: nil definition", ErrInvalidKind)
-		}
-		name := kind.kindName()
-		if err := validateKindName(name); err != nil {
+// New constructs the tasks application over store. It registers the
+// TaskRecord model and a worker that runs, while the application serves, the
+// Tasks of every kind any installed app registered with
+// Registry.RegisterTaskKind.
+func New(store *db.Store, opts ...Option) tango.App {
+	return tango.NewApp("tasks", func(registry *tango.Registry) error {
+		registry.SetStore(store)
+		if err := registry.Models().Register(TaskRecord{}); err != nil {
 			return err
 		}
-		if !kind.hasHandler() {
-			return fmt.Errorf("%w: %q", ErrNoHandler, name)
+		w := &worker{store: store, registry: registry, poll: defaultPollInterval}
+		for _, opt := range opts {
+			opt(w)
 		}
-		if seen[name] {
-			return fmt.Errorf("%w: %q", ErrDuplicateKind, name)
-		}
-		seen[name] = true
-	}
-	return nil
+		return registry.RegisterLifecycle(w.lifecycle())
+	})
 }

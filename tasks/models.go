@@ -19,8 +19,14 @@ type TaskRecord struct {
 	// Payload is the Task's data as JSON.
 	Payload string `tango:"json"`
 	// RunAt is the earliest instant the Task may run, in UTC.
-	RunAt     time.Time `tango:"index"`
-	Attempts  int
+	RunAt    time.Time `tango:"index"`
+	Attempts int
+	// LockedUntil is when the current claim's lease ends; zero when no
+	// worker holds the Task.
+	LockedUntil time.Time
+	// Claim names the claim that holds the Task, so a worker whose lease
+	// expired cannot settle another's.
+	Claim     string    `tango:"varchar=32"`
 	CreatedAt time.Time `tango:"created"`
 }
 

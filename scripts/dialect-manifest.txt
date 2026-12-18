@@ -68,6 +68,7 @@ sensitive ./internal/sqlident
 sqlite-only ./internal/testdbhook
 sqlite-only ./internal/storagekit
 sqlite-only ./internal/originguard
+sqlite-only ./internal/storeexec
 sqlite-only ./mail
 sqlite-only ./mail/mailtest
 sensitive ./migration

@@ -14,37 +14,78 @@ import (
 
 var (
 	// ErrInvalidKind refuses a kind name that is blank or longer than 100
-	// characters, and a nil Definition.
+	// characters.
 	ErrInvalidKind = errors.New("tasks: invalid kind")
-	// ErrDuplicateKind refuses two definitions of one kind name in New.
-	ErrDuplicateKind = errors.New("tasks: duplicate kind")
-	// ErrNoHandler refuses a kind installed with New without a handler.
+	// ErrNoHandler refuses registering a kind without a handler.
 	ErrNoHandler = errors.New("tasks: kind has no handler")
 )
 
-// Kind is one sort of Task whose payload is a T. Define makes it.
+// defaultTimeout is how long a handler may run unless Timeout says otherwise.
+const defaultTimeout = time.Minute
+
+// Kind is one sort of Task whose payload is a T. Define makes it, and it is a
+// tango.TaskKind.
 type Kind[T any] struct {
 	name    string
 	handler func(context.Context, T) error
+	timeout time.Duration
+}
+
+// KindOption changes one kind.
+type KindOption func(*kindConfig)
+
+type kindConfig struct{ timeout time.Duration }
+
+// Timeout sets how long the kind's handler may run before its context is
+// cancelled. The default, also for a value that is not positive, is one
+// minute.
+func Timeout(d time.Duration) KindOption {
+	return func(c *kindConfig) { c.timeout = d }
 }
 
 // Define declares a kind of Task: its name, which is stored with every Task
 // of the kind, and the handler that carries one out. A handler must be safe
 // to run again for the same Task. The payload is stored as JSON.
-func Define[T any](name string, handler func(context.Context, T) error) *Kind[T] {
-	return &Kind[T]{name: name, handler: handler}
+//
+// An app that handles the kind registers it from its App.Register with
+// Registry.RegisterTaskKind; a process that only enqueues need not.
+func Define[T any](name string, handler func(context.Context, T) error, opts ...KindOption) *Kind[T] {
+	cfg := kindConfig{timeout: defaultTimeout}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	if cfg.timeout <= 0 {
+		cfg.timeout = defaultTimeout
+	}
+	return &Kind[T]{name: name, handler: handler, timeout: cfg.timeout}
 }
 
-// Definition is a kind of any payload type, as New takes them. Only Define
-// makes one.
-type Definition interface {
-	kindName() string
-	hasHandler() bool
+// TaskName is the kind's name.
+func (k *Kind[T]) TaskName() string { return k.name }
+
+// Validate refuses a kind that cannot be registered.
+func (k *Kind[T]) Validate() error {
+	if err := validateKindName(k.name); err != nil {
+		return err
+	}
+	if k.handler == nil {
+		return fmt.Errorf("%w: %q", ErrNoHandler, k.name)
+	}
+	return nil
 }
 
-func (k *Kind[T]) kindName() string { return k.name }
+// RunTask decodes payload and calls the handler, under the kind's timeout.
+func (k *Kind[T]) RunTask(ctx context.Context, payload []byte) error {
+	var value T
+	if err := json.Unmarshal(payload, &value); err != nil {
+		return fmt.Errorf("tasks: %q: decode payload: %w", k.name, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, k.timeout)
+	defer cancel()
+	return k.handler(ctx, value)
+}
 
-func (k *Kind[T]) hasHandler() bool { return k.handler != nil }
+func (k *Kind[T]) lease() time.Duration { return k.timeout + leaseMargin }
 
 // EnqueueOption changes one Enqueue.
 type EnqueueOption func(*TaskRecord)
@@ -77,6 +118,10 @@ func (k *Kind[T]) Enqueue(ctx context.Context, store *db.Store, payload T, opts 
 	row := TaskRecord{Kind: k.name, Payload: string(data), RunAt: time.Now()}
 	for _, opt := range opts {
 		opt(&row)
+	}
+	// A zero instant is stored as NULL, which is never due.
+	if row.RunAt.IsZero() {
+		row.RunAt = time.Now()
 	}
 	row.RunAt = row.RunAt.UTC().Truncate(time.Microsecond)
 

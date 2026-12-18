@@ -329,15 +329,17 @@ See [the caching guide](guides/cache.md).
 
 ## `tasks` (`github.com/angvp/tango/tasks`, experimental)
 
-A durable queue in the application's database. **Experimental, and incomplete: Tasks are stored, but nothing runs them yet.**
+A durable queue in the application's database, run at least once. **Experimental.** See the [tasks guide](guides/tasks.md).
 
 | Signature | Description |
 |---|---|
-| `func Define[T any](name string, handler func(context.Context, T) error) *Kind[T]` | Declares a kind of Task whose payload is a `T`, stored as JSON. The name, at most 100 characters, is stored with every Task. |
-| `func New(store *db.Store, kinds ...Definition) tango.App` | The opt-in app: registers the `TaskRecord` model (run `tango makemigrations` and `tango migrate`) and refuses a blank, overlong or repeated kind, or one with no handler (`ErrInvalidKind`, `ErrDuplicateKind`, `ErrNoHandler`). |
+| `func Define[T any](name string, handler func(context.Context, T) error, opts ...KindOption) *Kind[T]`, `func Timeout(time.Duration) KindOption` | Declares a kind of Task whose payload is a `T`, stored as JSON. The name, at most 100 characters, is stored with every Task. The handler's context is cancelled after one minute unless `Timeout` says otherwise. A `*Kind[T]` is a `tango.TaskKind` (`ErrInvalidKind`, `ErrNoHandler`). |
+| `func (*tango.Registry) RegisterTaskKind(tango.TaskKind) error`, `func (*tango.Registry) TaskKinds() []tango.TaskKind`, `tango.ErrDuplicateTaskKind`, `tango.ErrNilTaskKind` | An app declares, from its `App.Register`, the kinds this application can run. A process that only enqueues need not. |
+| `func New(store *db.Store, opts ...Option) tango.App`, `func PollInterval(time.Duration) Option` | The opt-in app: registers the `TaskRecord` model (run `tango makemigrations` and `tango migrate`) and the worker, which runs under `ServeContext`. |
 | `func (*Kind[T]) Enqueue(ctx, store *db.Store, payload T, opts ...EnqueueOption) error` | Stores one Task, due now. Given the `Store` of an `InTx` callback, it is stored only if that transaction commits. |
 | `func At(time.Time) EnqueueOption`, `func After(time.Duration) EnqueueOption` | Delay the Task. |
-| `type TaskRecord struct{ ID int64; Kind, Payload string; RunAt time.Time; Attempts int; CreatedAt time.Time }` | One waiting Task. `Enqueue` writes it; a host does not. |
+| `const EventFailed = "tango.tasks.failed"` | Logged with the kind, Task ID, attempt and error. |
+| `type TaskRecord struct{ ID int64; Kind, Payload string; RunAt time.Time; Attempts int; LockedUntil time.Time; Claim string; CreatedAt time.Time }` | One stored Task. tanGO writes it; a host does not. |
 
 ## `accounts` (`github.com/angvp/tango/accounts`)
 

@@ -93,6 +93,8 @@ A minor release may add a field to any covered struct, which breaks an unkeyed l
 
 ## What is not covered
 
+- **Durable tasks (`tasks`, `Registry.RegisterTaskKind`, `Registry.TaskKinds`, `tango.TaskKind`) are experimental.** Any minor release may change them, their model included.
+
 - **`internal/`**. Go already prevents importing it.
 - **The migration types and functions that exist for generated files and the CLI**, not for hand-written application code:
   - `migration.Step`, `migration.Column`, and the step structs `CreateTable`, `DropTable`, `AddColumn`, `DropColumn`, `AlterColumnUnique`, `CreateIndex`, `DropIndex`, `RenameColumn`, `RenameTable`, `AlterColumnType`, `CreateCompositeIndex`, `DropCompositeIndex` and `RenameCompositeIndex`, and `CompositeIndex`;

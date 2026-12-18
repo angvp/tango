@@ -6,7 +6,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
-- **`tasks` (experimental): enqueue durable work in the application's database.** `tasks.Define` declares a kind with a typed payload, `Enqueue` stores it, also inside `db.Store.InTx`, and `tasks.New` installs the model. Nothing runs the stored Tasks yet.
+- **`tasks` (experimental): durable work kept in the application's database.** `tasks.Define` declares a kind with a typed payload and `Enqueue` stores it, also inside `db.Store.InTx`. An app registers the kinds it handles with `Registry.RegisterTaskKind`, and `tasks.New` installs the model and a worker that runs them at least once under `ServeContext`. A failed Task runs again when its lease ends; there is no attempt limit yet. See the [tasks guide](docs/guides/tasks.md).
 
 ## [0.12.2] - 2026-12-16
 

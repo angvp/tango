@@ -32,6 +32,7 @@ type Registry struct {
 	lifecycleNames   map[string]struct{}
 	jobs             []Job
 	jobNames         map[string]struct{}
+	taskKinds        []TaskKind
 	environment      string
 	secretKey        Secret
 }
