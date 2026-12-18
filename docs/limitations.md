@@ -16,6 +16,17 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **`tango shell` runs an interpreter that knows an older Go than your project.** It uses Yaegi, pinned at v0.16.3, which understands Go 1.21 and 1.22. Valid current Go can fail in it: the `min`, `max` and `clear` builtins, inferring the type arguments of some generic functions, and ranging over a function. The shell reports these with a pointer to its list and keeps the session going, and `help()` shows the list. Values of your own types are supported across its helper boundary only as plain values, maps, slices and errors. It is a local developer tool that runs code with your project's credentials, not a sandbox or a remote administration surface. See the [shell guide](guides/shell.md#what-the-interpreter-cannot-run).
 - **No `tango newproject`/`newapp` interactive wizard.** Both are non-interactive, single-shot scaffolding commands; there's no guided multi-step prompt flow.
 
+## Durable tasks (experimental)
+
+- **At least once, never exactly once.** A Task can run again after a crash, a lease that expired or a send whose reply was lost. Write handlers so a second run is harmless; `EnqueueMail` in a transaction with the marker that says what was mailed is the pattern ([the chat example](../examples/realtime-chat)).
+- **A crashed worker's Task waits out its lease.** The lease is the handler's timeout plus 30 seconds, fixed, with no heartbeat: after `kill -9` the Task runs again once that time has passed (about 40 seconds with a 10 second timeout). A shutdown that outlasts the drain window releases the Task without spending an attempt.
+- **A unique key holds only among waiting Tasks.** Once a Task is claimed, the same key can be queued again, so a Task that is running does not stop the next one.
+- **No priorities, no cron, no results, no cancelling a Task by id.** Recurring work stays with `tango.Job` ([background jobs](guides/background-jobs.md)); a Task that must report back writes its result where your application can read it.
+- **The payload is stored in the clear**, and anyone who can sign in to the admin can read it on the dead-letter page. A Task records intent, never a secret.
+- **Dead Tasks stay** until someone requeues or deletes them; nothing expires them.
+- **One database.** Tasks live in the database the application uses, and share its load. SQLite, PostgreSQL and MySQL are supported; the feature is experimental ([compatibility](compatibility.md)).
+- **Rooms stay per process.** A chat that notifies absent members keeps who is present in memory, so the Task decides from what was read, not from presence ([multiple instances](guides/running-more-than-one-instance.md)).
+
 ## Security boundaries
 
 - **`csrf.Protect` guards what you mount it on, not the whole app.** It is middleware, so a route outside the group it wraps is unprotected, and there is no switch that turns it on everywhere. Protect a group with `tango.WithMiddleware` and exempt the bearer routes by header ([guide](guides/csrf.md#protect-a-group-exempt-a-bearer-api)). `accounts` and the admin keep their own tokens and are not covered by it.

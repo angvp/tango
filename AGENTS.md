@@ -13,6 +13,7 @@ Start with this file, then read `docs/agents/README.md` to choose the smallest t
 - Use `db.Store` for persistence unless a real query need forces raw SQL through `Store.Query`/`QueryRow`.
 - Keep Chi as tanGO's internal routing implementation detail. Do not expose Chi types from app APIs.
 - Run the shared validation checklist in `docs/agents/checklist.md` before calling a change done.
+- Before committing, inspect the staged diff and `git status` for files that are not source (databases, binaries, logs, scratch files), and run `scripts/check-artifacts.sh`; it must pass.
 
 ## Never Do
 

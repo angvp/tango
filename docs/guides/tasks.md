@@ -111,6 +111,10 @@ The worker sends the stored message through `sender`. A failure `mail.Temporary`
 
 The whole message, body and attachments, sits in your database, so queue only mail without a secret: a password-reset link is made by a kind of your own when it runs, as `accounts` does. `tasks.WithMail` takes the same options as `tasks.Define` (`Timeout`, `MaxAttempts`, `Backoff`).
 
+## Runnable references
+
+[`examples/realtime-chat`](../../examples/realtime-chat) mails a member what they missed in a room: one waiting Task per member and room (`tasks.Unique`), a short delay for mentions and direct messages and a longer one for everything else (`tasks.After`), and a handler that works out what is still unread when it runs and queues the mail and its marker in one transaction. The same design runs with real accounts, a separate worker process and a killed worker in the dogfood chat described in the [limitations](../limitations.md#durable-tasks-experimental).
+
 ## A separate worker process
 
 By default the web process runs Tasks too. To run them elsewhere, start the same binary in two roles:
