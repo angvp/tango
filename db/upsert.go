@@ -98,20 +98,6 @@ func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conf
 	return s.readBackUpsert(ctx, meta, structValue, pkValue, cfg.add)
 }
 
-// validateForWrite runs Create's checks.
-func (s *Store) validateForWrite(ctx context.Context, meta model.ModelMeta, structValue reflect.Value) error {
-	if err := validateLengths(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateDecimals(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateJSON(meta, structValue); err != nil {
-		return err
-	}
-	return s.validateForeignKeys(ctx, meta, structValue)
-}
-
 // checkUpsertTarget reports whether conflict is the primary key, or fails
 // when it is no usable key.
 func (s *Store) checkUpsertTarget(meta model.ModelMeta, conflict []string, pkField model.FieldMeta, pkValue reflect.Value) (bool, error) {

@@ -407,16 +407,7 @@ func (s *Store) Create(ctx context.Context, meta model.ModelMeta, dest any) erro
 
 	structValue := value.Elem()
 
-	if err := validateLengths(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateDecimals(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateJSON(meta, structValue); err != nil {
-		return err
-	}
-	if err := s.validateForeignKeys(ctx, meta, structValue); err != nil {
+	if err := s.validateForWrite(ctx, meta, structValue); err != nil {
 		return err
 	}
 	if err := fillCreateTimestamps(meta, structValue, s.now()); err != nil {
@@ -630,16 +621,7 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 	}
 	structValue := value.Elem()
 
-	if err := validateLengths(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateDecimals(meta, structValue, s.dialect); err != nil {
-		return err
-	}
-	if err := validateJSON(meta, structValue); err != nil {
-		return err
-	}
-	if err := s.validateForeignKeys(ctx, meta, structValue); err != nil {
+	if err := s.validateForWrite(ctx, meta, structValue); err != nil {
 		return err
 	}
 	if err := fillUpdateTimestamp(meta, structValue, s.now()); err != nil {
