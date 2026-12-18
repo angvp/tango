@@ -327,6 +327,18 @@ See [the caching guide](guides/cache.md).
 |---|---|
 | `func Run(t *testing.T, f Factory)`, `type Factory struct{ New func(*testing.T) cache.Store }` | The conformance suite every `cache.Store` passes: round trip, miss versus error, ownership of both slices, key and TTL rules, expiry, cancelled contexts, an oversized value, concurrent use. |
 
+## `tasks` (`github.com/angvp/tango/tasks`, experimental)
+
+A durable queue in the application's database. **Experimental, and incomplete: Tasks are stored, but nothing runs them yet.**
+
+| Signature | Description |
+|---|---|
+| `func Define[T any](name string, handler func(context.Context, T) error) *Kind[T]` | Declares a kind of Task whose payload is a `T`, stored as JSON. The name, at most 100 characters, is stored with every Task. |
+| `func New(store *db.Store, kinds ...Definition) tango.App` | The opt-in app: registers the `TaskRecord` model (run `tango makemigrations` and `tango migrate`) and refuses a blank, overlong or repeated kind, or one with no handler (`ErrInvalidKind`, `ErrDuplicateKind`, `ErrNoHandler`). |
+| `func (*Kind[T]) Enqueue(ctx, store *db.Store, payload T, opts ...EnqueueOption) error` | Stores one Task, due now. Given the `Store` of an `InTx` callback, it is stored only if that transaction commits. |
+| `func At(time.Time) EnqueueOption`, `func After(time.Duration) EnqueueOption` | Delay the Task. |
+| `type TaskRecord struct{ ID int64; Kind, Payload string; RunAt time.Time; Attempts int; CreatedAt time.Time }` | One waiting Task. `Enqueue` writes it; a host does not. |
+
 ## `accounts` (`github.com/angvp/tango/accounts`)
 
 | Symbol | What it's for |

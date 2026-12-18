@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **`tasks` (experimental): enqueue durable work in the application's database.** `tasks.Define` declares a kind with a typed payload, `Enqueue` stores it, also inside `db.Store.InTx`, and `tasks.New` installs the model. Nothing runs the stored Tasks yet.
+
 ## [0.12.2] - 2026-12-16
 
 ### Fixed
