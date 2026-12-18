@@ -23,6 +23,23 @@ const (
 	OnlyDeleted
 )
 
+// isLive is the condition that a row's deleted field is unset: the row has
+// not been soft-deleted. Every statement that must leave soft-deleted rows
+// out builds it here.
+func (s *Store) isLive(field model.FieldMeta) string {
+	return s.ident(field.Name) + " IS NULL"
+}
+
+// liveCondition is isLive for meta's tango:"deleted" field, or false when the
+// model has none and every row is live.
+func (s *Store) liveCondition(meta model.ModelMeta) (string, bool) {
+	field, tagged := lifecycle.Deleted(meta)
+	if !tagged {
+		return "", false
+	}
+	return s.isLive(field), true
+}
+
 // deletedPredicate is the WHERE group a read adds for mode on meta: "" when
 // nothing is filtered. It has no bind arguments.
 func (s *Store) deletedPredicate(meta model.ModelMeta, mode DeletedMode) (string, error) {
@@ -32,7 +49,7 @@ func (s *Store) deletedPredicate(meta model.ModelMeta, mode DeletedMode) (string
 		if !tagged {
 			return "", nil
 		}
-		return s.ident(field.Name) + " IS NULL", nil
+		return s.isLive(field), nil
 	case IncludeDeleted:
 		return "", nil
 	case OnlyDeleted:
@@ -115,9 +132,9 @@ func (s *Store) softDelete(ctx context.Context, meta model.ModelMeta, field mode
 // checkAffected it returns ErrNotFound when no live row matched.
 func (s *Store) markRow(ctx context.Context, tx execer, meta model.ModelMeta, field, pkField model.FieldMeta, pk, mark any, checkAffected bool) error {
 	query := fmt.Sprintf(
-		"UPDATE %s SET %s = %s WHERE %s = %s AND %s IS NULL",
+		"UPDATE %s SET %s = %s WHERE %s = %s AND %s",
 		s.ident(meta.Name), s.ident(field.Name), placeholder(s.dialect, 1),
-		s.ident(pkField.Name), placeholder(s.dialect, 2), s.ident(field.Name),
+		s.ident(pkField.Name), placeholder(s.dialect, 2), s.isLive(field),
 	)
 	result, err := tx.ExecContext(ctx, query, mark, pk)
 	if err != nil {
@@ -286,8 +303,8 @@ func (s *Store) referencingPrimaryKeysWhere(ctx context.Context, tx execer, othe
 	args := []any{pk}
 	switch {
 	case predicate == liveOnly:
-		if otherDeleted, ok := lifecycle.Deleted(other); ok {
-			query += " AND " + s.ident(otherDeleted.Name) + " IS NULL"
+		if live, ok := s.liveCondition(other); ok {
+			query += " AND " + live
 		}
 	case predicate != "":
 		query += " AND " + predicate

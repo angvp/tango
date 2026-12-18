@@ -378,8 +378,8 @@ func (s *Store) validateForeignKeys(ctx context.Context, meta model.ModelMeta, s
 			s.ident(relatedPKField.Name),
 			placeholder(s.dialect, 1),
 		)
-		if deleted, tagged := lifecycle.Deleted(relatedMeta); tagged {
-			query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted parent counts as missing
+		if live, tagged := s.liveCondition(relatedMeta); tagged {
+			query += " AND " + live // a soft-deleted parent counts as missing
 		}
 
 		var exists int
@@ -595,8 +595,8 @@ func (s *Store) Get(ctx context.Context, meta model.ModelMeta, pk any, dest any)
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, 1),
 	)
-	if deleted, ok := lifecycle.Deleted(meta); ok {
-		query += " AND " + s.ident(deleted.Name) + " IS NULL"
+	if live, ok := s.liveCondition(meta); ok {
+		query += " AND " + live
 	}
 
 	row := s.conn().QueryRowContext(ctx, query, pk)
@@ -656,8 +656,8 @@ func (s *Store) Update(ctx context.Context, meta model.ModelMeta, dest any) erro
 		s.ident(primaryKeyField.Name),
 		placeholder(s.dialect, len(assignments)+1),
 	)
-	if deleted, tagged := lifecycle.Deleted(meta); tagged {
-		query += " AND " + s.ident(deleted.Name) + " IS NULL" // a soft-deleted row is not found
+	if live, tagged := s.liveCondition(meta); tagged {
+		query += " AND " + live // a soft-deleted row is not found
 	}
 
 	result, err := s.conn().ExecContext(ctx, query, args...)
