@@ -144,6 +144,7 @@ func ServeContext(ctx context.Context, config Config, sqlDB *sql.DB, dialect db.
 	}
 	registry.SetStore(db.NewStore(sqlDB, dialect))
 	registry.Routes().setObservability(sc.logger, sc.recorder, sc.recorderEnabled)
+	registry.logger, registry.recorder = sc.logger, sc.recorder
 	handler, err := registry.Routes().Handler()
 	if err != nil {
 		return fmt.Errorf("compile routes: %w", err)

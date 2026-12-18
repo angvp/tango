@@ -3,10 +3,12 @@ package tango
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/model"
+	"github.com/angvp/tango/observability"
 	"github.com/angvp/tango/storage"
 )
 
@@ -33,6 +35,8 @@ type Registry struct {
 	jobs             []Job
 	jobNames         map[string]struct{}
 	taskKinds        []TaskKind
+	logger           *slog.Logger
+	recorder         observability.Recorder
 	environment      string
 	secretKey        Secret
 }
@@ -155,3 +159,21 @@ func (r *Registry) Environment() string { return r.environment }
 // SecretKey is the app's master key from Config.SecretKey; it is empty when
 // none was set.
 func (r *Registry) SecretKey() Secret { return r.secretKey }
+
+// Logger is the logger the application is served with, for a Lifecycle's
+// Start to use; slog.Default before serving. Experimental.
+func (r *Registry) Logger() *slog.Logger {
+	if r.logger == nil {
+		return slog.Default()
+	}
+	return r.logger
+}
+
+// Recorder is the metrics recorder the application is served with, for a
+// Lifecycle's Start to use; a NopRecorder when there is none. Experimental.
+func (r *Registry) Recorder() observability.Recorder {
+	if r.recorder == nil {
+		return observability.NopRecorder{}
+	}
+	return r.recorder
+}

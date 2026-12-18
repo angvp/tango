@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/observabilitysafe"
 	"github.com/angvp/tango/internal/storeexec"
+	"github.com/angvp/tango/observability"
 )
 
 const (
@@ -27,15 +29,28 @@ const (
 	abandonAfter = 5 * time.Second
 )
 
-// EventFailed is logged when a Task's handler returns an error or panics.
-const EventFailed = "tango.tasks.failed"
+const (
+	// EventFailed is logged when an attempt fails and the Task will be
+	// retried.
+	EventFailed = "tango.tasks.failed"
+	// EventDead is logged when a Task is given up on.
+	EventDead = "tango.tasks.dead"
+)
+
+// The outcomes of one run, as observability.MetricTaskRuns reports them.
+const (
+	outcomeSuccess  = "success"
+	outcomeRetry    = "retry"
+	outcomeDead     = "dead"
+	outcomeReleased = "released"
+)
 
 // eventWorkerError is logged when the worker cannot reach the database.
 const eventWorkerError = "tango.tasks.worker_error"
 
 type workerKind struct {
-	kind  tango.TaskKind
-	lease time.Duration
+	kind   tango.TaskKind
+	policy policy
 }
 
 // worker claims and runs the Tasks of the kinds the application registered.
@@ -45,8 +60,10 @@ type worker struct {
 	poll     time.Duration
 
 	// Set by start, read by the goroutines it starts.
-	kinds map[string]workerKind
-	names []string
+	kinds    map[string]workerKind
+	names    []string
+	logger   *slog.Logger
+	recorder observability.Recorder
 
 	mu     sync.Mutex
 	stop   chan struct{}      // closed by shutdown
@@ -63,12 +80,13 @@ func (w *worker) start(ctx context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.kinds, w.names = map[string]workerKind{}, nil
+	w.logger, w.recorder = w.registry.Logger(), w.registry.Recorder()
 	for _, kind := range w.registry.TaskKinds() {
-		lease := defaultTimeout + leaseMargin
-		if leased, ok := kind.(interface{ lease() time.Duration }); ok {
-			lease = leased.lease()
+		configured := defaultPolicy()
+		if own, ok := kind.(interface{ policy() policy }); ok {
+			configured = own.policy()
 		}
-		w.kinds[kind.TaskName()] = workerKind{kind: kind, lease: lease}
+		w.kinds[kind.TaskName()] = workerKind{kind: kind, policy: configured}
 		w.names = append(w.names, kind.TaskName())
 	}
 	if len(w.names) == 0 {
@@ -124,29 +142,57 @@ func (w *worker) run(ctx context.Context, stop <-chan struct{}, done chan<- stru
 	}
 }
 
-// execute runs one claimed Task. Success deletes it; a failure leaves it
-// claimed, so it runs again when the lease ends; a cancellation by shutdown
-// releases it without spending the attempt.
+// execute runs one claimed Task and records the outcome.
 func (w *worker) execute(ctx context.Context, row TaskRecord) {
-	err := w.call(ctx, row)
-	// The outcome is recorded even when shutdown has cancelled ctx.
-	settle, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	limit := w.kinds[row.Kind].policy.maxAttempts
+	var err error
+	// A process that died on the last attempt left its lease to expire.
+	if row.Attempts > limit {
+		err = Permanent(errors.New("tasks: the last attempt did not finish"))
+		row.Attempts = limit
+	} else {
+		err = w.call(ctx, row)
+	}
+	w.settle(ctx, row, err)
+}
+
+// settle records what one attempt came to. A cancellation by shutdown
+// releases the Task without spending the attempt. It runs even when shutdown
+// has cancelled ctx.
+func (w *worker) settle(ctx context.Context, row TaskRecord, err error) {
+	store, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer cancel()
 
-	var settleSQL string
+	policy := w.kinds[row.Kind].policy
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	var outcome, query string
+	var args []any
 	switch {
 	case err == nil:
-		settleSQL = completeSQL
+		outcome, query = outcomeSuccess, completeSQL
 	case ctx.Err() != nil:
-		settleSQL = releaseSQL
+		outcome, query = outcomeReleased, releaseSQL
+	case IsPermanent(err) || row.Attempts >= policy.maxAttempts:
+		outcome, query, args = outcomeDead, burySQL, []any{now, errorText(err)}
+		w.logFailure(store, EventDead, row, err)
 	default:
-		w.log(settle, EventFailed, slog.String("kind", row.Kind), slog.Int64("task", row.ID),
-			slog.Int("attempt", row.Attempts), slog.String("error", err.Error()))
+		next := now.Add(policy.backoff(row.Attempts)).Truncate(time.Microsecond)
+		outcome, query, args = outcomeRetry, retrySQL, []any{next, errorText(err)}
+		w.logFailure(store, EventFailed, row, err)
+	}
+	if _, err := storeexec.Exec(store, w.store, query, append(args, row.ID, row.Claim)...); err != nil {
+		w.log(store, eventWorkerError, slog.Int64("task", row.ID), slog.String("error", err.Error()))
 		return
 	}
-	if _, err := storeexec.Exec(settle, w.store, settleSQL, row.ID, row.Claim); err != nil {
-		w.log(settle, eventWorkerError, slog.Int64("task", row.ID), slog.String("error", err.Error()))
-	}
+	observabilitysafe.Call(func() {
+		w.recorder.AddCounter(observability.MetricTaskRuns, 1,
+			slog.String("kind", row.Kind), slog.String("outcome", outcome))
+	})
+}
+
+func (w *worker) logFailure(ctx context.Context, event string, row TaskRecord, err error) {
+	w.log(ctx, event, slog.String("kind", row.Kind), slog.Int64("task", row.ID),
+		slog.Int("attempt", row.Attempts), slog.String("error", err.Error()))
 }
 
 // call runs the handler, turning a panic into an error.
@@ -187,5 +233,5 @@ func (w *worker) shutdown(ctx context.Context) error {
 }
 
 func (w *worker) log(ctx context.Context, event string, attrs ...slog.Attr) {
-	observabilitysafe.Call(func() { slog.Default().LogAttrs(ctx, slog.LevelError, event, attrs...) })
+	observabilitysafe.Call(func() { w.logger.LogAttrs(ctx, slog.LevelError, event, attrs...) })
 }

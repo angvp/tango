@@ -28,13 +28,17 @@ const defaultTimeout = time.Minute
 type Kind[T any] struct {
 	name    string
 	handler func(context.Context, T) error
-	timeout time.Duration
+	config  kindConfig
 }
 
 // KindOption changes one kind.
 type KindOption func(*kindConfig)
 
-type kindConfig struct{ timeout time.Duration }
+type kindConfig struct {
+	timeout     time.Duration
+	maxAttempts int
+	backoff     func(attempt int) time.Duration
+}
 
 // Timeout sets how long the kind's handler may run before its context is
 // cancelled. The default, also for a value that is not positive, is one
@@ -50,14 +54,20 @@ func Timeout(d time.Duration) KindOption {
 // An app that handles the kind registers it from its App.Register with
 // Registry.RegisterTaskKind; a process that only enqueues need not.
 func Define[T any](name string, handler func(context.Context, T) error, opts ...KindOption) *Kind[T] {
-	cfg := kindConfig{timeout: defaultTimeout}
+	cfg := kindConfig{timeout: defaultTimeout, maxAttempts: defaultMaxAttempts, backoff: DefaultBackoff}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 	if cfg.timeout <= 0 {
 		cfg.timeout = defaultTimeout
 	}
-	return &Kind[T]{name: name, handler: handler, timeout: cfg.timeout}
+	if cfg.maxAttempts <= 0 {
+		cfg.maxAttempts = defaultMaxAttempts
+	}
+	if cfg.backoff == nil {
+		cfg.backoff = DefaultBackoff
+	}
+	return &Kind[T]{name: name, handler: handler, config: cfg}
 }
 
 // TaskName is the kind's name.
@@ -81,14 +91,17 @@ func (k *Kind[T]) Validate() error {
 func (k *Kind[T]) RunTask(ctx context.Context, payload []byte) error {
 	var value T
 	if err := json.Unmarshal(payload, &value); err != nil {
-		return fmt.Errorf("tasks: %q: decode payload: %w", k.name, err)
+		// The stored payload will not change, so trying again cannot help.
+		return Permanent(fmt.Errorf("tasks: %q: decode payload: %w", k.name, err))
 	}
-	ctx, cancel := context.WithTimeout(ctx, k.timeout)
+	ctx, cancel := context.WithTimeout(ctx, k.config.timeout)
 	defer cancel()
 	return k.handler(ctx, value)
 }
 
-func (k *Kind[T]) lease() time.Duration { return k.timeout + leaseMargin }
+func (k *Kind[T]) policy() policy {
+	return policy{lease: k.config.timeout + leaseMargin, maxAttempts: k.config.maxAttempts, backoff: k.config.backoff}
+}
 
 // EnqueueOption changes one Enqueue.
 type EnqueueOption func(*TaskRecord)

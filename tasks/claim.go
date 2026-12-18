@@ -19,10 +19,14 @@ const claimCandidates = 10
 // workers that saw a Task as free, only one changes its row.
 const (
 	claimSQL = `UPDATE task_record SET claim = $1, locked_until = $2, attempts = attempts + 1
-WHERE id = $3 AND (locked_until IS NULL OR locked_until < $4)`
+WHERE id = $3 AND dead_at IS NULL AND (locked_until IS NULL OR locked_until < $4)`
 	releaseSQL = `UPDATE task_record SET claim = '', locked_until = NULL, attempts = attempts - 1
 WHERE id = $1 AND claim = $2`
 	completeSQL = `DELETE FROM task_record WHERE id = $1 AND claim = $2`
+	retrySQL    = `UPDATE task_record SET claim = '', locked_until = NULL, run_at = $1, last_error = $2
+WHERE id = $3 AND claim = $4`
+	burySQL = `UPDATE task_record SET claim = '', locked_until = NULL, dead_at = $1, last_error = $2
+WHERE id = $3 AND claim = $4`
 )
 
 // claim takes the longest-due free Task of one of the worker's kinds. ok is
@@ -30,7 +34,7 @@ WHERE id = $1 AND claim = $2`
 func (w *worker) claim(ctx context.Context) (row TaskRecord, ok bool, err error) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	free := db.Or(db.IsNull("LockedUntil"), db.Cond("LockedUntil", db.OpLt, now))
-	filter := db.And(db.Cond("Kind", db.OpIn, w.names), db.Cond("RunAt", db.OpLte, now), free)
+	filter := db.And(db.Cond("Kind", db.OpIn, w.names), db.Cond("RunAt", db.OpLte, now), db.IsNull("DeadAt"), free)
 
 	var due []TaskRecord
 	query := db.Query{Filter: &filter, OrderBy: []string{"RunAt", "ID"}, Limit: claimCandidates}
@@ -42,7 +46,7 @@ func (w *worker) claim(ctx context.Context) (row TaskRecord, ok bool, err error)
 		if err != nil {
 			return TaskRecord{}, false, err
 		}
-		until := now.Add(w.kinds[candidate.Kind].lease)
+		until := now.Add(w.kinds[candidate.Kind].policy.lease)
 		changed, err := storeexec.Exec(ctx, w.store, claimSQL, claim, until, candidate.ID, now)
 		if err != nil {
 			return TaskRecord{}, false, fmt.Errorf("tasks: claim Task %d: %w", candidate.ID, err)

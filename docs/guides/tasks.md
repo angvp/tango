@@ -48,7 +48,16 @@ The worker starts with the application under `tango.ServeContext` (not `tango.Se
 
 - **At least once.** A process can die after the work and before recording it, so a handler must be safe to run again.
 - **Timeout.** A handler's context is cancelled after one minute, or `tasks.Timeout(d)`. A handler must honour its context: a Task held past its lease (the timeout plus 30 seconds) is taken by another worker.
-- **Failure.** An error or panic is logged as `tango.tasks.failed`, and the Task runs again when its lease ends. There is no attempt limit or dead-letter yet.
 - **Shutdown.** The worker stops taking Tasks and waits for the running ones within the shutdown timeout, then cancels them and releases them without counting the attempt.
+
+## Failures
+
+An error or a panic is a failed attempt. The Task is tried again after a growing wait: by default ten seconds, doubling up to an hour, each shortened at random by up to half. `tasks.Backoff` replaces that.
+
+After ten attempts (`tasks.MaxAttempts`) the Task is **dead**: it is no longer run and stays in the table with `DeadAt` and `LastError` until someone removes it. A handler that knows retrying is useless returns `tasks.Permanent(err)` and its Task is dead at once. So is one whose stored payload no longer decodes into the kind's type, so change a payload type only in ways old payloads still decode into.
+
+`LastError` and the logs hold the error's text as your handler returned it. Keep tokens, passwords and message bodies out of your errors.
+
+Each run is counted in `tango_tasks_runs_total` with the labels `kind` and `outcome` (`success`, `retry`, `dead`, `released`). A retry logs `tango.tasks.failed` and a dead Task logs `tango.tasks.dead`, with the logger given to `ServeContext`.
 
 Several instances can share one database: two workers do not hold the same Task while its lease lasts.

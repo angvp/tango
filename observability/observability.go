@@ -7,6 +7,8 @@ const (
 	MetricHTTPRequestDuration     = "tango_http_request_duration_seconds"
 	MetricSchedulerJobInvocations = "tango_scheduler_job_invocations_total"
 	MetricRealtimeRoomEvents      = "tango_realtime_room_events_total"
+	// MetricTaskRuns counts durable Task runs by kind and outcome.
+	MetricTaskRuns = "tango_tasks_runs_total"
 )
 
 // Recorder receives framework metrics. Implementations must be safe for

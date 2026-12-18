@@ -126,39 +126,27 @@ func TestTwoWorkersNeverRunTheSameTask(t *testing.T) {
 	}
 }
 
-func TestFailedTaskKeepsItsLeaseAndIsClaimedAgainWhenItExpires(t *testing.T) {
-	for name, fail := range map[string]func(){
-		"error": func() {},
-		"panic": func() { panic("boom") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			store := migratedStore(t)
-			var mu sync.Mutex
-			calls := 0
-			kind := tasks.Define("welcome", func(context.Context, welcome) error {
-				mu.Lock()
-				calls++
-				mu.Unlock()
-				fail()
-				return errors.New("no")
-			})
-			enqueue(t, store, kind, 1)
-			start(t, store, kind)
-			count := func() int { mu.Lock(); defer mu.Unlock(); return calls }
-			eventually(t, "the first attempt", func() bool { return count() == 1 })
-			time.Sleep(10 * poll)
-			row := queued(t, store)[0]
-			if count() != 1 || row.Attempts != 1 || !row.LockedUntil.After(time.Now()) {
-				t.Fatalf("calls = %d, row = %+v, want one attempt, still leased", count(), row)
-			}
-
-			row.LockedUntil = time.Now().Add(-time.Second).UTC()
-			if err := store.Update(context.Background(), taskMeta(t), &row); err != nil {
-				t.Fatalf("Update: %v", err)
-			}
-			eventually(t, "the second attempt", func() bool { return count() == 2 && queued(t, store)[0].Attempts == 2 })
-		})
+func TestExpiredLeaseIsClaimedAgain(t *testing.T) {
+	store := migratedStore(t)
+	got := &recorder{}
+	kind := tasks.Define("welcome", got.handle)
+	enqueue(t, store, kind, 1)
+	row := queued(t, store)[0]
+	row.Attempts, row.Claim, row.LockedUntil = 1, "gone", time.Now().Add(time.Hour).UTC()
+	if err := store.Update(context.Background(), taskMeta(t), &row); err != nil {
+		t.Fatalf("Update: %v", err)
 	}
+	start(t, store, kind)
+	time.Sleep(10 * poll)
+	if got.count() != 0 {
+		t.Fatal("a leased Task was run")
+	}
+
+	row.LockedUntil = time.Now().Add(-time.Second).UTC()
+	if err := store.Update(context.Background(), taskMeta(t), &row); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	eventually(t, "the Task to run", func() bool { return got.count() == 1 && len(queued(t, store)) == 0 })
 }
 
 func TestHandlerOverItsTimeoutIsCancelled(t *testing.T) {

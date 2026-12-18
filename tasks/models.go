@@ -26,7 +26,11 @@ type TaskRecord struct {
 	LockedUntil time.Time
 	// Claim names the claim that holds the Task, so a worker whose lease
 	// expired cannot settle another's.
-	Claim     string    `tango:"varchar=32"`
+	Claim string `tango:"varchar=32"`
+	// DeadAt is when the Task was given up on; zero while it may still run.
+	DeadAt time.Time
+	// LastError is why the latest attempt failed.
+	LastError string
 	CreatedAt time.Time `tango:"created"`
 }
 
