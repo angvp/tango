@@ -86,4 +86,5 @@ sqlite-only ./storage/local
 sqlite-only ./storagetest
 sqlite-only ./tangotest
 sensitive ./tasks
+sensitive ./tasks/taskadmin
 sensitive ./testdb

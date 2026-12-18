@@ -72,6 +72,31 @@ After ten attempts (`tasks.MaxAttempts`) the Task is **dead**: it is no longer r
 
 Each run is counted in `tango_tasks_runs_total` with the labels `kind` and `outcome` (`success`, `retry`, `dead`, `released`). A retry logs `tango.tasks.failed` and a dead Task logs `tango.tasks.dead`, with the logger given to `ServeContext`.
 
+## Tasks that were given up on
+
+A Task that fails for good stays in the table, marked dead, with its last error. You can list, requeue and delete them in Go:
+
+```go
+dead, err := tasks.Dead(ctx, store, 50)          // newest first; limit 0 means 100
+err = tasks.Requeue(ctx, store, dead[0].ID)      // due now, no attempts spent, error cleared
+err = tasks.Delete(ctx, store, dead[1].ID)
+stuck, err := tasks.Unhandled(ctx, store, handled, 50) // waiting Tasks whose kind is not in handled
+```
+
+`Requeue` works on dead Tasks only. `Delete` removes a dead Task or a waiting one that no worker holds; a Task being run is left alone. Both return `tasks.ErrNoSuchTask` for a Task that is not there or cannot be changed. They are raw SQL on purpose: a Task row must not be written with `Store.Update`, which would blank its unique key.
+
+### In the admin
+
+```go
+import "github.com/angvp/tango/tasks/taskadmin"
+
+taskadmin.Register(registry, store) // before admin.New, after the apps that declare kinds
+```
+
+This adds a staff-only page at `/admin/tasks/`, listed in the sidebar. It shows the dead Tasks with their kind, attempts, time of death, last error and payload, and a Requeue and a Delete button for each. A second table lists the waiting Tasks whose kind this application does not declare, such as the Tasks of a kind you removed: another process may run them, and if none does they wait for ever, so the page lets you delete them. Every form needs the admin's CSRF token; each table shows at most 100 rows; payloads, errors and kinds are escaped, and a payload longer than 1000 bytes is cut.
+
+The payload is stored as it was enqueued, so staff see what the Task holds: for `accounts.WithTasks` that is an address and an account id, never a token. Staff can already read accounts in the admin.
+
 ## Mail that survives a restart
 
 ```go
