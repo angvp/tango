@@ -156,6 +156,7 @@ func (rr *RouteRegistry) compile() (*compiled, error) {
 		recorder = observability.NopRecorder{}
 	}
 	mux := chi.NewRouter()
+	mux.Use(answerHEAD(mux))
 	patterns := make(map[string]string, len(rr.included))
 
 	for _, route := range rr.included {
@@ -197,7 +198,8 @@ func (rr *RouteRegistry) routeHandler(route includedRoute, logger *slog.Logger, 
 	return identifyRoute(route.pattern, withErrorPages(handler, rr.router.errorPages))
 }
 
-// answerUnmatched hands Unmatched requests to Config's Views, when set.
+// answerUnmatched hands Unmatched requests to Config's Views, when set. The
+// 405 is always set here, because the router's own does not name HEAD in Allow.
 func (rr *RouteRegistry) answerUnmatched(mux *chi.Mux, logger *slog.Logger) {
 	pages := rr.router.errorPages
 	switch {
@@ -211,7 +213,14 @@ func (rr *RouteRegistry) answerUnmatched(mux *chi.Mux, logger *slog.Logger) {
 		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedView(rr.router.methodNotAllowed, logger, pages)))
 	case pages != nil:
 		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), unmatchedPage(pages, http.StatusMethodNotAllowed, "method_not_allowed")))
+	default:
+		mux.MethodNotAllowed(withAllowHeader(mux, rr.routedMethods(), http.HandlerFunc(emptyMethodNotAllowed)))
 	}
+}
+
+// emptyMethodNotAllowed is the 405 of a host that sets no View or page for it.
+func emptyMethodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusMethodNotAllowed)
 }
 
 // unmatchedRoute is the route an Unmatched request reports.
@@ -285,14 +294,18 @@ func unmatchedView(view View, logger *slog.Logger, pages *errorPages) http.Handl
 }
 
 // withAllowHeader sets the Allow header to those of methods mux routes r's
-// path for before calling next. The router gives a replaced 405 handler no
-// Allow header, so it's derived here.
+// path for before calling next, and HEAD with GET, whose route answers it. The
+// router gives a replaced 405 handler no Allow header, so it's derived here.
 func withAllowHeader(mux *chi.Mux, methods []string, next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		path := routingPath(r)
 		for _, method := range methods {
-			if mux.Find(chi.NewRouteContext(), method, path) != "" {
-				w.Header().Add("Allow", method)
+			if mux.Find(chi.NewRouteContext(), method, path) == "" {
+				continue
+			}
+			w.Header().Add("Allow", method)
+			if method == http.MethodGet && mux.Find(chi.NewRouteContext(), http.MethodHead, path) == "" {
+				w.Header().Add("Allow", http.MethodHead)
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -329,7 +342,7 @@ func routingPath(r *http.Request) string {
 // or unmatchedRoute, without running any handler or middleware. Like
 // chi's own dispatch, it routes on the escaped path when there is one.
 func resolveRoute(mux *chi.Mux, r *http.Request) string {
-	if pattern := mux.Find(chi.NewRouteContext(), r.Method, routingPath(r)); pattern != "" {
+	if pattern, _ := matchRoute(mux, r); pattern != "" {
 		return pattern
 	}
 	return unmatchedRoute

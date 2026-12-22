@@ -49,7 +49,7 @@ type loginPageData struct {
 func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*http.Request) string) tango.View {
 	return func(ctx *tango.Context) error {
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			token, err := ensureLoginCSRFCookie(ctx.ResponseWriter(), ctx.Request())
 			if err != nil {
 				return err

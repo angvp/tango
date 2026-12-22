@@ -75,7 +75,7 @@ func registerView(store *db.Store, cfg accountsConfig, limiter *security.RateLim
 			return render(ctx, http.StatusForbidden, registrationClosedTemplate, nil)
 		}
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			token, err := ensurePreSessionCSRFCookie(ctx.ResponseWriter(), ctx.Request())
 			if err != nil {
 				return err

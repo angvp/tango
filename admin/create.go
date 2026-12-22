@@ -21,7 +21,7 @@ func createView(s site, registration ModelRegistration, files *fileFields) tango
 		title := i18n.T(ctx.Context(), "admin.create.title", "New %s", displayNoun(meta, registration.Options))
 		createChrome := pageChrome.withContext(ctx.Context()).withCrumbs(crumb{Label: sectionName(meta, registration.Options), Href: basePath}, crumb{Label: title})
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			fields := s.buildFormFields(ctx.Context(), meta, registration.Options, reflect.Value{}, formOptionsFromRequest(ctx, files))
 			return render(ctx, http.StatusOK, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 

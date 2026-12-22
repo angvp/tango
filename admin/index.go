@@ -13,7 +13,7 @@ import (
 // minimal empty state if no model is registered with the admin yet.
 func indexView(nav []navItem, brand Branding) tango.View {
 	return func(ctx *tango.Context) error {
-		if ctx.Request().Method != http.MethodGet {
+		if !isRead(ctx) {
 			return methodNotAllowed(ctx)
 		}
 

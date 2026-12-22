@@ -15,6 +15,16 @@ registry.Routes().Include("/posts/", tango.URLs{
 
 `Include("/posts/", ...)` and `Include("/posts", ...)` behave identically; trailing slashes are normalized.
 
+### HEAD requests
+
+A `GET` route answers `HEAD` too, as uptime monitors, crawlers, link checkers and `curl -I` expect. The `GET` View runs with the same middleware and gives the same status and headers, and the server sends no body. Logs and metrics report the `GET` route's pattern with the method `HEAD`.
+
+- **A `HEAD` route of your own wins** for every path it matches, whatever the registration order. Register one to answer without the `GET` View's work, or to refuse `HEAD` on one path.
+- **`ctx.Request().Method` is still `HEAD`.** A View registered for both `GET` and `POST` must act on `POST`, never on "not `GET`": `csrf.Protect` lets a `HEAD` through without a token, as it does a `GET`.
+- **A streaming View ends early.** Once it flushes its headers, a `HEAD` has all it will get, so its request context is cancelled and later writes fail, as if the client had left. A View that streams without ever flushing isn't stopped.
+- **Compression:** `tango.Compress()` leaves a `HEAD` alone, so its response has no `Content-Encoding`.
+- **Listings don't change:** the OpenAPI document and reverse lookup hold only the routes you register.
+
 ## Middleware vs View wrappers
 
 tanGO has two wrapper mechanisms at different layers.
@@ -85,7 +95,7 @@ config := tango.Config{
 ```
 
 - **Like any View:** both run like any other View, so an error they return gets the generic `500`, and the error is logged with route `"(unmatched)"`.
-- **The `Allow` header:** before `MethodNotAllowed` runs, tanGO sets `Allow` to the methods the path does accept.
+- **The `Allow` header:** before `MethodNotAllowed` runs, tanGO sets `Allow` to the methods the path does accept, with `HEAD` wherever there is `GET`.
 - **Unset:** a View left unset keeps the router's own response, a plain-text `404 page not found`, or an empty `405` with `Allow`.
 
 They work under either [middleware scope](#middleware-scope), but the scope decides what wraps them:

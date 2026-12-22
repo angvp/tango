@@ -108,7 +108,7 @@ type dashboardPageData struct {
 
 func dashboardView(nav []navItem, brand Branding, cfg DashboardConfig) tango.View {
 	return func(ctx *tango.Context) error {
-		if ctx.Request().Method != http.MethodGet {
+		if !isRead(ctx) {
 			return methodNotAllowed(ctx)
 		}
 		return render(ctx, http.StatusOK, dashboardTemplate, dashboardPageData{

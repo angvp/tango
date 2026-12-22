@@ -29,7 +29,7 @@ const genericLoginError = "Invalid email or password."
 func loginView(store *db.Store, cfg accountsConfig, limiter *security.RateLimiter) tango.View {
 	return func(ctx *tango.Context) error {
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			token, err := ensurePreSessionCSRFCookie(ctx.ResponseWriter(), ctx.Request())
 			if err != nil {
 				return err

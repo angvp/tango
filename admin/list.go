@@ -21,7 +21,7 @@ func listView(s site, registration ModelRegistration) tango.View {
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
 
 	return func(ctx *tango.Context) error {
-		if ctx.Request().Method != http.MethodGet {
+		if !isRead(ctx) {
 			return methodNotAllowed(ctx)
 		}
 

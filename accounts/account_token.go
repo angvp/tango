@@ -130,7 +130,7 @@ func (m *mailer) tokenLinkView(link tokenLink) tango.View {
 		ctx.ResponseWriter().Header().Set("Referrer-Policy", "no-referrer")
 		ctx.ResponseWriter().Header().Set("Cache-Control", "no-store")
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			return m.showTokenLink(ctx, link)
 		case http.MethodPost:
 			return m.actOnTokenLink(ctx, link)

@@ -65,12 +65,12 @@ func TestUnhandledMethodsGetTheHTMLMethodNotAllowedPage(t *testing.T) {
 		path    string
 		allow   string
 	}{
-		{"changelist", productHandler, crudBasePath, "GET"},
-		{"create form", productHandler, crudBasePath + "new/", "GET, POST"},
-		{"edit form", productHandler, crudBasePath + "1/", "GET, POST"},
-		{"delete form", productHandler, crudBasePath + "1/delete/", "GET, POST"},
-		{"dashboard", productHandler, "/admin/", "GET"},
-		{"login", productHandler, "/admin/login/", "GET, POST"},
+		{"changelist", productHandler, crudBasePath, "GET, HEAD"},
+		{"create form", productHandler, crudBasePath + "new/", "GET, HEAD, POST"},
+		{"edit form", productHandler, crudBasePath + "1/", "GET, HEAD, POST"},
+		{"delete form", productHandler, crudBasePath + "1/delete/", "GET, HEAD, POST"},
+		{"dashboard", productHandler, "/admin/", "GET, HEAD"},
+		{"login", productHandler, "/admin/login/", "GET, HEAD, POST"},
 		{"theme", productHandler, "/admin/theme/", "POST"},
 		{"bulk delete", messageHandler, messageBookBasePath + "delete-selected/", "POST"},
 	}

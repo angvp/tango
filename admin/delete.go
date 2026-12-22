@@ -31,7 +31,7 @@ func deleteView(s site, registration ModelRegistration) tango.View {
 		pkValue := key.typed()
 
 		switch ctx.Request().Method {
-		case http.MethodGet:
+		case http.MethodGet, http.MethodHead:
 			instancePtr := reflect.New(meta.Type)
 			if err := s.store.Get(ctx.Context(), meta, pkValue, instancePtr.Interface()); err != nil {
 				if errors.Is(err, db.ErrNotFound) {

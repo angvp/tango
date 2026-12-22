@@ -63,8 +63,8 @@ func TestCustomUnmatchedViewsAnswerUnderBothScopes(t *testing.T) {
 				target string
 				allow  []string
 			}{
-				{"/items/42/", []string{http.MethodGet}},
-				{"/items/", []string{http.MethodGet, http.MethodPost}},
+				{"/items/42/", []string{http.MethodGet, http.MethodHead}},
+				{"/items/", []string{http.MethodGet, http.MethodHead, http.MethodPost}},
 			}
 			for _, tt := range tests {
 				r := serve(handler, http.MethodDelete, tt.target, "")
@@ -94,8 +94,8 @@ func TestACustomMethodIsInTheCustom405sAllowHeader(t *testing.T) {
 			r := serve(handler, http.MethodDelete, "/items/", "")
 			allow := r.Header().Values("Allow")
 			slices.Sort(allow)
-			if r.Code != 405 || !slices.Equal(allow, []string{http.MethodGet, "PROPFIND"}) {
-				t.Fatalf("DELETE /items/ = %d, Allow = %v; want 405 with GET, PROPFIND", r.Code, allow)
+			if r.Code != 405 || !slices.Equal(allow, []string{http.MethodGet, http.MethodHead, "PROPFIND"}) {
+				t.Fatalf("DELETE /items/ = %d, Allow = %v; want 405 with GET, HEAD, PROPFIND", r.Code, allow)
 			}
 		})
 	}

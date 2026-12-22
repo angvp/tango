@@ -63,7 +63,7 @@ func serverFailure(ctx *tango.Context, err error) error {
 		Next:     i18n.T(ctx.Context(), "admin.error.server_next", "Try again in a few minutes. If it keeps happening, give the reference below to the site administrator."),
 	}
 	text.LinkHref, text.LinkText = homeLink(ctx)
-	if ctx.Request().Method != http.MethodGet {
+	if !isRead(ctx) {
 		text.Sentence = i18n.T(ctx.Context(), "admin.error.server_save", "Your changes were not saved.")
 	}
 	if hasReference {
@@ -222,11 +222,18 @@ const answeredMethodSummary = "Answers a method its page does not handle with th
 
 var answeredMethodDoc = tango.Doc(tango.RouteDoc{Hidden: true, Summary: answeredMethodSummary})
 
+// isRead reports whether the request asks for a page: a GET, or a HEAD, which
+// a GET route answers too.
+func isRead(ctx *tango.Context) bool {
+	return ctx.Request().Method == http.MethodGet || ctx.Request().Method == http.MethodHead
+}
+
 // unhandledMethodRoutes routes the methods of answeredMethods that path does not
-// handle to the HTML 405 page. Its Allow header lists the handled methods, and
-// the brand alone is shown, because the request is not yet known to be staff.
+// handle to the HTML 405 page. Its Allow header lists the handled methods, with
+// HEAD beside GET, and the brand alone is shown, because the request is not yet
+// known to be staff.
 func unhandledMethodRoutes(path string, brand Branding, handled ...string) tango.URLs {
-	allow := strings.Join(handled, ", ")
+	allow := strings.Replace(strings.Join(handled, ", "), http.MethodGet, "GET, HEAD", 1)
 	answer := htmlPage(chrome{Brand: brand}, func(ctx *tango.Context) error {
 		ctx.ResponseWriter().Header().Set("Allow", allow)
 		return methodNotAllowed(ctx)
