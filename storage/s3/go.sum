@@ -1,5 +1,7 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
+github.com/angvp/tango v0.14.0 h1:TcpcjkN2eeB3ZaQBDEt2mS89AJ4aXR0Qo4OT+BMRytw=
+github.com/angvp/tango v0.14.0/go.mod h1:Eg/eyUcjVsnkXVZNdBY4Kkzwm56LHj2jgqcCJ64k9gI=
 github.com/aws/aws-sdk-go-v2 v1.51.1 h1:o3MZY/n+xd3EEGbe2gWho624rrtmNHIVAvWd6Mw0tvU=
 github.com/aws/aws-sdk-go-v2 v1.51.1/go.mod h1:ILWYzcI7WQOf7NlSivEDCPFAwKC/hQe0p/OxP0rNDvM=
 github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.1 h1:mmd32a7nah/qXbBpjuq2HLo1laukD5AM5aYNc46up+c=

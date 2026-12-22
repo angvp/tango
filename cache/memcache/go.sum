@@ -1,2 +1,4 @@
+github.com/angvp/tango v0.14.0 h1:TcpcjkN2eeB3ZaQBDEt2mS89AJ4aXR0Qo4OT+BMRytw=
+github.com/angvp/tango v0.14.0/go.mod h1:Eg/eyUcjVsnkXVZNdBY4Kkzwm56LHj2jgqcCJ64k9gI=
 github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c h1:6Gpm9YYUEQx2T9zMsYolQhr6sjwwGtFitSA0pQsa7a8=
 github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c/go.mod h1:r5xuitiExdLAJ09PR7vBVENGvp4ZuTBeWTGtxuX3K+c=
