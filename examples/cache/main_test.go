@@ -177,3 +177,18 @@ func TestACacheOutageDoesNotFailTheRequestAndIsReported(t *testing.T) {
 		t.Fatalf("calculations = %d, want 1", a.calc.loads.Load())
 	}
 }
+
+func TestHEADIsRefusedWithoutComputingARate(t *testing.T) {
+	a := newApp(t, nil, "1")
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodHead, "/rates/EUR/", nil))
+	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != http.MethodGet {
+		t.Fatalf("HEAD = %d, Allow %q; want 405, GET", rec.Code, rec.Header().Get("Allow"))
+	}
+	if loads := a.calc.loads.Load(); loads != 0 {
+		t.Fatalf("the HEAD computed %d rates, want none", loads)
+	}
+	if get := a.get("/rates/EUR/"); get.Code != http.StatusOK {
+		t.Fatalf("GET = %d, want 200", get.Code)
+	}
+}

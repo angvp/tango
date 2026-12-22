@@ -7,6 +7,8 @@
 - **A versioned prefix for bulk invalidation.** Entries live under `rates:v1:`. Set `CACHE_VERSION=2` and restart, and every older entry becomes unreachable and expires by its TTL. There is no `Clear`.
 - **Fail-open.** If the cache is down, the request still succeeds: `FetchJSON` computes the rate and reports each cache failure through `OnError`, which this app logs. The test uses a tiny `Store` whose every call fails to prove it.
 
+It also shows how to turn off `HEAD` on one path. A `GET` route answers `HEAD` by default; here that would compute a rate nobody reads, so `rates.go` registers a `HEAD` route that answers `405`. See [HEAD requests](../../docs/guides/routing-and-reverse-lookup.md#head-requests).
+
 It caches **recomputable reads only**. It is not ORM caching or response caching, and nothing invalidates the cache when the underlying data changes: a stale answer lasts at most the TTL.
 
 ## Run it
@@ -17,6 +19,7 @@ cd tango/examples/cache
 go run .
 curl -i localhost:8000/rates/EUR/   # X-Cache: miss
 curl -i localhost:8000/rates/EUR/   # X-Cache: hit
+curl -I localhost:8000/rates/EUR/   # 405, Allow: GET
 ```
 
 ## Things to know

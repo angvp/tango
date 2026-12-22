@@ -19,11 +19,28 @@ registry.Routes().Include("/posts/", tango.URLs{
 
 A `GET` route answers `HEAD` too, as uptime monitors, crawlers, link checkers and `curl -I` expect. The `GET` View runs with the same middleware and gives the same status and headers, and the server sends no body. Logs and metrics report the `GET` route's pattern with the method `HEAD`.
 
-- **A `HEAD` route of your own wins** for every path it matches, whatever the registration order. Register one to answer without the `GET` View's work, or to refuse `HEAD` on one path.
+- **A `HEAD` route of your own wins** for every path it matches, whatever the registration order. Register one to answer without the `GET` View's work, or to [refuse `HEAD`](#refusing-head-on-one-path) on one path.
 - **`ctx.Request().Method` is still `HEAD`.** A View registered for both `GET` and `POST` must act on `POST`, never on "not `GET`": `csrf.Protect` lets a `HEAD` through without a token, as it does a `GET`.
 - **A streaming View ends early.** Once it flushes its headers, a `HEAD` has all it will get, so its request context is cancelled and later writes fail, as if the client had left. A View that streams without ever flushing isn't stopped.
 - **Compression:** `tango.Compress()` leaves a `HEAD` alone, so its response has no `Content-Encoding`.
 - **Listings don't change:** the OpenAPI document and reverse lookup hold only the routes you register.
+
+#### Refusing HEAD on one path
+
+There is no setting that turns this off. To refuse `HEAD` on a path, register a `HEAD` route that answers `405`:
+
+```go
+func refuseHEAD(ctx *tango.Context) error {
+	ctx.ResponseWriter().Header().Set("Allow", http.MethodGet)
+	ctx.ResponseWriter().WriteHeader(http.StatusMethodNotAllowed)
+	return nil
+}
+
+tango.Path("GET", "/{currency}/", rate),
+tango.Path("HEAD", "/{currency}/", refuseHEAD),
+```
+
+It is a route like any other, so the OpenAPI document lists it unless you add `tango.Doc(tango.RouteDoc{Hidden: true})`, and a `405` for another method still names `HEAD` in `Allow`. [`examples/cache`](../../examples/cache) does this for a read that is expensive to compute.
 
 ## Middleware vs View wrappers
 

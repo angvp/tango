@@ -49,8 +49,17 @@ func ratesApp(store cache.Store, calc *calculator) tango.App {
 	return tango.NewApp("rates", func(registry *tango.Registry) error {
 		return registry.Routes().Include("/rates/", tango.URLs{
 			tango.Path("GET", "/{currency}/", rateView(store, calc), tango.Name("detail")),
+			// A GET route answers HEAD too, and here that would work out a rate
+			// nobody reads. A HEAD route of its own turns that off for this path.
+			tango.Path("HEAD", "/{currency}/", refuseHEAD),
 		})
 	})
+}
+
+func refuseHEAD(ctx *tango.Context) error {
+	ctx.ResponseWriter().Header().Set("Allow", http.MethodGet)
+	ctx.ResponseWriter().WriteHeader(http.StatusMethodNotAllowed)
+	return nil
 }
 
 func rateView(store cache.Store, calc *calculator) tango.View {
