@@ -1,8 +1,8 @@
 # Upgrading
 
-This page lists what a host application changes when it upgrades from v0.13.x to the next release, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+This page lists what a host application changes when it upgrades from v0.13.x to v0.14.0, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
 
-## v0.13.x to the next release
+## v0.13.x to v0.14.0
 
 ### A `GET` route answers `HEAD`
 

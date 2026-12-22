@@ -12,6 +12,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 ### Changed
 
 - **A `GET` route answers `HEAD`.** It was refused with a `405`, or answered as an Unmatched request, unless the host registered the route again for `HEAD`. Now the `GET` View runs, with its middleware, and the response has the same status and headers and no body. A `HEAD` route the host registers still wins, `Allow` names `HEAD` beside `GET`, and logs and metrics report the `GET` route. The admin's and `accounts`' pages answer it too. **Check any View registered for both `GET` and `POST`:** it now also receives `HEAD`, which `csrf.Protect` passes without a token, so it must act on `POST` and not on every method but `GET`. See [HEAD requests](docs/guides/routing-and-reverse-lookup.md#head-requests).
+- **`csrf` and `seo` are part of the [Covered API](docs/compatibility.md#the-covered-api).** Both were public and documented, but the page did not name them.
 
 ## [0.13.1] - 2026-12-18
 
