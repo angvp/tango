@@ -7,6 +7,7 @@ import (
 	"reflect"
 
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/storeexec"
 	"github.com/angvp/tango/model"
 )
 
@@ -107,6 +108,12 @@ func (s *Store) softDelete(ctx context.Context, meta model.ModelMeta, field mode
 		if s.models != nil {
 			visited := map[string]bool{cascadeKey(meta.Name, pk): true}
 			if err := s.collectSoftCascade(ctx, tx, meta, pk, visited, &targets); err != nil {
+				return err
+			}
+		}
+		observe := storeexec.Cascaded(ctx, pk)
+		for _, target := range targets {
+			if err := observe(target.meta, target.pk); err != nil {
 				return err
 			}
 		}
@@ -216,7 +223,7 @@ func (s *Store) Restore(ctx context.Context, meta model.ModelMeta, pk any) error
 				return err
 			}
 			visited := map[string]bool{cascadeKey(meta.Name, pk): true}
-			if err := s.restoreCascade(ctx, tx, meta, field, pkField, pk, visited); err != nil {
+			if err := s.restoreCascade(ctx, tx, meta, field, pkField, pk, visited, storeexec.Cascaded(ctx, pk)); err != nil {
 				return err
 			}
 		}
@@ -251,7 +258,7 @@ func (s *Store) unmarkRow(ctx context.Context, tx execer, meta model.ModelMeta, 
 // restoreCascade unmarks, depth first, the rows of every model that references
 // (meta, pk) and carries exactly the mark the row carries. It runs before the
 // row itself is unmarked, so the comparison reads the row's mark in SQL.
-func (s *Store) restoreCascade(ctx context.Context, tx execer, meta model.ModelMeta, field, pkField model.FieldMeta, pk any, visited map[string]bool) error {
+func (s *Store) restoreCascade(ctx context.Context, tx execer, meta model.ModelMeta, field, pkField model.FieldMeta, pk any, visited map[string]bool, observe func(model.ModelMeta, any) error) error {
 	for _, other := range s.models.All() {
 		otherField, tagged := lifecycle.Deleted(other)
 		otherPK, err := findPrimaryKeyField(other)
@@ -276,7 +283,10 @@ func (s *Store) restoreCascade(ctx context.Context, tx execer, meta model.ModelM
 					continue
 				}
 				visited[key] = true
-				if err := s.restoreCascade(ctx, tx, other, otherField, otherPK, childPK, visited); err != nil {
+				if err := observe(other, childPK); err != nil {
+					return err
+				}
+				if err := s.restoreCascade(ctx, tx, other, otherField, otherPK, childPK, visited, observe); err != nil {
 					return err
 				}
 				if err := s.unmarkRow(ctx, tx, other, otherField, otherPK, childPK); err != nil {

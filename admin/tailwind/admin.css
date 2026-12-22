@@ -111,6 +111,8 @@
   .density-option-off { @apply text-ink-muted hover:text-ink; }
   .density-bar { @apply flex flex-wrap items-center gap-2 px-5 py-2 border-b border-line-subtle; }
   .cell-label { @apply hidden; }
+  /* A change history cell: a kept value can be 500 characters without a space. */
+  .history-cell { overflow-wrap: anywhere; }
   @media (min-width: 768px) { .table-wrap { overflow: visible; } }
   .table-admin thead th { position: sticky; top: 0; z-index: 1; }
   .table-admin thead th[hidden], .table-admin tbody td[hidden] { display: none; }

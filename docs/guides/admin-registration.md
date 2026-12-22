@@ -39,7 +39,7 @@ admin.New(store)
 
 Add it to `Config.InstalledApps` **after** every app that registers models with `registry.Admin()` — the admin app reads what's already been registered with `registry.Admin()` when its own `Register` runs, so order matters (per [`InstalledApps`'s ordering guarantee](configuration.md)).
 
-Registering `admin.New` also registers two ordinary models of its own, `AdminUser` and `AdminSession` — they go through `tango makemigrations` like any other model, so running it after adding admin generates the migration that creates their tables. Neither is registered with the admin's own CRUD registry, so neither ever appears in the admin UI itself.
+Registering `admin.New` also registers two ordinary models of its own, `AdminUser` and `AdminSession` — they go through `tango makemigrations` like any other model, so running it after adding admin generates the migration that creates their tables. Neither is registered with the admin's own CRUD registry, so neither ever appears in the admin UI itself. With `admin.WithHistory()` it registers a third, `AdminChangeRecord`, for the [change history](#change-history).
 
 ## Creating an admin account
 
@@ -271,9 +271,88 @@ The changelist gains a checkbox on each row, a select-all box and a **Delete sel
 - **All or nothing:** the rows are deleted in one transaction. Inside it, every selected row is read again before anything is deleted; if any of them has no row then, the whole action is rejected with a 400, the transaction is rolled back, nothing is deleted and no event is logged. Rows that reference a deleted row are deleted with it, as in a single-row delete, and the dialog does not count them. Once deletion starts, a selected row that is already gone when its turn comes is accepted: another selected row's cascade removed it, or another transaction removed it after the re-read. Rows are removed in ascending key order and every selected row must be absent at the end, so the result does not depend on the order the keys were submitted in.
 - **The server validates the selection again.** A request with no keys, more keys than a page, a `count` that differs from the keys sent, a repeated key, or a key that does not parse as the field's own type is rejected as a whole with a 400. Nothing is deleted and no event is logged. A numeric primary key must be canonical: the decimal digits of the value as the field would print it, with no sign other than `-` on a signed field, no leading zeros and no whitespace (`01`, `+5` and `-0` are refused), within the field's own width, and an unsigned key may not exceed the `int64` maximum. A string primary key is submitted and compared verbatim (an empty string is refused, and `"a "` does not match the row `"a"` whatever the database collation).
 - **Needs JavaScript:** the controls are hidden, and the confirmation dialog is a script, so a browser without JavaScript sees the changelist as before.
-- **The trail:** each committed bulk delete logs one `admin.EventBulkDelete` (`tango.admin.bulk_delete`) event with the model, `selected_count` and the account's username. `selected_count` is the number of rows the accepted action selected, not the number of database rows physically deleted: rows removed by a cascade are not added, and a selected row that was already gone when its turn came, such as one removed after the transaction's re-read, is still counted. It never logs keys or values. There is no audit table.
+- **The trail:** each committed bulk delete logs one `admin.EventBulkDelete` (`tango.admin.bulk_delete`) event with the model, `selected_count` and the account's username. `selected_count` is the number of rows the accepted action selected, not the number of database rows physically deleted: rows removed by a cascade are not added, and a selected row that was already gone when its turn came, such as one removed after the transaction's re-read, is still counted. It never logs keys or values. With the [change history](#change-history) on, each deleted row is recorded there too.
 
 The `BulkDelete` option and the guarantees above are covered by the [compatibility promise](../compatibility.md#the-covered-api). The markup, the route path and the form field names are presentation details that may change between releases.
+
+## Change history
+
+The admin can keep a history of the changes made from it: who created, edited, deleted or restored a row, when, and which fields changed. It is off by default; turn it on for every registered model with one option:
+
+```go
+admin.New(store, admin.WithHistory())
+```
+
+This adds a model, `AdminChangeRecord`, so run `tango makemigrations` and `tango migrate` before you deploy it. **Until its table exists, no change can be saved**, because a change and its record are stored together or not at all.
+
+There are two places to read it, both open to any staff account, newest change first and 25 to a page:
+
+- **History**, a button on each row's edit page, at `/admin/<model>/<key>/history/`. It still answers after the row is deleted.
+- **Change history**, an entry in the navigation, at `/admin/_history/`. It lists every change and filters by model and by account, and is the way to a row that is gone.
+
+### What is recorded
+
+- **Changes made from the admin's own model pages:** create, edit, delete, delete selected and restore. A change your own code makes is not recorded, nor is one from the `tango admin` CLI, from the Tasks page or from an admin page of your own; the pages say they cover changes made from the admin.
+- **A record holds** the account's ID and username, the time, the model, the row's key and label, and the names of the changed fields. It holds a value only for a field you [ask for](#keeping-values).
+- **Cascades.** A row that a delete or restore takes along gets its own record, which names the row the person acted on. A row checked in a bulk delete gets one record of its own, even when another checked row would have taken it.
+- **Only real changes.** The row is locked and read inside the transaction, before and after the write, and the two are compared. A save that changes nothing leaves no record, and a `tango:"updated"` field does not count. When two people edit a row at once, both saves are accepted, and the second one's record includes what it overwrote of the first's.
+- **Some controls rewrite a value.** A `time.Time` field's control has no seconds, so saving a row whose time has seconds drops them. A browser sends line breaks as CRLF, so the first save of a multi-line text your code wrote with LF rewrites them. Both happen with or without the history, which lists the field because its stored value did change.
+- **Records outlive what they name.** They refer to the account and the row by value, not by foreign key, so removing either one leaves its records. They also keep the names they were written with: after you rename a model, its older records are on the general page and no longer on the row's.
+
+### Keeping values
+
+`HistoryValues` names the fields whose values are kept: before and after on an edit, the first ones on a create, the last ones on a delete.
+
+```go
+registry.Admin().Register(Booking{}, admin.Options{
+	ListDisplay:   []string{"EventID", "Quantity", "Status"},
+	HistoryValues: []string{"Quantity", "Status"},
+})
+```
+
+A value is stored as text, cut at 500 characters and shown as cut, and a foreign key is stored as the related row's label with its key. A field the model does not have fails at registration.
+
+**Never list a field that holds a secret.** A value stays in the history after it is changed and after its row is deleted, and any staff account can read it.
+
+### Personal data, and leaving a model out
+
+The row's label is stored with every record, whether or not you keep values. It is the row's first `ListDisplay` column, so a model labelled by a name or an email leaves that text in the history, also after the row is gone. If that column has a `Display` function, the function is not run for a row that is created or that a cascade takes along: the label is then the field `Options.Label` names, else the column's stored value, else the key.
+
+Choose another first column, or leave the model out:
+
+```go
+registry.Admin().Register(Inquiry{}, admin.Options{NoHistory: true})
+```
+
+A model with `NoHistory` leaves no records and has no history page. Another model's record can still name one of its rows as the one that took it along, by key and without the label. `NoHistory` together with `HistoryValues` fails at registration.
+
+### Deleting old records
+
+Records are kept until you delete them, and the admin has no button for it. `admin.PurgeHistory` deletes the ones older than an instant and reports how many. Call it from a [background Job](background-jobs.md):
+
+<!-- snippet: purge-history -->
+```go
+return registry.RegisterJob(tango.Job{
+	Name:     "purge-admin-history",
+	Interval: time.Hour,
+	Run: func(ctx context.Context) error {
+		_, err := admin.PurgeHistory(ctx, store, time.Now().AddDate(-1, 0, 0))
+		return err
+	},
+})
+```
+
+### Reading it from your own code
+
+List the model like any other:
+
+```go
+meta, _ := registry.Models().Get("AdminChangeRecord")
+var records []admin.AdminChangeRecord
+err := store.List(ctx, meta, db.Query{OrderBy: []string{"-ID"}, Limit: 50}, &records)
+```
+
+The change history is experimental: a minor release may change it, its model included.
 
 ## Customizing form fields
 

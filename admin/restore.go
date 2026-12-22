@@ -17,7 +17,7 @@ const trashParam = "trash"
 
 // restoreView unmarks a soft-deleted row and sends staff back to the trash. It
 // is a POST only, with the same session CSRF check as every other write.
-func restoreView(store *db.Store, registration ModelRegistration, nav []navItem, brand Branding) tango.View {
+func restoreView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
 	trashPath := basePath + "?" + trashParam + "=1"
@@ -31,7 +31,6 @@ func restoreView(store *db.Store, registration ModelRegistration, nav []navItem,
 		if !ok {
 			return notFound(ctx)
 		}
-		pkValue := key.typed()
 		if ctx.Request().Method != http.MethodPost {
 			return methodNotAllowed(ctx)
 		}
@@ -41,12 +40,15 @@ func restoreView(store *db.Store, registration ModelRegistration, nav []navItem,
 		if !verifySessionCSRF(ctx) {
 			return forbiddenCSRF(ctx)
 		}
-		if err := store.Restore(ctx.Context(), meta, pkValue); err != nil {
+		if err := s.restoreRow(ctx.Context(), meta, registration.Options, key); err != nil {
+			unrecorded := historyError{}
 			switch {
+			case errors.As(err, &unrecorded):
+				return err
 			case errors.Is(err, db.ErrNotFound):
 				return notFound(ctx)
 			case errors.Is(err, db.ErrInvalidForeignKey), isForeignKeyViolation(err):
-				return restoreRefused(ctx, meta, registration.Options, basePath, nav, brand)
+				return restoreRefused(ctx, meta, registration.Options, basePath, s.nav, s.brand)
 			}
 			return err
 		}

@@ -18,4 +18,6 @@ type site struct {
 	reg    *adminregistry.Registry
 	nav    []navItem
 	brand  Branding
+	// history records each change in the row's history (see WithHistory).
+	history bool
 }

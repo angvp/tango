@@ -49,6 +49,11 @@ func New(store *db.Store, opts ...Option) tango.App {
 		if err := registry.Models().Register(AdminSession{}); err != nil {
 			return err
 		}
+		if cfg.history {
+			if err := registerChangeRecord(registry.Models()); err != nil {
+				return err
+			}
+		}
 
 		registrations := registry.Admin().Registrations()
 		sort.Slice(registrations, func(i, j int) bool {
@@ -78,6 +83,10 @@ func New(store *db.Store, opts ...Option) tango.App {
 			if mounted.entry.Nav {
 				nav = append(nav, navItem{Name: pageNavKey(mounted.entry.Path), Label: mounted.entry.Title, Path: pagePath(mounted.entry.Path)})
 			}
+		}
+
+		if cfg.history {
+			nav = append(nav, navItem{Name: historyNavKey, Label: "Change history", LabelKey: "admin.history.all_title", Path: historyPath})
 		}
 
 		fallback := newFallbackStore()
@@ -136,7 +145,11 @@ func New(store *db.Store, opts ...Option) tango.App {
 		for _, mounted := range pages {
 			routes = append(routes, pageRoutes(mounted, store, page, brand, cfg.branding)...)
 		}
-		pageSite := site{store: store, models: registry.Models(), reg: registry.Admin(), nav: nav, brand: cfg.branding}
+		pageSite := site{store: store, models: registry.Models(), reg: registry.Admin(), nav: nav, brand: cfg.branding, history: cfg.history}
+		if cfg.history {
+			routes = append(routes, tango.Path(http.MethodGet, historyPath, htmlPage(brand, requireSession(store, page, historyView(pageSite, registrations))), hiddenPage))
+			routes = append(routes, unhandledMethodRoutes(historyPath, cfg.branding, http.MethodGet)...)
+		}
 		for _, registration := range registrations {
 			modelPath := modelAdminPath(registration.Model.Name)
 			routes = append(routes, modelRoutes(modelPath, pageSite, registration, files[registration.Model.Name], lookups[registration.Model.Name])...)
@@ -238,12 +251,17 @@ func modelRoutes(modelPath string, s site, registration ModelRegistration, files
 		tango.Path(http.MethodPost, modelPath+"{pk}/delete/", del, hiddenPage),
 	}
 	if softDeletes {
-		restore := htmlPage(brandOnly, requireSession(s.store, page, restoreView(s.store, registration, s.nav, s.brand)))
+		restore := htmlPage(brandOnly, requireSession(s.store, page, restoreView(s, registration)))
 		urls = append(urls, tango.Path(http.MethodPost, modelPath+"{pk}/restore/", restore, hiddenPage))
 		urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/restore/", s.brand, http.MethodPost)...)
 	}
+	if s.tracks(registration.Options) {
+		history := htmlPage(brandOnly, requireSession(s.store, page, rowHistoryView(s, registration)))
+		urls = append(urls, tango.Path(http.MethodGet, modelPath+"{pk}/history/", history, hiddenPage))
+		urls = append(urls, unhandledMethodRoutes(modelPath+"{pk}/history/", s.brand, http.MethodGet)...)
+	}
 	if registration.Options.BulkDelete {
-		bulk := htmlPage(brandOnly, requireSession(s.store, page, bulkDeleteView(s.store, registration, s.nav, s.brand)))
+		bulk := htmlPage(brandOnly, requireSession(s.store, page, bulkDeleteView(s, registration)))
 		urls = append(urls, tango.Path(http.MethodPost, modelPath+"delete-selected/", bulk, hiddenPage))
 		urls = append(urls, unhandledMethodRoutes(modelPath+"delete-selected/", s.brand, http.MethodPost)...)
 	}

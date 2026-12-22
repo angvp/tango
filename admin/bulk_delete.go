@@ -172,7 +172,7 @@ func bulkReturnURL(raw, basePath string, registration ModelRegistration) url.Val
 	return query
 }
 
-func bulkDeleteView(store *db.Store, registration ModelRegistration, nav []navItem, brand Branding) tango.View {
+func bulkDeleteView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
 	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
 
@@ -195,21 +195,22 @@ func bulkDeleteView(store *db.Store, registration ModelRegistration, nav []navIt
 		raws := form[bulkPKField]
 		count, countErr := strconv.Atoi(form.Get(bulkCountField))
 		if len(raws) == 0 || len(raws) > pageSize || countErr != nil || count != len(raws) {
-			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_invalid", "Nothing was deleted. The selection is not valid.")
+			return rejectBulk(ctx, s.nav, s.brand, meta, registration.Options, basePath, "admin.error.bulk_invalid", "Nothing was deleted. The selection is not valid.")
 		}
 		keys, ok := parseBulkKeys(field, raws)
 		if !ok {
-			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_invalid", "Nothing was deleted. The selection is not valid.")
+			return rejectBulk(ctx, s.nav, s.brand, meta, registration.Options, basePath, "admin.error.bulk_invalid", "Nothing was deleted. The selection is not valid.")
 		}
 
-		err = store.InTx(ctx.Context(), func(tx *db.Store) error {
-			return deleteBulkKeys(ctx.Context(), tx, meta, field, keys)
-		})
+		err = s.deleteSelection(ctx.Context(), meta, registration.Options, field, keys)
+		unrecorded := historyError{}
 		switch {
+		case errors.As(err, &unrecorded):
+			return err
 		case errors.Is(err, errBulkKeyMissing):
-			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_selected_missing", "Nothing was deleted. One selected %s no longer exists.", displayNoun(meta, registration.Options))
+			return rejectBulk(ctx, s.nav, s.brand, meta, registration.Options, basePath, "admin.error.bulk_selected_missing", "Nothing was deleted. One selected %s no longer exists.", displayNoun(meta, registration.Options))
 		case errors.Is(err, db.ErrHasDependents):
-			return rejectBulk(ctx, nav, brand, meta, registration.Options, basePath, "admin.error.bulk_dependents", "Nothing was deleted. Other rows still use a selected %s.", displayNoun(meta, registration.Options))
+			return rejectBulk(ctx, s.nav, s.brand, meta, registration.Options, basePath, "admin.error.bulk_dependents", "Nothing was deleted. Other rows still use a selected %s.", displayNoun(meta, registration.Options))
 		case err != nil:
 			return err
 		}

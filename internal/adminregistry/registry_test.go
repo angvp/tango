@@ -213,3 +213,25 @@ func TestRegisterWithPointerValueDerivesSameModelName(t *testing.T) {
 		t.Fatal("Get() ok = false, want true — pointer and value should derive the same model name")
 	}
 }
+
+func TestRegisterChecksTheHistoryOptions(t *testing.T) {
+	type note struct {
+		ID   int64 `tango:"pk"`
+		Text string
+	}
+	for name, tc := range map[string]struct {
+		options Options
+		want    string
+	}{
+		"declared":            {Options{HistoryValues: []string{"Text"}}, ""},
+		"left out":            {Options{NoHistory: true}, ""},
+		"unknown field":       {Options{HistoryValues: []string{"Nope"}}, "note"},
+		"values and left out": {Options{HistoryValues: []string{"Text"}, NoHistory: true}, "note"},
+	} {
+		models := model.NewRegistry()
+		err := NewRegistry(models).Register(note{}, tc.options)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "HistoryValues")) {
+			t.Errorf("%s: err = %v, want one naming %q", name, err, tc.want)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 // signedIn is the account the sidebar footer shows, and the CSRF token its
 // logout form submits.
 type signedIn struct {
+	AccountID int64
 	Username  string
 	CSRFToken string
 	// Notice is the outcome the status region shows on this page, or nil.

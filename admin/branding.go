@@ -31,6 +31,8 @@ type adminConfig struct {
 	// originCheck and trustedOrigins are WithOriginCheck's.
 	originCheck    bool
 	trustedOrigins []string
+	// history is WithHistory's.
+	history bool
 }
 
 // WithBranding sets the admin's brand name and logo. Omitting it — calling

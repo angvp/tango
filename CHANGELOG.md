@@ -6,6 +6,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **Admin: a history of the changes made from it (experimental).** `admin.New(store, admin.WithHistory())` records who created, edited, deleted or restored a row, when and which fields changed, in the transaction of the change, with one record for each row a cascade takes along. Each row gets a **History** page, and a **Change history** page lists every change, filtered by model and account. `Options.HistoryValues` keeps the values of the fields it names, `Options.NoHistory` leaves a model out, and `admin.PurgeHistory` deletes old records. It adds the `AdminChangeRecord` model: run `tango makemigrations` and `tango migrate` when you turn it on, because until its table exists no change can be saved. An application that does not turn it on is unchanged. See [change history](docs/guides/admin-registration.md#change-history).
 - **Documentation for Tasks:** [your first durable Task](docs/guides/tasks-walkthrough.md), a complete program that was built and run; [Tasks or jobs](docs/guides/tasks-or-jobs.md), with the steps to move a Job's work to Tasks; [Tasks in production](docs/guides/tasks-in-production.md), on sizing, what to watch and dead Tasks; [testing Tasks](docs/guides/testing-tasks.md); and what [experimental](docs/guides/tasks.md#what-experimental-means) means for a host. No code changed.
 
 ## [0.13.1] - 2026-12-18

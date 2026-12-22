@@ -147,6 +147,7 @@ var formTemplate = cloneWithContent(`{{define "content"}}
     {{template "menuBtn" .}}
     <div>{{template "breadcrumbs" .}}<h1 class="topbar-title">{{.Title}}</h1></div>
   </div>
+  {{if .HasHistory}}<div class="inline-row"><a href="history/" class="btn-secondary">{{.T "admin.history.title" "History"}}</a></div>{{end}}
 </header>
 <div class="content-body">
   <div class="card max-w-2xl">
@@ -289,6 +290,8 @@ type formPageData struct {
 	// Multipart is set when a field takes a file, so the form is sent as
 	// multipart/form-data.
 	Multipart bool
+	// HasHistory links the page of an existing row to its history.
+	HasHistory bool
 }
 
 type deletePageData struct {

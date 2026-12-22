@@ -16,6 +16,7 @@ import (
 
 	"github.com/angvp/tango/internal/lifecycle"
 	"github.com/angvp/tango/internal/sqlident"
+	"github.com/angvp/tango/internal/storeexec"
 	"github.com/angvp/tango/model"
 )
 
@@ -705,7 +706,7 @@ func (s *Store) hardDelete(ctx context.Context, meta model.ModelMeta, pk any) er
 
 	return s.withTx(ctx, func(tx execer) error {
 		visited := map[string]bool{cascadeKey(meta.Name, pk): true}
-		if err := s.cascadeDependents(ctx, tx, meta, pk, visited); err != nil {
+		if err := s.cascadeDependents(ctx, tx, meta, pk, visited, storeexec.Cascaded(ctx, pk)); err != nil {
 			return err
 		}
 		return s.execDelete(ctx, tx, meta, pkField, pk, true)
@@ -716,8 +717,8 @@ func (s *Store) hardDelete(ctx context.Context, meta model.ModelMeta, pk any) er
 // registered model that references (meta, pk) through a foreign key field —
 // but not (meta, pk) itself, which the caller deletes once every dependent
 // is gone. visited guards against circular or self-referential foreign keys
-// looping forever.
-func (s *Store) cascadeDependents(ctx context.Context, tx execer, meta model.ModelMeta, pk any, visited map[string]bool) error {
+// looping forever. observe is told of each dependent before it changes.
+func (s *Store) cascadeDependents(ctx context.Context, tx execer, meta model.ModelMeta, pk any, visited map[string]bool, observe func(model.ModelMeta, any) error) error {
 	for _, other := range s.models.All() {
 		otherPKField, err := findPrimaryKeyField(other)
 		if err != nil {
@@ -747,7 +748,10 @@ func (s *Store) cascadeDependents(ctx context.Context, tx execer, meta model.Mod
 				}
 				visited[key] = true
 
-				if err := s.cascadeDependents(ctx, tx, other, childPK, visited); err != nil {
+				if err := observe(other, childPK); err != nil {
+					return err
+				}
+				if err := s.cascadeDependents(ctx, tx, other, childPK, visited, observe); err != nil {
 					return err
 				}
 				if err := s.execDelete(ctx, tx, other, otherPKField, childPK, false); err != nil {

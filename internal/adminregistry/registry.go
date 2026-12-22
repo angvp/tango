@@ -63,6 +63,14 @@ type Options struct {
 	// either direction), then the primary key. A field whose cell Display
 	// rewrites sorts by its stored value.
 	Sortable []string
+	// HistoryValues lists fields whose values the change history keeps, when
+	// the admin has one (admin.WithHistory): before and after an edit, the
+	// first ones on a create and the last ones on a delete. Every other field
+	// is kept by name only. A value outlives its row, so never list a field
+	// that holds a secret.
+	HistoryValues []string
+	// NoHistory leaves the model out of the change history.
+	NoHistory bool
 }
 
 // ModelRegistration is the admin metadata for a registered model.
@@ -142,6 +150,13 @@ func (r *Registry) Register(value any, opts Options) error {
 	}
 	if err := validateSortable(meta, opts); err != nil {
 		return err
+	}
+
+	if err := validateFields(meta, opts.HistoryValues, "HistoryValues"); err != nil {
+		return err
+	}
+	if opts.NoHistory && len(opts.HistoryValues) > 0 {
+		return fmt.Errorf("tango admin: %s sets both HistoryValues and NoHistory; a model without a history keeps no values", meta.Name)
 	}
 
 	opts.ReadOnly = withLifecycleFields(meta, opts.ReadOnly)

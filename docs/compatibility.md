@@ -93,6 +93,7 @@ A minor release may add a field to any covered struct, which breaks an unkeyed l
 
 ## What is not covered
 
+- **The admin's change history (`admin.WithHistory`, `admin.PurgeHistory`, `admin.AdminChangeRecord`, `Options.HistoryValues`, `Options.NoHistory`) is experimental.** Any minor release may change it, its model included.
 - **Durable tasks (`tasks`, `Registry.RegisterTaskKind`, `Registry.TaskKinds`, `tango.TaskKind`) are experimental.** Any minor release may change them, their model included.
 
 - **`internal/`**. Go already prevents importing it.

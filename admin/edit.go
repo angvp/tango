@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"reflect"
@@ -8,6 +9,8 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
+	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/model"
 )
 
 func editView(s site, registration ModelRegistration, files *fileFields) tango.View {
@@ -43,7 +46,7 @@ func editView(s site, registration ModelRegistration, files *fileFields) tango.V
 				return err
 			}
 			fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOptionsFromRequest(ctx, files))
-			return render(ctx, http.StatusOK, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
+			return render(ctx, http.StatusOK, formTemplate, s.editPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 
 		case http.MethodPost:
 			existingPtr := reflect.New(meta.Type)
@@ -72,7 +75,7 @@ func editView(s site, registration ModelRegistration, files *fileFields) tango.V
 				formOpts.FieldErrors = fieldErrors
 				formOpts.Submitted = sub.values
 				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, existingPtr.Elem(), formOpts)
-				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
+				return render(ctx, http.StatusUnprocessableEntity, formTemplate, s.editPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 			instancePtr := reflect.New(meta.Type)
 			if err := s.populateFromForm(ctx.Context(), instancePtr.Elem(), meta, registration.Options, sub.form, existingPtr.Elem()); err != nil {
@@ -86,14 +89,17 @@ func editView(s site, registration ModelRegistration, files *fileFields) tango.V
 				formOpts.FieldErrors = refused.messages
 				formOpts.Submitted = sub.values
 				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
-				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
+				return render(ctx, http.StatusUnprocessableEntity, formTemplate, s.editPage(ctx.Context(), rc, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 			}
 
 			instancePtr.Elem().FieldByName(pkField.Name).Set(key.reflected())
 
-			if err := s.store.Update(ctx.Context(), meta, instancePtr.Interface()); err != nil {
+			if err := s.saveEdit(ctx.Context(), meta, registration.Options, key, instancePtr.Elem()); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), existingPtr.Elem())
+				if unrecorded := (historyError{}); errors.As(err, &unrecorded) {
+					return err
+				}
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
@@ -104,7 +110,7 @@ func editView(s site, registration ModelRegistration, files *fileFields) tango.V
 				formOpts := formOptionsFromRequest(ctx, files)
 				formOpts.FieldErrors = fieldErrors
 				fields := s.buildFormFields(ctx.Context(), meta, registration.Options, instancePtr.Elem(), formOpts)
-				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
+				return render(ctx, http.StatusUnprocessableEntity, formTemplate, s.editPage(ctx.Context(), rc, title, meta, registration.Options, fields, formError, csrfTokenFromRequest(ctx.Request())))
 			}
 
 			files.retire(ctx, existingPtr.Elem(), instancePtr.Elem())
@@ -127,4 +133,12 @@ func rowChrome(ctx *tango.Context, cells listRenderer, base chrome, section, bas
 	}
 	trail := append([]crumb{{Label: section, Href: basePath}, {Label: label, Href: rowHref}}, tail...)
 	return base.withContext(ctx.Context()).withCrumbs(trail...), nil
+}
+
+// editPage is the form page of an existing row, which links to its history
+// when the admin keeps one.
+func (s site) editPage(ctx context.Context, page chrome, title string, meta model.ModelMeta, opts adminregistry.Options, fields []formField, formError, csrfToken string) formPageData {
+	data := formPage(ctx, page, title, meta, opts, fields, formError, csrfToken)
+	data.HasHistory = s.tracks(opts)
+	return data
 }

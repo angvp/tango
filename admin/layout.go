@@ -21,7 +21,9 @@ type navItem struct {
 	Name string
 	// Label is the sidebar text: the model's plural display noun.
 	Label string
-	Path  string
+	// LabelKey, when set, is the translation key of a built-in entry's Label.
+	LabelKey string
+	Path     string
 }
 
 // chrome is the data every admin page shares: the sidebar's contents, which
@@ -149,7 +151,7 @@ var layoutTemplate = template.Must(template.New("layout").Parse(`<!doctype html>
     {{range .Nav}}
     <a href="{{.Path}}" class="sidebar-link group{{if eq .Name $active}} sidebar-link-active{{end}}"{{if eq .Name $active}} aria-current="page"{{end}}>
       <span class="sidebar-link-dot{{if eq .Name $active}} sidebar-link-dot-active{{end}}"></span>
-      {{.Label}}
+      {{if .LabelKey}}{{$.T .LabelKey .Label}}{{else}}{{.Label}}{{end}}
     </a>
     {{end}}
   </nav>

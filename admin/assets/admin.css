@@ -1919,6 +1919,12 @@ th[aria-sort="descending"] .sort-link::after {
   display:none;
 }
 
+/* A change history cell: a kept value can be 500 characters without a space. */
+
+.history-cell {
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 768px) {
   .table-wrap {
     overflow: visible;

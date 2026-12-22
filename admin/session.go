@@ -173,6 +173,7 @@ func requireSession(store *db.Store, page chrome, next tango.View) tango.View {
 		// An outcome is shown on the page a GET renders after the redirect that
 		// set it. Only a GET consumes it: a POST renders no page the person reads.
 		who := signedIn{
+			AccountID: user.ID,
 			Username:  user.Username,
 			CSRFToken: csrfTokenFromRequest(ctx.Request()),
 		}

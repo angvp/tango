@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/storeexec"
+	"github.com/angvp/tango/model"
 	"github.com/angvp/tango/testdb"
 )
 
@@ -65,5 +67,73 @@ func TestStoreExecRefusesBadInput(t *testing.T) {
 	}
 	if _, err := storeexec.Exec(ctx, store, `DELETE FROM exec_row WHERE a = $2`, 1); err == nil {
 		t.Error("placeholder without an argument: want an error")
+	}
+}
+
+type lockedRow struct {
+	ID int64 `tango:"pk"`
+	N  int64
+}
+
+func TestLockRowHoldsTheRowUntilTheTransactionEnds(t *testing.T) {
+	registry := model.NewRegistry()
+	if err := registry.Register(lockedRow{}); err != nil {
+		t.Fatal(err)
+	}
+	meta, _ := registry.Get("lockedRow")
+	sqlDB, dialect := testdb.Open(t)
+	if _, err := sqlDB.Exec(`CREATE TABLE locked_row (id bigint PRIMARY KEY, n bigint)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO locked_row (id, n) VALUES (1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	store, ctx := db.NewStore(sqlDB, dialect), context.Background()
+
+	// Each transaction adds one to what it read, so an unlocked read loses some.
+	const workers = 8
+	errs := make(chan error, workers)
+	for range workers {
+		go func() {
+			errs <- store.InTx(ctx, func(tx *db.Store) error {
+				if err := storeexec.LockRow(ctx, tx, meta, int64(1)); err != nil {
+					return err
+				}
+				var row lockedRow
+				if err := tx.Get(ctx, meta, int64(1), &row); err != nil {
+					return err
+				}
+				time.Sleep(5 * time.Millisecond)
+				row.N++
+				return tx.Update(ctx, meta, &row)
+			})
+		}()
+	}
+	for range workers {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	var row lockedRow
+	if err := store.Get(ctx, meta, int64(1), &row); err != nil || row.N != workers {
+		t.Errorf("n = %d, %v; want %d", row.N, err, workers)
+	}
+}
+
+func TestLockRowRefusesBadInputAndAllowsAMissingRow(t *testing.T) {
+	store, ctx := execStore(t), context.Background()
+	if err := storeexec.LockRow(ctx, "x", model.ModelMeta{}, 1); err == nil {
+		t.Error("not a store: want an error")
+	}
+	if err := storeexec.LockRow(ctx, store, model.ModelMeta{Name: "exec_row"}, 1); err == nil {
+		t.Error("no primary key: want an error")
+	}
+	keyed := model.ModelMeta{Name: "exec_row", Fields: []model.FieldMeta{{Name: "A", PrimaryKey: true}}}
+	if err := storeexec.LockRow(ctx, store, keyed, 1); err != nil {
+		t.Errorf("missing row: %v", err)
+	}
+	keyed.Name = "no_such_table"
+	if err := storeexec.LockRow(ctx, store, keyed, 1); err == nil {
+		t.Error("missing table: want an error")
 	}
 }

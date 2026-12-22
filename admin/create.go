@@ -57,9 +57,12 @@ func createView(s site, registration ModelRegistration, files *fileFields) tango
 				return render(ctx, http.StatusUnprocessableEntity, formTemplate, formPage(ctx.Context(), createChrome, title, meta, registration.Options, fields, "", csrfTokenFromRequest(ctx.Request())))
 			}
 
-			if err := s.store.Create(ctx.Context(), meta, instancePtr.Interface()); err != nil {
+			if err := s.saveNew(ctx.Context(), meta, registration.Options, instancePtr.Elem()); err != nil {
 				sub.discard(ctx)
 				files.restore(instancePtr.Elem(), reflect.Value{})
+				if unrecorded := (historyError{}); errors.As(err, &unrecorded) {
+					return err
+				}
 				fieldErrors, formError, refused := storeFailure(ctx.Context(), err, meta, registration.Options)
 				if !refused {
 					return err

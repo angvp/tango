@@ -64,7 +64,10 @@ func deleteView(s site, registration ModelRegistration) tango.View {
 			if !verifySessionCSRF(ctx) {
 				return forbiddenCSRF(ctx)
 			}
-			if err := s.store.Delete(ctx.Context(), meta, pkValue); err != nil {
+			if err := s.deleteRow(ctx.Context(), meta, registration.Options, key); err != nil {
+				if unrecorded := (historyError{}); errors.As(err, &unrecorded) {
+					return err
+				}
 				if errors.Is(err, db.ErrNotFound) {
 					return notFound(ctx)
 				}
