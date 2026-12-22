@@ -4,6 +4,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
 ### Added
 
 - **Admin: a history of the changes made from it (experimental).** `admin.New(store, admin.WithHistory())` records who created, edited, deleted or restored a row, when and which fields changed, in the transaction of the change, with one record for each row a cascade takes along. Each row gets a **History** page, and a **Change history** page lists every change, filtered by model and account. `Options.HistoryValues` keeps the values of the fields it names, `Options.NoHistory` leaves a model out, and `admin.PurgeHistory` deletes old records. It adds the `AdminChangeRecord` model: run `tango makemigrations` and `tango migrate` when you turn it on, because until its table exists no change can be saved. An application that does not turn it on is unchanged. See [change history](docs/guides/admin-registration.md#change-history).
@@ -13,6 +15,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 - **A `GET` route answers `HEAD`.** It was refused with a `405`, or answered as an Unmatched request, unless the host registered the route again for `HEAD`. Now the `GET` View runs, with its middleware, and the response has the same status and headers and no body. A `HEAD` route the host registers still wins, `Allow` names `HEAD` beside `GET`, and logs and metrics report the `GET` route. The admin's and `accounts`' pages answer it too. **Check any View registered for both `GET` and `POST`:** it now also receives `HEAD`, which `csrf.Protect` passes without a token, so it must act on `POST` and not on every method but `GET`. See [HEAD requests](docs/guides/routing-and-reverse-lookup.md#head-requests).
 - **`csrf` and `seo` are part of the [Covered API](docs/compatibility.md#the-covered-api).** Both were public and documented, but the page did not name them.
+- **Dependencies are at their latest versions.** `coder/websocket` 1.8.17, `golang.org/x/crypto` 0.62.0, `x/net` 0.65.0, `x/sys` 0.51.0 and `x/term` 0.49.0. The embedded Swagger UI goes from 5.17.14 to 5.36.0, which adds about 0.4 MB to a binary that imports `openapi/swaggerui`.
 
 ## [0.13.1] - 2026-12-18
 
@@ -698,7 +701,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/angvp/tango/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/angvp/tango/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/angvp/tango/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/angvp/tango/compare/v0.12.1...v0.12.2
