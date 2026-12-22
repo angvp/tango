@@ -24,6 +24,7 @@ data := pageData{CSRFToken: csrf.Token(ctx.Context())}
 ## What it does
 
 - A `GET`, `HEAD`, `OPTIONS` or `TRACE` request that has no valid cookie gets one: a random 32-byte token, base64url, in `tango_csrf`. `csrf.Token` returns it for the template. It is empty outside the middleware.
+- A `GET` route also [answers `HEAD`](routing-and-reverse-lookup.md#head-requests), without a token. A View registered for `GET` and `POST` must submit on `POST`, never on "not `GET`".
 - Any other method must send the same value in the `csrf_token` field or the `X-CSRF-Token` header. A missing cookie, a missing token or a mismatch is a `403` before the view runs. The comparison is constant-time.
 - The cookie is `HttpOnly`, `SameSite=Lax`, `Path=/`, lives 12 hours and is `Secure` when the request came over TLS (or a proxy you trust says so, as for every tanGO cookie). Options: `WithCookieName`, `WithPath`, `WithMaxAge`.
 - It works before login and with an `accounts` session alike, because it does not look at the session. The token is not tied to a user, so it protects against forged cross-site posts, not against a page that is already compromised by script injection.

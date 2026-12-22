@@ -1,6 +1,33 @@
 # Upgrading
 
-This page lists what a host application changes when it upgrades from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+This page lists what a host application changes when it upgrades from v0.13.x to the next release, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+
+## v0.13.x to the next release
+
+### A `GET` route answers `HEAD`
+
+A `HEAD` to a path with a `GET` route used to get a `405`, or your `MethodNotAllowed` View. It now runs the `GET` View, with its middleware, and answers the same status and headers with no body.
+
+- **Check every View registered for both `GET` and `POST`.** One written as "if the method is `GET`, show the form; otherwise, save" now receives `HEAD` in its saving branch, and `csrf.Protect` passes a `HEAD` without a token. Branch on `POST` instead. A View registered for `GET` alone needs no change.
+- **`HEAD` routes registered only to make `HEAD` work** can go. One left in place still wins over the `GET` route.
+- **Metrics and logs** count those requests under the `GET` route's pattern, with the method `HEAD`, and a rate limit on the route counts them too.
+- **`Allow`** on a `405` names `HEAD` wherever it names `GET`, which a test that compares the header sees.
+
+See [HEAD requests](guides/routing-and-reverse-lookup.md#head-requests), which also shows how to refuse `HEAD` on one path.
+
+### The admin's change history is opt-in
+
+Without `admin.WithHistory()` nothing changes. With it, run `tango makemigrations` and `tango migrate` before you deploy: until the table exists, no change made from the admin can be saved. See [change history](guides/admin-registration.md#change-history).
+
+## v0.12.x to v0.13.x
+
+### Nothing to migrate unless you opt in
+
+`tasks`, `accounts.WithTasks`, and `ViewContext`, `WithPing` and `WithMaxConnections` in `realtime/websocket` are all opt-in. Installing `tasks.New` adds a model, so it needs a migration.
+
+### The admin accepts one spelling of a row's key
+
+Since v0.12.1, `/admin/products/007/` is a 404 instead of row 7, and a filter spelled that way is ignored. The admin never writes such a link, so only a URL or bookmark typed by hand is affected.
 
 ## v0.11.x to v0.12.0
 

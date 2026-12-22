@@ -63,8 +63,8 @@ curl http://localhost:8000/greetings/World/
 - **Models from structs**: a handful of tags (`tango:"pk"`, `tango:"unique"`, `tango:"index"`, `tango:"fk=Other"`), composite indexes declared at registration, and no schema DSL.
 - **Persistence**: `db.Store` for CRUD, queries and raw SQL on SQLite, PostgreSQL or MySQL, with foreign keys, two-layer validation and cascade delete. See [relationships and admin foreign keys](docs/guides/relationships-and-admin-foreign-keys.md).
 - **Typed Go migrations**: `tango makemigrations`, `migrate` and `migrate down`.
-- **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields and staff-only pages of your own. Accounts are managed with `tango admin create/resetpassword/deactivate`.
-- **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter.
+- **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields, staff-only pages of your own, and an optional history of who changed what (experimental). Accounts are managed with `tango admin create/resetpassword/deactivate`.
+- **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter; CSRF protection for your own forms; sitemap, `robots.txt` and JSON-LD helpers; and durable `tasks` kept in your database (experimental).
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).
 - **A CLI** (`tango run/check/makemigrations/openapi/migrate/newproject/newapp/tui/shell/admin`) that wraps ordinary `go build` and `go run` rather than replacing them.
 
@@ -92,7 +92,7 @@ slog.SetDefault(tango.NewLogger())
 ## Where to continue
 
 - **[Tutorial](docs/tutorial/01-bootstrap-routing-json.md)** — build one application, a bulletin board, from an empty directory to a deployed container in ten parts: routing and JSON views, persistence and migrations, the HTML admin, foreign keys, server-rendered pages, accounts and forms, API tokens and rate limits, a live WebSocket feed, background jobs and graceful shutdown, and testing and deployment.
-- **[Guides](docs/guides/)** — standalone, task-oriented references: project structure, application architecture, configuration, models and tags, routing, `Context`, persistence, migrations, admin, app checks, security headers and Content-Security-Policy, OpenAPI documentation, background jobs, accounts, mail, uploads, caching, rate limiting, realtime, dialect setup, reusable apps, and relationships/admin foreign keys.
+- **[Guides](docs/guides/)** — standalone, task-oriented references: project structure, application architecture, configuration, models and tags, routing, `Context`, persistence, migrations, admin, app checks, security headers and Content-Security-Policy, OpenAPI documentation, background jobs, durable tasks, accounts, CSRF protection, response compression, search-engine files, mail, uploads, caching, rate limiting, realtime, dialect setup, reusable apps, and relationships/admin foreign keys.
 - **[API reference](docs/reference.md)** — the supported public surface, linked to runnable examples. Generated package docs are also available via `go doc` or [pkg.go.dev](https://pkg.go.dev/github.com/angvp/tango).
 - **[Examples](examples/)**, each with a README giving its purpose and commands:
   - [`jsonapi`](examples/jsonapi): the smallest JSON application, one hand-written app;
@@ -105,7 +105,7 @@ slog.SetDefault(tango.NewLogger())
   - [`uploads`](examples/uploads): a document locker: `storage.Upload` reads one multipart file, the host keeps the generated key in its own model, and `storage.Serve` delivers it to its owner, on the local disk;
   - [`existing-postgres`](examples/existing-postgres): adopting a PostgreSQL database that already exists: `int4`, `naive`, `notnull`, defaults and named indexes describe it exactly, a `model.Date` field, and the baseline recorded as applied instead of run;
   - [`shop`](examples/shop): a product catalog with a `model.Decimal` price, `created` and `updated` timestamps and soft delete, with exact sums in SQL;
-  - [`cache`](examples/cache): `cache.FetchJSON` over a bounded in-process cache for a recomputable read, with a versioned prefix and a fail-open hook;
+  - [`cache`](examples/cache): `cache.FetchJSON` over a bounded in-process cache for a recomputable read, with a versioned prefix, a fail-open hook and a path that refuses `HEAD`;
   - [`reusable-greetings`](examples/reusable-greetings) and [`reusable-greetings-host`](examples/reusable-greetings-host): a reusable app with contributed migrations and static assets, and a host installing it;
   - [`board`](examples/board): the tutorial's finished application, deployable as a container.
 - **[Versioning and compatibility](docs/compatibility.md)** — what each release promises not to break, deprecations, and the [changelog](CHANGELOG.md).

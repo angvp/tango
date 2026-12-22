@@ -36,6 +36,13 @@ The route name above is `books:detail`, because `Include` namespaces names using
 
 They compose outer-to-inner: global → group → route → View. Use `docs/agents/middleware.md` for the middleware/View-wrapper distinction.
 
+## HEAD
+
+- A `GET` route answers `HEAD` too: same View, middleware, status and headers, no body. Do not register a `HEAD` route just to make `HEAD` work.
+- `ctx.Request().Method` is then `HEAD`. In a View registered for `GET` and `POST`, branch on `POST`; never treat "not `GET`" as a submission, because `csrf.Protect` passes `HEAD` without a token.
+- To refuse `HEAD` on one path, register a `HEAD` route that answers `405`; an explicit `HEAD` route always wins. Example: `examples/cache/rates.go`.
+- A View that streams must flush its headers; that is what ends it on a `HEAD`.
+
 ## Unmatched requests
 
 - A request no route answers by path (404) or by method (405) is an Unmatched request. Route and group middleware never run for it; global middleware does only under `MiddlewareScopeAll`.

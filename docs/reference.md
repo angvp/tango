@@ -225,6 +225,30 @@ Independent of `admin`/`accounts`' existing failed-login-attempt limiter, which 
 |---|---|
 | `func Encoder(opts ...Option) tango.Encoder`, `func Level(n int) Option`, `const DefaultLevel = 4` | The `br` encoding for `tango.Compress(tango.Encoders(brotli.Encoder()))`, preferred over gzip when a client accepts both equally. `Level` is 0 to 11 and panics otherwise. See [compression](guides/compression.md#options). |
 
+## `csrf` (`github.com/angvp/tango/csrf`)
+
+| Symbol | What it's for |
+|---|---|
+| `func Protect(opts ...Option) tango.Middleware`, `func Token(ctx context.Context) string`, `const FieldName = "csrf_token"`, `const HeaderName = "X-CSRF-Token"` | Protects the HTML forms a host owns. A safe request (`GET`, `HEAD`, `OPTIONS`, `TRACE`) gets a token in a cookie; any other must send the same token in the field or the header, or gets `403` before the View runs. `Token` returns it for the template, and is empty outside the middleware. |
+| `func Exempt(func(*http.Request) bool) Option`, `func OnFailure(http.Handler) Option` | Skip the check for an unsafe request that authenticates itself another way, and replace the default `403`. |
+| `func WithCookieName(string) Option`, `func WithPath(string) Option`, `func WithMaxAge(time.Duration) Option` | The cookie's name (default `tango_csrf`), path (`/`) and life (12 hours). |
+| `func WithSecret([]byte) Option`, `func WithMasterKey(tango.Secret) Option` | Sign the token, with a key of its own or with one derived from `Config.SecretKey`, so a planted cookie is refused. |
+| `func WithOriginCheck(trusted ...string) Option` | Opt-in check of `Origin` and `Sec-Fetch-Site`, before the token. `trusted` lists other origins that may post. |
+| `func Checker(r *http.Request, opts ...Option) func(string) bool` | The token check for a multipart form, as `storage.FormOptions.CheckToken`. Pass it the options given to `Protect`. |
+
+See [CSRF protection](guides/csrf.md).
+
+## `seo` (`github.com/angvp/tango/seo`)
+
+| Symbol | What it's for |
+|---|---|
+| `func Sitemap(origin string, source Source, opts ...SitemapOption) http.Handler`, `type Source func(context.Context) ([]URL, error)`, `type URL struct{ Path string; LastMod time.Time; Alternates []Alternate }`, `type Alternate struct{ Lang, Path string }` | Serves `sitemap.xml` from your function, which runs on every request. |
+| `func WithLogger(*slog.Logger) SitemapOption`, `func WithPageSize(n int) SitemapOption`, `const MaxURLsPerSitemap = 50000` | Where a failing source is logged, and how many URLs one file holds before the answer becomes a sitemap index; the default and the maximum are `MaxURLsPerSitemap`. |
+| `func Robots(origin string, opts ...RobotsOption) http.Handler`, `func Disallow(paths ...string) RobotsOption`, `func SitemapPath(string) RobotsOption` | Serves `robots.txt`. `Disallow` replaces the default paths, `/admin/` and `/accounts/`. |
+| `func JSONLD(value any, opts ...JSONLDOption) (template.HTML, error)`, `func WithNonce(string) JSONLDOption` | A `<script type="application/ld+json">` element with every string escaped, and the response's nonce for a strict policy. |
+
+See [sitemap, robots.txt and structured data](guides/seo.md).
+
 ## `mail` (`github.com/angvp/tango/mail`)
 
 | Symbol | What it's for |
