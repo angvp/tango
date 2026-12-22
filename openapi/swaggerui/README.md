@@ -1,12 +1,12 @@
 # Vendored Swagger UI
 
 `assets/` holds three files from the `swagger-ui-dist` npm package, release
-**5.17.14** (Apache-2.0; `LICENSE` and `NOTICE` are kept beside them):
+**5.36.0** (Apache-2.0; `LICENSE` and `NOTICE` are kept beside them):
 
 | file | sha256 |
 |---|---|
-| `swagger-ui-bundle.js` | `c2e4a9ef08144839ff47c14202063ecfe4e59e70a4e7154a26bd50d880c88ba1` |
-| `swagger-ui.css` | `40170f0ee859d17f92131ba707329a88a070e4f66874d11365e9a77d232f6117` |
+| `swagger-ui-bundle.js` | `b164c5a22535e40dae08c00271674a67e437ec195098c55fcedf8ffac7ac3c88` |
+| `swagger-ui.css` | `7eb9f5a125e4bc9b3f0b71869b66d1a3d7c501f972f53d44ef91c2ae6c5bda5e` |
 
 Only the bundle and the stylesheet are used; the package's `index.html`,
 standalone preset and source maps are left out.

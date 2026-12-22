@@ -3,7 +3,7 @@
 //
 //	openapi.New(openapi.Options{UI: swaggerui.New()})
 //
-// Importing it adds about 1.5 MB to the binary, which is why it is a package of
+// Importing it adds about 2 MB to the binary, which is why it is a package of
 // its own: an app that only wants the document does not import it. Nothing is
 // fetched from the network, so the page works offline. Under a strict
 // Content-Security-Policy the page needs three relaxations: 'unsafe-inline' in
@@ -24,7 +24,7 @@ import (
 var assets embed.FS
 
 // Version is the swagger-ui-dist release the assets come from.
-const Version = "5.17.14"
+const Version = "5.36.0"
 
 // UI is the Swagger UI page and its files.
 type UI struct {
