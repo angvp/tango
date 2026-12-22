@@ -320,7 +320,7 @@ var historyTemplate = cloneWithContent(`{{define "content"}}
       <p class="mt-3 text-sm text-ink-muted">{{.T "admin.history.scope" "Changes made from the admin. Changes made in other ways are not listed."}}</p>
     </div>
     {{if .Rows}}
-    <div class="table-wrap">
+    <div class="table-wrap history-table">
       <table class="table-admin table-comfortable">
         <caption class="sr-only">{{.PageTitle}}</caption>
         {{$when := .T "admin.history.when" "When"}}{{$who := .T "admin.history.who" "Who"}}{{$model := .T "admin.history.model" "Model"}}{{$row := .T "admin.history.row" "Row"}}{{$action := .T "admin.history.action" "Action"}}{{$fields := .T "admin.history.fields" "Changed"}}

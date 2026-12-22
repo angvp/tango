@@ -112,8 +112,11 @@
   .density-bar { @apply flex flex-wrap items-center gap-2 px-5 py-2 border-b border-line-subtle; }
   .cell-label { @apply hidden; }
   /* A change history cell: a kept value can be 500 characters without a space. */
-  .history-cell { overflow-wrap: anywhere; }
+  /* The least width keeps a short word such as "Created" whole. */
+  .history-cell { overflow-wrap: anywhere; min-width: 6rem; }
   @media (min-width: 768px) { .table-wrap { overflow: visible; } }
+  /* Six columns do not fit beside the sidebar on a narrow window. */
+  .history-table { overflow-x: auto; }
   .table-admin thead th { position: sticky; top: 0; z-index: 1; }
   .table-admin thead th[hidden], .table-admin tbody td[hidden] { display: none; }
   @media (max-width: 767.98px) {
