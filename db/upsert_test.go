@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -271,5 +272,74 @@ func TestUpsertRejectsNonStructAndMismatchedMeta(t *testing.T) {
 	other := counterRow{Hits: 1}
 	if err := store.Upsert(ctx, metas["sku"], &other, []string{"SKU"}); err == nil {
 		t.Fatal("Upsert accepted mismatched struct")
+	}
+}
+
+// Every caller must read the total its own increment produced.
+func TestConcurrentUpsertAddReadsItsOwnTotal(t *testing.T) {
+	store, metas, dialect := upsertStoreOn(t, &ticker{now: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)})
+	if dialect != db.Postgres {
+		t.Skip("SQLite has one writer, and MySQL reads the total with a second statement")
+	}
+	const callers = 20
+	totals := make(chan int64, callers)
+	var group sync.WaitGroup
+	for range callers {
+		group.Go(func() {
+			line := cartLine{CartID: 1, BookID: 7, Quantity: 1}
+			if err := store.Upsert(context.Background(), metas["cart"], &line, []string{"CartID", "BookID"}, db.UpsertAdd("Quantity")); err != nil {
+				t.Error(err)
+			}
+			totals <- line.Quantity
+		})
+	}
+	group.Wait()
+	close(totals)
+	seen := map[int64]bool{}
+	for total := range totals {
+		if seen[total] {
+			t.Errorf("two callers read the total %d", total)
+		}
+		seen[total] = true
+	}
+	if len(seen) != callers {
+		t.Fatalf("%d different totals, want %d", len(seen), callers)
+	}
+}
+
+type visitRow struct {
+	ID        int64 `tango:"pk"`
+	Hits      int64
+	Spent     model.Decimal `tango:"decimal=10:2"`
+	CreatedAt time.Time     `tango:"created"`
+}
+
+func TestUpsertOnThePrimaryKeyReadsBackStoredValues(t *testing.T) {
+	registry := model.NewRegistry()
+	if err := registry.Register(visitRow{}); err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, dialect := testdb.Open(t)
+	migrationtest.Apply(t, sqlDB, dialect, registry.All())
+	clock := &ticker{now: time.Date(2026, 12, 1, 10, 0, 0, 123456000, time.UTC)}
+	store := db.NewStore(sqlDB, dialect)
+	store.UseClock(clock.read)
+	meta, first := metaFor(t, registry, visitRow{}), clock.now
+	for want := int64(1); want <= 2; want++ {
+		row := visitRow{ID: 40, Hits: 1, Spent: model.MustDecimal("1.5")}
+		if err := store.Upsert(context.Background(), meta, &row, []string{"ID"}, db.UpsertAdd("Hits", "Spent")); err != nil {
+			t.Fatal(err)
+		}
+		if row.ID != 40 || row.Hits != want || !row.CreatedAt.Equal(first) || row.CreatedAt.Location() != time.UTC {
+			t.Fatalf("round %d: %+v", want, row)
+		}
+		if spent := []string{"", "1.50", "3.00"}[want]; row.Spent.String() != spent {
+			t.Fatalf("spent = %s, want %s", row.Spent, spent)
+		}
+		clock.now = clock.now.Add(time.Hour)
+	}
+	next := visitRow{Hits: 1}
+	if err := store.Create(context.Background(), meta, &next); err != nil || next.ID <= 40 {
+		t.Fatalf("the next id is %d (%v), want one past 40", next.ID, err)
 	}
 }

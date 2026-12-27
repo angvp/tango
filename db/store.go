@@ -470,7 +470,10 @@ func (s *Store) Create(ctx context.Context, meta model.ModelMeta, dest any) erro
 
 	if s.dialect.returnsInsertedKey() && primaryKeyField.Name != "" {
 		if id, ok := explicitIntegerID(primaryKeyValue); ok {
-			return s.insertWithExplicitID(ctx, meta, primaryKeyField, id, query, args)
+			return s.insertWithExplicitID(ctx, meta, primaryKeyField, id, func(tx execer) error {
+				_, err := tx.ExecContext(ctx, query, args...)
+				return err
+			})
 		}
 	}
 
@@ -501,7 +504,7 @@ const advanceSequenceSQL = `SELECT setval(seq, $3)
 FROM (SELECT pg_get_serial_sequence($1, $2)::regclass AS seq) AS s
 WHERE seq IS NOT NULL AND $3 > COALESCE(pg_sequence_last_value(seq), 0)`
 
-// insertWithExplicitID runs a PostgreSQL insert whose integer primary key
+// insertWithExplicitID runs insert, a PostgreSQL insert whose integer primary key
 // the caller supplied, then advances the column's sequence past it, so a
 // later Create without an ID cannot be handed the same value (SQLite's
 // AUTOINCREMENT already does this). The table lock, held until commit, keeps
@@ -509,13 +512,13 @@ WHERE seq IS NOT NULL AND $3 > COALESCE(pg_sequence_last_value(seq), 0)`
 // reading the sequence and setting it, so the sequence never moves
 // backwards. Only this path takes it: Creates without an ID use the
 // sequence alone and are not serialised.
-func (s *Store) insertWithExplicitID(ctx context.Context, meta model.ModelMeta, pkField model.FieldMeta, id int64, insertSQL string, args []any) error {
+func (s *Store) insertWithExplicitID(ctx context.Context, meta model.ModelMeta, pkField model.FieldMeta, id int64, insert func(tx execer) error) error {
 	return s.withTx(ctx, func(tx execer) error {
 		tableName := s.ident(meta.Name)
 		if _, err := tx.ExecContext(ctx, "LOCK TABLE "+tableName+" IN SHARE ROW EXCLUSIVE MODE"); err != nil {
 			return fmt.Errorf("tango db: lock %s for explicit-ID insert: %w", meta.Name, err)
 		}
-		if _, err := tx.ExecContext(ctx, insertSQL, args...); err != nil {
+		if err := insert(tx); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, advanceSequenceSQL, tableName, ColumnName(pkField.Name), id); err != nil {

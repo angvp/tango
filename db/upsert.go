@@ -50,7 +50,10 @@ func UpsertAdd(fields ...string) UpsertOption {
 // model with a soft-delete field.
 //
 // UpsertAdd fields are added to the stored value on conflict instead of
-// overwriting it, and dest receives the resulting values.
+// overwriting it, and dest receives the resulting values. On PostgreSQL and
+// SQLite those values, and the creation time, come from the statement itself.
+// On MySQL a second statement reads them, so outside a transaction (see InTx)
+// they may include another caller's later increment.
 func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conflict []string, opts ...UpsertOption) error {
 	var cfg upsertConfig
 	for _, opt := range opts {
@@ -92,10 +95,7 @@ func (s *Store) Upsert(ctx context.Context, meta model.ModelMeta, dest any, conf
 	if err := fillUpdateTimestamp(meta, structValue, now); err != nil {
 		return err
 	}
-	if err := s.runUpsert(ctx, meta, structValue, conflict, cfg.add, pkField, pkValue, onPK); err != nil {
-		return err
-	}
-	return s.readBackUpsert(ctx, meta, structValue, pkValue, cfg.add)
+	return s.runUpsert(ctx, meta, structValue, conflict, cfg.add, pkField, pkValue, onPK)
 }
 
 // checkUpsertTarget reports whether conflict is the primary key, or fails
@@ -174,33 +174,101 @@ func isNumericType(t reflect.Type) bool {
 	return false
 }
 
+// runUpsert runs the statement and copies into dest what the database decided:
+// a new primary key, the stored creation time and the UpsertAdd totals.
 func (s *Store) runUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, conflict, add []string, pkField model.FieldMeta, pkValue reflect.Value, onPK bool) error {
 	query, args := s.upsertSQL(meta, structValue, conflict, add, pkField, onPK)
-	if onPK {
-		if s.dialect == Postgres {
-			if id, ok := explicitIntegerID(pkValue); ok {
-				return s.insertWithExplicitID(ctx, meta, pkField, id, query, args)
-			}
-		}
-		_, err := s.conn().ExecContext(ctx, query, args...)
-		return err
-	}
 	if s.dialect == MySQL {
-		result, err := s.conn().ExecContext(ctx, query, args...)
-		if err != nil {
+		return s.runMySQLUpsert(ctx, meta, structValue, add, pkValue, onPK, query, args)
+	}
+	stored := storedByUpsert(meta, add)
+	if !onPK {
+		stored = append(stored, pkField)
+	}
+	if len(stored) > 0 {
+		names := make([]string, len(stored))
+		for i, field := range stored {
+			names[i] = s.ident(field.Name)
+		}
+		query += " RETURNING " + strings.Join(names, ", ")
+	}
+	run := func(tx execer) error {
+		if len(stored) == 0 {
+			_, err := tx.ExecContext(ctx, query, args...)
 			return err
 		}
+		return scanReturned(ctx, tx, query, args, structValue, stored)
+	}
+	if onPK && s.dialect == Postgres {
+		if id, ok := explicitIntegerID(pkValue); ok {
+			return s.insertWithExplicitID(ctx, meta, pkField, id, run)
+		}
+	}
+	return run(s.conn())
+}
+
+// storedByUpsert lists the fields whose stored value an update keeps or
+// computes, so dest cannot know it.
+func storedByUpsert(meta model.ModelMeta, add []string) []model.FieldMeta {
+	var stored []model.FieldMeta
+	for _, field := range meta.Fields {
+		if field.Created || slices.Contains(add, field.Name) {
+			stored = append(stored, field)
+		}
+	}
+	return stored
+}
+
+// scanReturned runs a statement with a RETURNING clause and scans its one row
+// into fields. It reads to the end, where a driver may report a failure.
+func scanReturned(ctx context.Context, tx execer, query string, args []any, structValue reflect.Value, fields []model.FieldMeta) error {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return errors.New("tango db: the upsert returned no row")
+	}
+	if err := scanFieldsInto(rows, structValue, fields); err != nil {
+		return err
+	}
+	for rows.Next() {
+	}
+	return rows.Err()
+}
+
+// runMySQLUpsert reads the stored values with a second statement, because
+// MySQL has no RETURNING.
+func (s *Store) runMySQLUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, add []string, pkValue reflect.Value, onPK bool, query string, args []any) error {
+	result, err := s.conn().ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if !onPK {
 		id, err := result.LastInsertId()
 		if err != nil {
 			return err
 		}
-		return setPrimaryKeyValue(pkValue, id)
+		if err := setPrimaryKeyValue(pkValue, id); err != nil {
+			return err
+		}
 	}
-	var id int64
-	if err := s.conn().QueryRowContext(ctx, query+" RETURNING "+s.ident(pkField.Name), args...).Scan(&id); err != nil {
+	fields := storedByUpsert(meta, add)
+	if len(fields) == 0 {
+		return nil
+	}
+	stored := reflect.New(structValue.Type())
+	if err := s.Get(ctx, meta, pkValue.Interface(), stored.Interface()); err != nil {
 		return err
 	}
-	return setPrimaryKeyValue(pkValue, id)
+	for _, field := range fields {
+		structValue.FieldByName(field.Name).Set(stored.Elem().FieldByName(field.Name))
+	}
+	return nil
 }
 
 // upsertSQL builds the statement. On a unique key the primary key column
@@ -251,26 +319,6 @@ func (s *Store) upsertSQL(meta model.ModelMeta, structValue reflect.Value, confl
 		targets[i] = s.ident(name)
 	}
 	return insert + " ON CONFLICT (" + strings.Join(targets, ", ") + ") DO UPDATE SET " + strings.Join(updates, ", "), args
-}
-
-// readBackUpsert copies the stored creation time and any UpsertAdd fields into
-// dest, since an update keeps Created and increments UpsertAdd columns in SQL.
-func (s *Store) readBackUpsert(ctx context.Context, meta model.ModelMeta, structValue reflect.Value, pkValue reflect.Value, add []string) error {
-	created, hasCreated := lifecycle.Created(meta)
-	if !hasCreated && len(add) == 0 {
-		return nil
-	}
-	stored := reflect.New(structValue.Type())
-	if err := s.Get(ctx, meta, pkValue.Interface(), stored.Interface()); err != nil {
-		return err
-	}
-	if hasCreated {
-		structValue.FieldByName(created.Name).Set(stored.Elem().FieldByName(created.Name))
-	}
-	for _, name := range add {
-		structValue.FieldByName(name).Set(stored.Elem().FieldByName(name))
-	}
-	return nil
 }
 
 // checkModelFields verifies that structType has every field declared in meta.
