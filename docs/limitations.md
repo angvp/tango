@@ -119,6 +119,14 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - On MySQL, a foreign key with no index of its own is served by a composite index that starts with its column. Dropping that composite, also to replace it or on rollback, fails (error 1553) until the foreign key has its own index. To avoid it, start the composite with another field. To get past it, add `index` to the foreign key field and apply that migration before the one that drops the composite: one migration that does both still fails, because composite indexes are dropped first. To roll back the migration that created the composite, create an index on the foreign key column by hand first.
 - Dropping a field that a multi-column index holds is refused in a hand-written step; the generated migration drops the index first.
 
+## Data migrations
+
+- A `migration.RunData` function runs in one transaction, which holds its locks until it ends. There are no batches and it cannot resume; change a very large table with a job or a Task.
+- On MySQL a schema statement inside the function commits by itself, with every change before it, so a later failure cannot undo them.
+- Order follows the numbers of one app. A data migration cannot depend on another app's.
+
+See [changing rows](guides/migrations.md#changing-rows).
+
 ## Irreversible migrations
 
 A migration containing `DropColumn`, `DropTable` or a widening `AlterColumnType` (including an `int4` or `naive` widening) is marked irreversible; one whose only type changes are string narrowings is reversible. `tango migrate down` on one fails explicitly with a clear error rather than attempting to restore data it has no way to recover. If you need to test a rollback path, do it in a disposable database before applying the same migration to data you care about.

@@ -11,7 +11,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 - **Typed path and query values.** A field of a `tango.JSONPath` input tagged `path:"name"` or `query:"name"` is read from the request, and the rest from the body. `ctx.BindParams` does the same in any View. A path value that does not parse answers `404`, a query parameter `400` with its name. OpenAPI and agent tools describe the same struct. See [typed path and query values](docs/guides/context-and-binding.md#typed-path-and-query-values).
 - **Checks in tags.** `check:"required,max=500"` on an input field refuses the request with `422` and every failing field. The rules are `required`, `min`, `max`, `oneof` and `email`. See [checks](docs/guides/context-and-binding.md#checks).
-- **Data migrations.** `tango makemigrations --data app.name` writes a migration for a change to rows, such as merging duplicates before a unique key. Its `migration.RunData` function and the record that it ran commit in one transaction on all three databases, so a failure changes nothing. See [changing rows](docs/guides/migrations.md#changing-rows).
+- **Data migrations.** `tango makemigrations --data app.name` writes a migration for a change to rows, such as merging duplicates before a unique key. Its `migration.RunData` function and the record that it ran commit in one transaction on all three databases, so a failure is rolled back. On MySQL a schema statement inside the function commits by itself and breaks that. A `tango` CLI older than this release refuses a project that has one. See [changing rows](docs/guides/migrations.md#changing-rows).
 - **`tango.Guard`, `tango.Bearer` and `jwt.RequireToken`** put a guard on a typed route.
 
 ### Changed
