@@ -4,7 +4,6 @@ package input
 
 import (
 	"encoding"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -21,7 +20,6 @@ const maxProblems = 100
 
 var (
 	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
-	jsonUnmarshaler = reflect.TypeFor[json.Unmarshaler]()
 )
 
 // Param is one field filled from the path or the query.
@@ -71,22 +69,35 @@ func names(fields map[string]string) string {
 var plans sync.Map // reflect.Type to *Plan
 
 // For returns the plan of a type. A type that is not a struct has no
-// parameters and is all body.
+// parameters and is all body. It is an error for a tag to sit where it would
+// do nothing, because a body could then set what the tag seems to protect.
 func For(t reflect.Type) (*Plan, error) {
 	if known, ok := plans.Load(t); ok {
 		return known.(*Plan), nil
 	}
 	plan := &Plan{HasBody: true}
-	if isPlainStruct(t) {
+	builder := &builder{nodes: map[reflect.Type]*node{}}
+	root := &node{}
+	var err error
+	switch {
+	case t.Kind() == reflect.Struct:
 		plan.HasBody = false
 		if err := plan.collect(t, nil); err != nil {
 			return nil, err
 		}
+		if err := plan.refuseSameNames(t); err != nil {
+			return nil, err
+		}
 		// Without tags the struct is all body, whatever its fields are.
 		plan.HasBody = plan.HasBody || (len(plan.Params) == 0 && t.NumField() > 0)
+		err = builder.fields(root, t, true, nil)
+	case reaches(t, isTagged):
+		return nil, fmt.Errorf("%s: only a struct's own fields can have path and query tags, so the input must be that struct", t)
+	case t.Kind() == reflect.Pointer && reaches(t, isChecked):
+		return nil, fmt.Errorf("%s: use the struct itself, not a pointer, to check its fields: a null body would skip them", t)
+	default:
+		root, err = builder.of(t)
 	}
-	builder := &builder{nodes: map[reflect.Type]*node{}}
-	root, err := builder.root(t)
 	if err != nil {
 		return nil, err
 	}
@@ -97,14 +108,44 @@ func For(t reflect.Type) (*Plan, error) {
 	return plan, nil
 }
 
-// isPlainStruct tells a struct with fields of its own from one that reads
-// itself from text or JSON, such as time.Time.
-func isPlainStruct(t reflect.Type) bool {
-	if t.Kind() != reflect.Struct {
-		return false
+// refuseSameNames refuses a body field that JSON would write into a parameter
+// field, which is cleared afterwards, so the value would be lost.
+func (p *Plan) refuseSameNames(t reflect.Type) error {
+	taken := map[string]bool{}
+	for _, param := range p.Params {
+		if param.Field.Tag.Get("json") != "-" {
+			taken[param.Field.Name] = true
+		}
 	}
-	pointer := reflect.PointerTo(t)
-	return !pointer.Implements(textUnmarshaler) && !pointer.Implements(jsonUnmarshaler)
+	var visit func(reflect.Type, map[reflect.Type]bool) error
+	visit = func(t reflect.Type, seen map[reflect.Type]bool) error {
+		t = indirect(t)
+		if seen[t] {
+			return nil
+		}
+		seen[t] = true
+		for i := range t.NumField() {
+			field := t.Field(i)
+			if isTagged(field) || !fromBody(field) {
+				continue
+			}
+			name, flat := wireName(field)
+			if flat {
+				if err := visit(field.Type, seen); err != nil {
+					return err
+				}
+			} else if taken[name] {
+				return fmt.Errorf("%s.%s: the body's %q has the Go name of a path or query field; add json:\"-\" to that one", t, field.Name, name)
+			}
+		}
+		return nil
+	}
+	return visit(t, map[reflect.Type]bool{})
+}
+
+// AnySet reports whether any path or query field of src holds a value.
+func (p *Plan) AnySet(src reflect.Value) bool {
+	return slices.ContainsFunc(p.Params, func(param Param) bool { return !src.FieldByIndex(param.index).IsZero() })
 }
 
 // ParamTag reads a field's path or query tag. ok is false when it has neither.
@@ -129,20 +170,19 @@ func (p *Plan) collect(t reflect.Type, index []int) error {
 		at := append(slices.Clone(index), i)
 		name, inPath, required, tagged := ParamTag(field)
 		if !tagged {
-			if field.Anonymous && isPlainStruct(field.Type) && !hasJSONName(field) {
+			if !fromBody(field) {
+				continue
+			}
+			if _, flat := wireName(field); flat && field.Type.Kind() == reflect.Struct {
 				if err := p.collect(field.Type, at); err != nil {
 					return err
 				}
 				continue
 			}
-			if field.Anonymous && field.Type.Kind() == reflect.Pointer && isPlainStruct(field.Type.Elem()) {
-				if embedded, err := For(field.Type.Elem()); err == nil && len(embedded.Params) > 0 {
-					return fmt.Errorf("%s.%s: embed the struct itself, not a pointer, to read path or query fields from it", t, field.Name)
-				}
+			if reaches(field.Type, isTagged) {
+				return fmt.Errorf("%s.%s: a path or query tag inside it would do nothing; only fields of the input struct, and of structs it embeds by value, can have one", t, field.Name)
 			}
-			if field.IsExported() && field.Tag.Get("json") != "-" {
-				p.HasBody = true
-			}
+			p.HasBody = p.HasBody || field.IsExported()
 			continue
 		}
 		where := t.String() + "." + field.Name
@@ -244,7 +284,7 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 		return &QueryError{Fields: problems}
 	}
 	if p.root != nil {
-		p.root.check(dst, "", failed)
+		p.root.check(dst, nil, failed)
 	}
 	if len(failed) > 0 {
 		return &CheckError{Fields: failed}

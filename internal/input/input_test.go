@@ -1,6 +1,7 @@
 package input
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"net/url"
@@ -122,7 +123,6 @@ func TestAnAbsentOrEmptyParameterIsNotChecked(t *testing.T) {
 type line struct {
 	Qty  int    `json:"quantity" check:"min=1,max=5"`
 	Note string `json:"note" check:"max=3"`
-	Skip string `query:"skip" check:"required"` // deep down, query means nothing
 }
 
 type order struct {
@@ -143,7 +143,7 @@ func validOrder() order {
 	yes := false
 	return order{
 		Email: "a@b.co", Kind: 1, Rate: 1, Units: 2, Tags: []string{"x"}, Agreed: &yes, Day: model.MustDate(2026, time.January, 1),
-		Lines: []line{{Qty: 1, Note: "ñañ", Skip: "s"}},
+		Lines: []line{{Qty: 1, Note: "ñañ"}},
 	}
 }
 
@@ -167,13 +167,13 @@ func TestBodyChecks(t *testing.T) {
 		{"no date", func(o *order) { o.Day = model.Date{} }, map[string]string{"day": "is required"}},
 		{"nested, all at once", func(o *order) {
 			o.Lines = append(o.Lines, line{Qty: 6, Note: "ñañá"})
-			o.ByName = map[string]line{"k": {Skip: "s"}}
+			o.ByName = map[string]line{"k": {}}
 			next := validOrder()
 			next.Kind = 9
 			o.Next = &next
 		}, map[string]string{
-			"lines[1].quantity": "must be at most 5", "lines[1].note": "must have at most 3 characters", "lines[1].Skip": "is required",
-			"by_name[k].quantity": "must be at least 1", "next.kind": "must be one of: 1, 2",
+			"lines[1].quantity": "must be at most 5", "lines[1].note": "must have at most 3 characters",
+			"by_name[*].quantity": "must be at least 1", "next.kind": "must be one of: 1, 2",
 		}},
 	}
 	for _, tt := range tests {
@@ -292,12 +292,156 @@ func TestWrongTagsAreRefused(t *testing.T) {
 		{struct {
 			a string `query:"a"`
 		}{}, "exported"},
-		{struct{ *paging }{}, "not a pointer"},
+		{struct{ *paging }{}, "would do nothing"},
+		{struct{ P paging }{}, "would do nothing"},
+		{struct{ P []map[string]*paging }{}, "would do nothing"},
+		{struct {
+			paging `json:"p"`
+		}{}, "would do nothing"},
+		{&paging{}, "must be that struct"},
+		{[]paging{}, "must be that struct"},
+		{&line{}, "null body"},
+		{struct{ *line }{}, "not a pointer"},
+		{struct {
+			line `check:"required"`
+		}{}, "use a pointer"},
+		{struct {
+			Status string `query:"status"`
+			body
+		}{}, "Go name of a path or query field"},
+		{struct {
+			N json.Number `check:"max=5"`
+		}{}, "json.Number"},
 	}
 	for _, tt := range tests {
 		if _, err := For(reflect.TypeOf(tt.in)); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%T: err = %v, want %q", tt.in, err, tt.want)
 		}
+	}
+}
+
+type body struct{ Status string }
+
+// ownJSON reads itself, which must not switch its tags off.
+type ownJSON struct {
+	ID   int64  `path:"id"`
+	Name string `json:"name" check:"required"`
+}
+
+func (o *ownJSON) UnmarshalJSON(data []byte) error {
+	type plain ownJSON
+	return json.Unmarshal(data, (*plain)(o))
+}
+
+type nan float64
+
+func (n *nan) UnmarshalText([]byte) error { *n = nan(math.NaN()); return nil }
+
+func TestNothingSwitchesTheTagsOff(t *testing.T) {
+	in := ownJSON{ID: 99}
+	var failed *CheckError
+	if err := apply(t, &in, map[string]string{"id": "7"}, ""); !errors.As(err, &failed) || in.ID != 7 || failed.Fields["name"] != "is required" {
+		t.Fatalf("%+v %v", in, err)
+	}
+	nested := struct {
+		Own struct {
+			time.Time
+			N int `json:"n" check:"max=5"`
+		} `json:"own"`
+	}{}
+	nested.Own.N = 6
+	if err := apply(t, &nested, nil, ""); err == nil {
+		t.Fatal("a promoted UnmarshalJSON hid a check")
+	}
+	body := struct {
+		F float64 `json:"f,string" check:"max=10"`
+	}{math.NaN()}
+	if err := apply(t, &body, nil, ""); err == nil {
+		t.Fatal("NaN passed")
+	}
+	query := struct {
+		F nan `query:"f" check:"min=0,max=10"`
+	}{}
+	if err := apply(t, &query, nil, "f=x"); err == nil {
+		t.Fatal("NaN passed from the query")
+	}
+}
+
+type total struct {
+	Total int `json:"total" check:"min=1"`
+	Other int `json:"other" check:"min=1"`
+}
+
+func TestAnOuterFieldReplacesAnEmbeddedRule(t *testing.T) {
+	in := struct {
+		total
+		Total *int `json:"total"`
+	}{}
+	var failed *CheckError
+	if err := apply(t, &in, nil, ""); !errors.As(err, &failed) || len(failed.Fields) != 1 || failed.Fields["other"] == "" {
+		t.Fatal(err)
+	}
+}
+
+type tree struct {
+	K []tree  `json:"k"`
+	T *string `json:"t" check:"max=5"`
+}
+
+type selfEmbedded struct {
+	Text string
+	*selfEmbedded
+}
+
+func TestASelfEmbeddedTypeEnds(t *testing.T) {
+	if _, err := For(reflect.TypeFor[selfEmbedded]()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The work and the answer follow the size of the body, not its square.
+func TestCheckingALargeBodyIsCheap(t *testing.T) {
+	deep := tree{}
+	long := "a text over five characters"
+	deep.T = &long
+	for range 4000 {
+		deep = tree{K: []tree{deep}}
+	}
+	keyed := struct {
+		M map[string][]line `json:"m"`
+	}{map[string][]line{strings.Repeat("k", 500_000): make([]line, 60_000)}}
+	for i := range keyed.M {
+		for j := range keyed.M[i] {
+			keyed.M[i][j].Qty = 1
+		}
+	}
+	plan, err := For(reflect.TypeOf(keyed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			if err := plan.Apply(reflect.ValueOf(&keyed).Elem(), nil, nil); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	if result.AllocedBytesPerOp() > 32<<20 {
+		t.Fatalf("a valid body cost %d bytes", result.AllocedBytesPerOp())
+	}
+	var failed *CheckError
+	if err := apply(t, &deep, nil, ""); !errors.As(err, &failed) {
+		t.Fatal(err)
+	}
+	for name := range failed.Fields {
+		if len(name) > maxPlace+3 {
+			t.Fatalf("a name of %d bytes", len(name))
+		}
+	}
+	keyed.M["<script>"] = []line{{}}
+	if err := apply(t, &keyed, nil, ""); !errors.As(err, &failed) || failed.Fields["m[*][0].quantity"] == "" {
+		t.Fatalf("%v", err)
 	}
 }
 

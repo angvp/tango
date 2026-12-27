@@ -2,6 +2,7 @@ package tango
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -119,6 +120,9 @@ func jsonView[In, Out any](fn func(*Context, In) (Out, error), settings jsonSett
 			if err := bindJSON(ctx, &in, settings.strict); err != nil {
 				return err
 			}
+		}
+		if settings.strict && plan.AnySet(reflect.ValueOf(&in).Elem()) {
+			return &Error{Status: http.StatusBadRequest, Message: invalidBodyMessage, Code: "invalid_body", Err: errors.New("the body has a member that is read from the path or the query")}
 		}
 		if err := ctx.apply(plan, reflect.ValueOf(&in).Elem()); err != nil {
 			return err

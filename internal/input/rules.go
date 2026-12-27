@@ -1,6 +1,7 @@
 package input
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -20,6 +21,8 @@ var (
 	timeType    = reflect.TypeFor[time.Time]()
 	dateType    = reflect.TypeFor[model.Date]()
 	decimalType = reflect.TypeFor[model.Decimal]()
+
+	jsonNumberType = reflect.TypeFor[json.Number]()
 )
 
 // Rules is what a field's check tag asks of its value. Min and Max are the
@@ -45,6 +48,9 @@ func FieldRules(field reflect.StructField) (*Rules, error) {
 	base := field.Type
 	for base.Kind() == reflect.Pointer {
 		base = base.Elem()
+	}
+	if itemType(base) == jsonNumberType && tag != "required" {
+		return nil, fmt.Errorf("a json.Number is text, so only the check rule \"required\" fits it; use a number type")
 	}
 	seen := map[string]bool{}
 	for _, part := range strings.Split(tag, ",") {
@@ -315,6 +321,9 @@ func (r *Rules) problem(value reflect.Value) string {
 	}
 	if r.Required && isEmpty(value) {
 		return "is required"
+	}
+	if value.CanFloat() && math.IsNaN(value.Float()) {
+		return "must be a number" // NaN is neither under nor over a bound
 	}
 	for _, check := range r.checks {
 		if problem := check(value); problem != "" {

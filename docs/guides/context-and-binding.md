@@ -152,11 +152,11 @@ type AddNote struct {
 tango.JSONPath(http.MethodPost, "/{order_id}/notes", addNote)
 ```
 
-- **The body cannot set a tagged field**, whatever its JSON says.
+- **The body cannot set a tagged field**, whatever its JSON says. With `tango.Strict()`, trying to is a `400`.
 - A struct with only tagged fields reads no body: use one for a `GET`.
 - A field is a text, a boolean, a number, or a type that reads itself from text, such as `time.Time` (RFC 3339), `model.Date` and `model.Decimal`. A pointer tells you whether the value was sent. A list takes a query parameter that is repeated; any other type takes its first value.
 - An empty query value (`?page=`) counts as one that was not sent. `query:"name,required"` refuses that.
-- Embed a struct to share fields such as a page number.
+- Embed a struct, by value, to share fields such as a page number. A `path` or `query` tag anywhere deeper would do nothing, so it is refused when the route is declared.
 
 A path value that does not parse answers `404`, because nothing has that address. Query parameters that are missing or do not parse answer `400` and are named:
 
@@ -164,7 +164,7 @@ A path value that does not parse answers `404`, because nothing has that address
 {"error": "invalid query parameters", "code": "invalid_parameter", "fields": {"page": "must be a whole number in range"}}
 ```
 
-In any other View, `ctx.BindParams(&in)` does the same with the same tags. It leaves the untagged fields alone.
+In any other View, `ctx.BindParams(&in)` does the same with the same tags. It leaves the untagged fields alone; when the same struct takes the body, call `ctx.Bind` first.
 
 ### Checks
 
@@ -181,7 +181,7 @@ A `check:"..."` tag refuses a value before the function runs. The answer is `422
 | `oneof=a b c` | a text or integer, or each one in a list, is one of these |
 | `email` | a text, or each one in a list, is one plain email address |
 
-- Separate rules with commas. Fields of structs, lists and maps inside `In` are checked too.
+- Separate rules with commas. Fields of structs, lists and maps inside `In` are checked too; a map's key is written as `[*]` in the answer.
 - **An optional body field with rules is a pointer.** Go cannot tell `0` from a number that was not sent, so a plain field is always checked, and `required` on a number or a boolean panics when the route is declared. A nil pointer passes every rule but `required`.
 - A query parameter that was not sent is not checked.
 - At most about 100 fields are listed.

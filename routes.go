@@ -36,18 +36,6 @@ func Path(method, pattern string, view View, opts ...RouteOption) Route {
 	for _, opt := range opts {
 		opt(&route)
 	}
-	for _, guard := range slices.Backward(route.guards) {
-		route.view = guard(route.view)
-	}
-	if route.bearer {
-		doc := RouteDoc{}
-		if route.doc != nil {
-			doc = *route.doc
-		}
-		doc.Bearer = true
-		route.doc = &doc
-	}
-
 	return route
 }
 
@@ -92,9 +80,26 @@ func (r Route) Pattern() string {
 	return r.pattern
 }
 
-// View returns the route's view.
+// View returns the route's view, inside its guards.
 func (r Route) View() View {
-	return r.view
+	view := r.view
+	for _, guard := range slices.Backward(r.guards) {
+		view = guard(view)
+	}
+	return view
+}
+
+// documentation is the route's RouteDoc with what its other options say.
+func (r Route) documentation() *RouteDoc {
+	if !r.bearer {
+		return r.doc
+	}
+	doc := RouteDoc{}
+	if r.doc != nil {
+		doc = *r.doc
+	}
+	doc.Bearer = true
+	return &doc
 }
 
 // Name returns the route's optional name.

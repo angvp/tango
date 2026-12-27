@@ -128,7 +128,7 @@ func (rr *RouteRegistry) Include(prefix string, routes []Route, opts ...IncludeO
 			qualifiedName: qualifiedName,
 			middleware:    append(append([]Middleware(nil), config.middleware...), route.Middleware()...),
 			prefix:        firstSegment(namespace),
-			doc:           route.doc,
+			doc:           route.documentation(),
 			compress:      route.compress,
 		})
 	}

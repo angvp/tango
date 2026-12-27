@@ -2,7 +2,10 @@ package input
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -28,18 +31,16 @@ type builder struct {
 
 // of returns the node of t, or nil when values of t hold nothing to check.
 func (b *builder) of(t reflect.Type) (*node, error) {
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
+	t = indirect(t)
 	if known, ok := b.nodes[t]; ok {
 		return known, nil
 	}
-	switch {
-	case isPlainStruct(t):
+	switch t.Kind() {
+	case reflect.Struct:
 		n := &node{}
 		b.nodes[t] = n
-		return n, b.fields(n, t, false)
-	case t.Kind() == reflect.Slice, t.Kind() == reflect.Array, t.Kind() == reflect.Map:
+		return n, b.fields(n, t, false, nil)
+	case reflect.Slice, reflect.Array, reflect.Map:
 		n := &node{}
 		b.nodes[t] = n
 		item, err := b.of(t.Elem())
@@ -53,54 +54,82 @@ func (b *builder) of(t reflect.Type) (*node, error) {
 	return nil, nil
 }
 
-// root is of for the input struct itself, whose path and query fields Apply
-// checks as it fills them. Deeper down those tags mean nothing.
-func (b *builder) root(t reflect.Type) (*node, error) {
-	if !isPlainStruct(t) {
-		return b.of(t)
+// fields adds to n the fields of t. At the root it leaves out path and query
+// fields, which Apply checks as it fills them. shadowed holds the wire names
+// of the structs around an embedded one, which JSON fills instead of its own.
+func (b *builder) fields(n *node, t reflect.Type, root bool, shadowed map[string]bool) error {
+	own := maps.Clone(shadowed)
+	if own == nil {
+		own = map[string]bool{}
 	}
-	n := &node{}
-	return n, b.fields(n, t, true)
-}
-
-func (b *builder) fields(n *node, t reflect.Type, root bool) error {
+	for i := range t.NumField() {
+		if name, flat := wireName(t.Field(i)); !flat {
+			own[name] = true
+		}
+	}
 	for i := range t.NumField() {
 		field := t.Field(i)
-		_, checked := field.Tag.Lookup("check")
-		if _, _, _, isParam := ParamTag(field); root && isParam {
+		where := t.String() + "." + field.Name
+		if _, _, _, isParam := ParamTag(field); isParam && root {
 			continue
 		}
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if !field.IsExported() && !field.Anonymous || field.Tag.Get("json") == "-" {
+		_, checked := field.Tag.Lookup("check")
+		if !fromBody(field) {
 			if checked {
-				return fmt.Errorf("%s.%s: a check on a field no request can fill", t, field.Name)
+				return fmt.Errorf("%s: a check on a field no request can fill", where)
 			}
 			continue
 		}
 		rules, err := FieldRules(field)
 		if err != nil {
-			return fmt.Errorf("%s.%s: %w", t, field.Name, err)
+			return fmt.Errorf("%s: %w", where, err)
+		}
+		name, flat := wireName(field)
+		if flat && rules != nil {
+			return fmt.Errorf("%s: a check on an embedded struct; put it on a field", where)
+		}
+		if !flat && shadowed[name] {
+			continue
 		}
 		b.found = b.found || rules != nil
-		flat := field.Anonymous && name == "" && isPlainStruct(indirect(field.Type))
 		var child *node
-		if root && flat && field.Type.Kind() == reflect.Struct {
-			child, err = b.root(field.Type)
-		} else {
+		switch {
+		case flat && field.Type.Kind() == reflect.Pointer:
+			if reaches(field.Type, isChecked) {
+				return fmt.Errorf("%s: embed the struct itself, not a pointer, to check its fields: a nil one would skip them", where)
+			}
+		case flat:
+			child = &node{}
+			err = b.fields(child, field.Type, root, own)
+		default:
 			child, err = b.of(field.Type)
 		}
 		if err != nil {
 			return err
 		}
-		if rules == nil && child == nil {
-			continue
+		if rules != nil || child != nil {
+			n.fields = append(n.fields, nodeField{index: i, name: name, rules: rules, child: child})
 		}
-		if name == "" && !flat {
-			name = field.Name
-		}
-		n.fields = append(n.fields, nodeField{index: i, name: name, rules: rules, child: child})
 	}
 	return nil
+}
+
+// fromBody reports whether JSON can fill a field.
+func fromBody(field reflect.StructField) bool {
+	return (field.IsExported() || field.Anonymous) && field.Tag.Get("json") != "-"
+}
+
+// wireName is a field's name in JSON. flat reports an embedded struct whose
+// fields JSON treats as its parent's; it has no name.
+func wireName(field reflect.StructField) (name string, flat bool) {
+	name, _, _ = strings.Cut(field.Tag.Get("json"), ",")
+	if name == "" && field.Anonymous && indirect(field.Type).Kind() == reflect.Struct {
+		return "", true
+	}
+	if name == "" {
+		name = field.Name
+	}
+	return name, false
 }
 
 func indirect(t reflect.Type) reflect.Type {
@@ -110,7 +139,80 @@ func indirect(t reflect.Type) reflect.Type {
 	return t
 }
 
-func (n *node) check(value reflect.Value, at string, problems map[string]string) {
+func isChecked(field reflect.StructField) bool {
+	_, ok := field.Tag.Lookup("check")
+	return ok
+}
+
+func isTagged(field reflect.StructField) bool {
+	_, _, _, ok := ParamTag(field)
+	return ok
+}
+
+// reaches reports whether a body value of type t can hold a field that wanted
+// accepts, at any depth.
+func reaches(t reflect.Type, wanted func(reflect.StructField) bool) bool {
+	seen := map[reflect.Type]bool{}
+	var visit func(reflect.Type) bool
+	visit = func(t reflect.Type) bool {
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch t.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			return visit(t.Elem())
+		case reflect.Struct:
+			for i := range t.NumField() {
+				if field := t.Field(i); fromBody(field) && (wanted(field) || visit(field.Type)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return visit(t)
+}
+
+// place is where a value sits in the body. Its text is made only when there
+// is a problem to report: a body may hold far more values than problems.
+type place struct {
+	parent *place
+	name   string // of a field
+	index  int    // of a list item, or -1 for a map's
+}
+
+// maxPlace bounds the text of one place; a recursive type can nest deeply.
+const maxPlace = 200
+
+// String is a path such as lines[1].quantity. A map's key is the client's own
+// text, so it is written as [*].
+func (p *place) String() string {
+	var steps []*place
+	for ; p != nil; p = p.parent {
+		steps = append(steps, p)
+	}
+	var text strings.Builder
+	for _, step := range slices.Backward(steps) {
+		switch {
+		case step.name != "":
+			if text.Len() > 0 {
+				text.WriteByte('.')
+			}
+			text.WriteString(step.name)
+		case step.index < 0:
+			text.WriteString("[*]")
+		default:
+			text.WriteString("[" + strconv.Itoa(step.index) + "]")
+		}
+		if text.Len() > maxPlace {
+			return text.String()[:maxPlace] + "..."
+		}
+	}
+	return text.String()
+}
+
+func (n *node) check(value reflect.Value, at *place, problems map[string]string) {
 	for value.Kind() == reflect.Pointer {
 		if value.IsNil() {
 			return
@@ -120,12 +222,12 @@ func (n *node) check(value reflect.Value, at string, problems map[string]string)
 	switch value.Kind() {
 	case reflect.Slice, reflect.Array:
 		for i := 0; i < value.Len() && len(problems) < maxProblems; i++ {
-			n.item.check(value.Index(i), fmt.Sprintf("%s[%d]", at, i), problems)
+			n.item.check(value.Index(i), &place{parent: at, index: i}, problems)
 		}
 		return
 	case reflect.Map:
 		for entries := value.MapRange(); entries.Next() && len(problems) < maxProblems; {
-			n.item.check(entries.Value(), fmt.Sprintf("%s[%v]", at, entries.Key()), problems)
+			n.item.check(entries.Value(), &place{parent: at, index: -1}, problems)
 		}
 		return
 	}
@@ -133,19 +235,18 @@ func (n *node) check(value reflect.Value, at string, problems map[string]string)
 		if len(problems) >= maxProblems {
 			return
 		}
-		held := value.Field(field.index)
-		name := at
+		held, here := value.Field(field.index), at
 		if field.name != "" {
-			name = strings.TrimPrefix(at+"."+field.name, ".")
+			here = &place{parent: at, name: field.name}
 		}
 		if field.rules != nil {
 			if problem := field.rules.problem(held); problem != "" {
-				problems[name] = problem
+				problems[here.String()] = problem
 				continue
 			}
 		}
 		if field.child != nil {
-			field.child.check(held, name, problems)
+			field.child.check(held, here, problems)
 		}
 	}
 }

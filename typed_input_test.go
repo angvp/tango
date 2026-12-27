@@ -142,6 +142,24 @@ func TestGuardsRunBeforeInputAndInOrder(t *testing.T) {
 	}
 }
 
+func TestAGuardAddedAfterPathStillRuns(t *testing.T) {
+	route := tango.Path("GET", "/", func(ctx *tango.Context) error { return ctx.JSON(200, "in") })
+	tango.Guard(func(tango.View) tango.View {
+		return func(*tango.Context) error { return &tango.Error{Status: 401} }
+	})(&route)
+	if status, _ := call(t, tango.URLs{route}, "GET", "/items/", ""); status != 401 {
+		t.Fatal(status)
+	}
+}
+
+func TestStrictRefusesABodyThatNamesAPathField(t *testing.T) {
+	routes := tango.URLs{tango.JSONPath("POST", "/{order_id}/notes", echoNote, tango.Strict())}
+	status, body := call(t, routes, "POST", "/items/7/notes", `{"text":"hi","OrderID":8}`)
+	if status != 400 || !strings.Contains(body, "invalid_body") {
+		t.Fatal(status, body)
+	}
+}
+
 func TestBearerIsMarkedInAnyOrder(t *testing.T) {
 	view := func(ctx *tango.Context) error { return nil }
 	doc := tango.Doc(tango.RouteDoc{Summary: "S"})

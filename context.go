@@ -67,7 +67,8 @@ func (c *Context) Query(name string) string {
 
 // BindParams fills the fields of dst, a pointer to a struct, that are tagged
 // path:"name" or query:"name", clearing them first, and checks every field
-// tagged check:"...". Other fields keep their values.
+// tagged check:"...". Other fields keep their values. For a struct that also
+// takes the body, call Bind first: Bind does not know the tags.
 //
 // A field is a text, a boolean, a number, a type that reads itself from text
 // such as time.Time, model.Date or model.Decimal, a pointer to one of these,
