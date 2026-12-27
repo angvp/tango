@@ -42,15 +42,23 @@ func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) (
 			result = failure("internal error")
 		}
 	}()
-	target, body, err := t.request(arguments)
+	target, sent, body, err := t.request(arguments)
 	if err != nil {
 		return failure("invalid arguments: " + err.Error())
 	}
 	// The router prefers /orders/all to /orders/{id}, and skips a pattern whose
 	// regular expression does not match, so an argument could otherwise pick a
 	// route nobody named as a tool.
-	if c.routes.Find(chi.NewRouteContext(), t.method, target.Path) != t.pattern {
+	found := chi.NewRouteContext()
+	if c.routes.Find(found, t.method, target.Path) != t.pattern {
 		return failure("invalid arguments: the path arguments do not name anything this tool can reach")
+	}
+	// In /{a}-{b}, a value with a "-" would be split in another place, and the
+	// route would act on values the agent did not send.
+	for _, name := range t.path {
+		if found.URLParam(name) != sent[name] {
+			return failure("invalid arguments: " + name + ": the route's path cannot carry this value beside the others")
+		}
 	}
 	outer, ok := ctx.Value(outerKey{}).(*http.Request)
 	if !ok {
@@ -101,54 +109,58 @@ func (c *caller) newRequest(ctx context.Context, outer *http.Request, t *tool, t
 	return request
 }
 
-// request turns a call's arguments into the route's URL and body.
-func (t *tool) request(arguments json.RawMessage) (*url.URL, []byte, error) {
+// request turns a call's arguments into the route's URL, with the path values
+// in it, and body.
+func (t *tool) request(arguments json.RawMessage) (*url.URL, map[string]string, []byte, error) {
 	if len(arguments) == 0 || string(arguments) == "null" {
 		arguments = json.RawMessage("{}")
 	}
 	var instance any
 	if err := json.Unmarshal(arguments, &instance); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := t.input.Validate(instance); err != nil {
-		return nil, nil, err
+		// The validator prints a null this way.
+		return nil, nil, nil, errors.New(strings.ReplaceAll(err.Error(), "<invalid reflect.Value>", "null"))
 	}
 	// Raw values, so a number reaches the route with the digits it was sent.
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &args); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	target, err := t.url(args)
+	target, sent, err := t.url(args)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if !t.hasBody {
-		return target, nil, nil
+		return target, sent, nil, nil
 	}
 	if t.bodyWhole {
-		return target, args[wholeBody], nil
+		return target, sent, args[wholeBody], nil
 	}
 	fields := map[string]json.RawMessage{}
 	for _, name := range t.body {
-		if value, sent := args[name]; sent {
+		if value, given := args[name]; given {
 			fields[name] = value
 		}
 	}
 	body, err := json.Marshal(fields)
-	return target, body, err
+	return target, sent, body, err
 }
 
-func (t *tool) url(args map[string]json.RawMessage) (*url.URL, error) {
+func (t *tool) url(args map[string]json.RawMessage) (*url.URL, map[string]string, error) {
+	sent := map[string]string{}
 	replacements := make([]string, 0, 2*len(t.path))
 	for _, name := range t.path {
 		texts, err := queryValues(args[name])
 		if err != nil || len(texts) != 1 {
-			return nil, fmt.Errorf("%s: must be one text, number or boolean", name)
+			return nil, nil, fmt.Errorf("%s: must be one text, number or boolean", name)
 		}
 		value := texts[0]
 		if value == "" || value == "." || value == ".." || strings.Contains(value, "/") {
-			return nil, fmt.Errorf("%s: %q is not a path value", name, value)
+			return nil, nil, fmt.Errorf("%s: %q is not a path value", name, value)
 		}
+		sent[name] = value
 		replacements = append(replacements, "{"+name+"}", value)
 	}
 	// One pass, so a value that looks like a placeholder is not replaced. Path
@@ -158,14 +170,14 @@ func (t *tool) url(args map[string]json.RawMessage) (*url.URL, error) {
 	for _, name := range t.query {
 		values, err := queryValues(args[name])
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			return nil, nil, fmt.Errorf("%s: %w", name, err)
 		}
 		if len(values) > 0 {
 			query[name] = values
 		}
 	}
 	target.RawQuery = query.Encode()
-	return target, nil
+	return target, sent, nil
 }
 
 // queryValues are the texts of one query argument: none when it is absent or

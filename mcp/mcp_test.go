@@ -354,3 +354,29 @@ func TestCheckNamesEveryRouteThatCannotBeATool(t *testing.T) {
 		t.Errorf("checks of a good tool = %+v", checks)
 	}
 }
+
+func TestPathValuesReachTheRouteAsSent(t *testing.T) {
+	route := tango.Path("GET", "/pairs/{a}-{b}", func(ctx *tango.Context) error {
+		return ctx.JSON(200, map[string]string{"a": ctx.Param("a"), "b": ctx.Param("b")})
+	}, tool("get_pair"))
+	session := connect(t, serveTools(t, mcp.Options{}, route), nil)
+	if result, text := call(t, session, "get_pair", map[string]any{"a": "x", "b": "y z%2F"}); result.IsError || !strings.Contains(text, `"b":"y z%2F"`) {
+		t.Fatal(text)
+	}
+	if result, text := call(t, session, "get_pair", map[string]any{"a": "x-y", "b": "z"}); !result.IsError || !strings.Contains(text, "cannot carry this value") {
+		t.Fatal(text)
+	}
+}
+
+func TestANullArgumentIsNamedAsNull(t *testing.T) {
+	session := connect(t, serveTools(t, mcp.Options{}, orderRoute()), nil)
+	for _, definition := range toolsOf(t, session) {
+		for name := range asMap(t, asMap(t, definition.InputSchema)["properties"]) {
+			result, text := call(t, session, definition.Name, map[string]any{name: nil})
+			if !result.IsError || strings.Contains(text, "reflect") || !strings.Contains(text, "null") {
+				t.Fatal(text)
+			}
+			t.Log(text)
+		}
+	}
+}
