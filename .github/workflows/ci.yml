@@ -235,6 +235,13 @@ jobs:
         run: |
           go vet ./...
           go test -count=1 ./...
+      # mcp is its own Go module, so ./... above skips it.
+      - name: go test mcp
+        if: ${{ matrix.dialect == 'sqlite' }}
+        working-directory: mcp
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
       # The room goroutine is the single owner of the realtime sequence counter;
       # -race is what keeps that ownership checked. Needs cgo (on by default on
       # ubuntu-latest). No database, so SQLite only.
