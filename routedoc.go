@@ -30,6 +30,10 @@ type RouteDoc struct {
 	Deprecated bool
 	// Hidden leaves the route out of generated documentation.
 	Hidden bool
+	// Tool names the route for AI agents, such as "get_order_status". Empty,
+	// the default, means the route is not a tool. It has no effect unless an
+	// app that serves tools is installed, and Hidden does not change it.
+	Tool string
 }
 
 // Doc attaches a RouteDoc to a Route declaration.

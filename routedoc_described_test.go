@@ -50,6 +50,36 @@ func TestDescribedListsRoutesInOrderAsCopies(t *testing.T) {
 	}
 }
 
+func TestDescribedCarriesTheToolName(t *testing.T) {
+	type order struct {
+		Status string `json:"status"`
+	}
+	registry := tango.NewRegistry()
+	app := tango.NewApp("shop", func(r *tango.Registry) error {
+		return r.Routes().Include("/orders", []tango.Route{
+			tango.Path("GET", "/", noopView, tango.Doc(tango.RouteDoc{Tool: "list_orders"})),
+			tango.JSONPath("GET", "/{id}", func(*tango.Context, struct{}) (order, error) { return order{}, nil },
+				tango.Doc(tango.RouteDoc{Tool: "get_order"})),
+			tango.JSONPath("POST", "/", func(*tango.Context, order) (order, error) { return order{}, nil }),
+		})
+	})
+	if err := registry.Register(app); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RunRegistration(); err != nil {
+		t.Fatal(err)
+	}
+	got := registry.Routes().Described()
+	for i, want := range []string{"list_orders", "get_order", ""} {
+		if got[i].Doc.Tool != want {
+			t.Errorf("%s %s Tool = %q, want %q", got[i].Method, got[i].Pattern, got[i].Doc.Tool, want)
+		}
+	}
+	if _, filled := got[1].Doc.Responses[200].(order); !filled {
+		t.Errorf("Tool stopped JSONPath from filling Responses: %+v", got[1].Doc)
+	}
+}
+
 type fakeOpenAPI struct {
 	tango.App
 	body []byte

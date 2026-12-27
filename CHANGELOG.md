@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **`tango.RouteDoc.Tool`** names a route for AI agents. The field is only carried in `RouteRegistry.Described()`; nothing in this module reads it, and the OpenAPI document does not show it.
+
 ## [0.14.0] - 2026-12-22
 
 ### Added
