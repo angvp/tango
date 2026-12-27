@@ -22,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/angvp/tango"
+	"github.com/go-chi/chi/v5"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -132,7 +133,11 @@ func (s *server) build() (http.Handler, error) {
 			s.err = fmt.Errorf("mcp: %w", err)
 			return
 		}
-		calls := &caller{router: router, headers: s.opts.ForwardHeaders, logger: s.registry.Logger()}
+		routes := chi.NewRouter()
+		for _, route := range s.registry.Routes().Described() {
+			routes.Method(route.Method, route.Pattern, http.NotFoundHandler())
+		}
+		calls := &caller{router: router, routes: routes, headers: s.opts.ForwardHeaders, logger: s.registry.Logger()}
 		protocol := sdk.NewServer(
 			&sdk.Implementation{Name: s.opts.Name, Version: s.opts.Version},
 			// Without Capabilities the SDK advertises logging, which is not served.

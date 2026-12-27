@@ -30,6 +30,7 @@ type tool struct {
 	definition *sdk.Tool
 	input      *jsonschema.Resolved
 	method     string
+	pattern    string // the route's own pattern
 	template   string // the path, with {name} placeholders
 	path       []string
 	query      []string
@@ -81,7 +82,7 @@ func newTool(route tango.DescribedRoute) (*tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	built := &tool{method: route.Method, template: template}
+	built := &tool{method: route.Method, pattern: route.Pattern, template: template}
 	input, err := built.inputSchema(op)
 	if err != nil {
 		return nil, err

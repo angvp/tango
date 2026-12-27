@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -26,14 +27,30 @@ type outerKey struct{}
 // caller runs tool calls as requests through the app's router.
 type caller struct {
 	router  http.Handler
+	routes  *chi.Mux // every route, to match a path without running anything
 	headers []string
 	logger  *slog.Logger
 }
 
-func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) *sdk.CallToolResult {
+func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) (result *sdk.CallToolResult) {
+	// A tool runs outside net/http's own goroutine, where a panic would end
+	// the process.
+	defer func() {
+		if value := recover(); value != nil {
+			c.logger.Error("mcp: a tool call panicked",
+				slog.String("tool", t.definition.Name), slog.Any("panic", value), slog.String("stack", string(debug.Stack())))
+			result = failure("internal error")
+		}
+	}()
 	target, body, err := t.request(arguments)
 	if err != nil {
 		return failure("invalid arguments: " + err.Error())
+	}
+	// The router prefers /orders/all to /orders/{id}, and skips a pattern whose
+	// regular expression does not match, so an argument could otherwise pick a
+	// route nobody named as a tool.
+	if c.routes.Find(chi.NewRouteContext(), t.method, target.Path) != t.pattern {
+		return failure("invalid arguments: the path arguments do not name anything this tool can reach")
 	}
 	outer, ok := ctx.Value(outerKey{}).(*http.Request)
 	if !ok {
@@ -48,9 +65,7 @@ func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) *
 
 	request := c.newRequest(inner, outer, t, target, body)
 	response := &recorder{header: http.Header{}, limit: maxResponse}
-	if !c.serve(response, request, t) {
-		return failure("internal error")
-	}
+	c.router.ServeHTTP(response, request)
 	return response.result(t.definition.OutputSchema != nil)
 }
 
@@ -84,19 +99,6 @@ func (c *caller) newRequest(ctx context.Context, outer *http.Request, t *tool, t
 		request.ContentLength = int64(len(body))
 	}
 	return request
-}
-
-// serve runs the route and reports whether it returned. A tool runs outside
-// net/http's own goroutine, where a panic would end the process.
-func (c *caller) serve(w http.ResponseWriter, r *http.Request, t *tool) (returned bool) {
-	defer func() {
-		if value := recover(); value != nil {
-			c.logger.Error("mcp: a tool's route panicked",
-				slog.String("tool", t.definition.Name), slog.Any("panic", value), slog.String("stack", string(debug.Stack())))
-		}
-	}()
-	c.router.ServeHTTP(w, r)
-	return true
 }
 
 // request turns a call's arguments into the route's URL and body.
@@ -137,23 +139,20 @@ func (t *tool) request(arguments json.RawMessage) (*url.URL, []byte, error) {
 }
 
 func (t *tool) url(args map[string]json.RawMessage) (*url.URL, error) {
-	path := t.template
 	replacements := make([]string, 0, 2*len(t.path))
 	for _, name := range t.path {
 		var value string
 		if err := json.Unmarshal(args[name], &value); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		if value == "" || value == "." || value == ".." {
+		if value == "" || value == "." || value == ".." || strings.Contains(value, "/") {
 			return nil, fmt.Errorf("%s: %q is not a path value", name, value)
 		}
-		replacements = append(replacements, "{"+name+"}", url.PathEscape(value))
+		replacements = append(replacements, "{"+name+"}", value)
 	}
-	// One pass, so a value that looks like a placeholder is not replaced.
-	target, err := url.ParseRequestURI(strings.NewReplacer(replacements...).Replace(path))
-	if err != nil {
-		return nil, errors.New("the path arguments do not make a valid path")
-	}
+	// One pass, so a value that looks like a placeholder is not replaced. Path
+	// is the decoded form: url.URL escapes it wherever it is written out.
+	target := &url.URL{Path: strings.NewReplacer(replacements...).Replace(t.template)}
 	query := url.Values{}
 	for _, name := range t.query {
 		values, err := queryValues(args[name])

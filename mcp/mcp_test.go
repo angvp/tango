@@ -100,22 +100,51 @@ func TestTheToolsPathIsConfigurableAndNotInTheDocument(t *testing.T) {
 func TestPathValuesStayInTheirSegment(t *testing.T) {
 	echo := func(ctx *tango.Context, _ struct{}) (string, error) { return ctx.Param("name"), nil }
 	reached := false
+	defer func() {
+		if reached {
+			t.Error("a value reached another route")
+		}
+	}()
 	server := serveTools(t, mcp.Options{},
 		tango.JSONPath("GET", "/files/{name}", echo, tool("get_file")),
 		tango.JSONPath("GET", "/files/{name}/{part}", func(*tango.Context, struct{}) (string, error) { reached = true; return "", nil }))
 	session := connect(t, server, nil)
-	for sent, want := range map[string]string{"a b": `"a b"`, "é?x=1#y": `"é?x=1#y"`, "{name}": `"{name}"`, "a%2Fb": `"a%2Fb"`} {
+	for sent, want := range map[string]string{"a b": `"a b"`, "é?x=1#y": `"é?x=1#y"`, "{name}": `"{name}"`, "a%2Fb": `"a%2Fb"`, "x, y;z": `"x, y;z"`} {
 		if result, text := call(t, session, "get_file", map[string]any{"name": sent}); result.IsError || text != want {
 			t.Errorf("%q = %v %s, want %s", sent, result.IsError, text, want)
 		}
 	}
-	if _, _ = call(t, session, "get_file", map[string]any{"name": "a/b"}); reached {
-		t.Error("a value with a slash reached another route")
-	}
-	for _, refused := range []string{"", ".", ".."} {
+	for _, refused := range []string{"", ".", "..", "a/b", "/"} {
 		if result, text := call(t, session, "get_file", map[string]any{"name": refused}); !result.IsError || !strings.Contains(text, "name") {
 			t.Errorf("%q = %v %s, want a refusal", refused, result.IsError, text)
 		}
+	}
+}
+
+// The router picks /items/all over /items/{id}: a tool must not follow it
+// there, nor to the route a failed regular expression falls through to.
+func TestAnArgumentCannotPickAnotherRoute(t *testing.T) {
+	other := 0
+	unnamed := func(*tango.Context, struct{}) (string, error) { other++; return "unnamed", nil }
+	own := func(ctx *tango.Context, _ struct{}) (string, error) { return ctx.Param("id"), nil }
+	server := serveTools(t, mcp.Options{},
+		tango.JSONPath("DELETE", "/items/{id}", own, tool("delete_item")),
+		tango.JSONPath("DELETE", "/items/all", unnamed),
+		tango.JSONPath("GET", "/numbers/{id:[0-9]+}", own, tool("get_number")),
+		tango.JSONPath("GET", "/numbers/{word}", unnamed),
+	)
+	session := connect(t, server, nil)
+	for _, tc := range []struct {
+		tool, id string
+		isError  bool
+	}{{"delete_item", "all", true}, {"delete_item", "7", false}, {"get_number", "abc", true}, {"get_number", "42", false}} {
+		result, text := call(t, session, tc.tool, map[string]any{"id": tc.id})
+		if result.IsError != tc.isError || (!tc.isError && text != `"`+tc.id+`"`) {
+			t.Errorf("%s %q = %v %s", tc.tool, tc.id, result.IsError, text)
+		}
+	}
+	if other != 0 {
+		t.Errorf("a route without a Tool ran %d times", other)
 	}
 }
 

@@ -60,7 +60,7 @@ type NewNote struct {
 }
 ```
 
-The arguments are one flat object: the path parameters, the fields of `RouteDoc.Query` and the fields of the body, with their own names. Path parameters are strings. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
+The arguments are one flat object: the path parameters, the fields of `RouteDoc.Query` and the fields of the body, with their own names. Path parameters are strings, and cannot contain `/`. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
 
 Arguments are checked against that schema before the route runs, so a missing, misspelled or wrongly typed one comes back to the agent by name. An agent must send every body field that is not a pointer or `omitempty`.
 
@@ -103,6 +103,8 @@ Without a valid token, the agent gets the route's own `401` as a tool error.
 A client is configured with a token you issue. The OAuth sign-in that MCP describes is not implemented.
 
 ## Decide what to expose
+
+A call runs the named route or nothing: with `DELETE /items/{id}` as a tool and `DELETE /items/all` not, an agent that sends `all` as the `id` is refused.
 
 Name a route as a tool only when you would let the caller's token do it unattended. An agent can be misled by the text it reads, including text your own users wrote and a tool returned.
 
