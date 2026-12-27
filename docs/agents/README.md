@@ -26,6 +26,7 @@ Read in this order:
 - `sitemap.xml`, `robots.txt`, hreflang alternates or JSON-LD: `seo.md`.
 - An operational overview at `/admin/` (database and migration status, recent request and job activity): `admin-dashboard.md`; pair with `observability.md`.
 - Publishing or exporting an OpenAPI document or Swagger UI for the routes: `openapi.md`.
+- Letting AI agents call routes as tools over MCP (experimental): `mcp.md`; pair with `jwt-auth.md` for who may call them.
 - Locale-aware text: `i18n.md`.
 - Live rooms/WebSockets: `realtime.md`; pair with `application-lifecycle.md` for graceful shutdown.
 - Work that must survive a restart and be retried, or mail that must not be lost (experimental): `tasks.md`; pair with `mail.md` for the sender.

@@ -7,7 +7,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 ### Added
 
 - **OpenAPI: a `doc:"..."` struct tag describes a field.** It becomes the `description` of a body or response field, or of a query parameter. A document whose types have no such tag is unchanged. See [how Go types become schemas](docs/guides/openapi.md#how-go-types-become-schemas).
-- **`tango.RouteDoc.Tool`** names a route for AI agents. The field is only carried in `RouteRegistry.Described()`; nothing in this module reads it, and the OpenAPI document does not show it.
+- **Routes as tools for AI agents (experimental).** The new module `github.com/angvp/tango/mcp` serves, over the Model Context Protocol, every route whose `tango.RouteDoc` sets the new field `Tool`. A tool call goes through the app's own router, so the route's middleware, authentication, validation and errors apply to it. Nothing is exposed unless a route names itself and `mcp.New` is installed, and the core gains no dependency. See the [guide](docs/guides/mcp.md) and [`examples/mcp`](examples/mcp).
 
 ## [0.14.0] - 2026-12-22
 

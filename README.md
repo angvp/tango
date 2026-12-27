@@ -66,6 +66,7 @@ curl http://localhost:8000/greetings/World/
 - **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields, staff-only pages of your own, and an optional history of who changed what (experimental). Accounts are managed with `tango admin create/resetpassword/deactivate`.
 - **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter; CSRF protection for your own forms; sitemap, `robots.txt` and JSON-LD helpers; and durable `tasks` kept in your database (experimental).
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).
+- **Tools for AI agents** (experimental): name a JSON route and an agent can call it over MCP, behind the same authentication. See [the guide](docs/guides/mcp.md).
 - **A CLI** (`tango run/check/makemigrations/openapi/migrate/newproject/newapp/tui/shell/admin`) that wraps ordinary `go build` and `go run` rather than replacing them.
 
 ## Logging in production
@@ -99,6 +100,7 @@ slog.SetDefault(tango.NewLogger())
   - [`api-with-admin`](examples/api-with-admin): a JSON API and the HTML admin over one set of models, linked by a foreign key, with a dev-only OpenAPI document and Swagger UI;
   - [`notes-starter`](examples/notes-starter): a keepable starter with generated migrations, the admin and rate limiting;
   - [`jwt-api`](examples/jwt-api): a JSON route behind stateless bearer JWTs;
+  - [`mcp`](examples/mcp): JSON routes that AI agents call as tools, one of them behind a bearer token;
   - [`realtime-chat`](examples/realtime-chat): WebSocket rooms with JWT auth, sequenced frames, graceful shutdown and mail for what a member missed through durable tasks;
   - [`accounts-mail`](examples/accounts-mail): the `accounts` app's password reset and email verification, with emails printed to the terminal;
   - [`spa-accounts`](examples/spa-accounts): the backend of a single-page app: `accounts`' JSON mode with bearer tokens, a host profile written in the registration transaction, a JSON field edited in the admin, and bounded `varchar` fields;

@@ -29,6 +29,14 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **Choosing and operating.** [Tasks or jobs](guides/tasks-or-jobs.md) says when a Task is the wrong tool, and [Tasks in production](guides/tasks-in-production.md) says what to watch.
 - **Rooms stay per process.** A chat that notifies absent members keeps who is present in memory, so the Task decides from what was read, not from presence ([multiple instances](guides/running-more-than-one-instance.md)).
 
+## Agent tools over MCP (experimental)
+
+- **Tools only.** No resources, prompts, progress, streaming, `stdio` transport or OAuth sign-in; a client is configured with a token you issue ([guide](guides/mcp.md)).
+- **A call is two requests**, `/mcp` and the route, so global middleware runs for both.
+- **Token authentication only.** Cookies are never forwarded, so a route behind a cookie session cannot be used as a tool.
+- **No approval step.** The server runs any call the route allows; asking a person first is up to the client.
+- **Results are held in memory**, up to 1 MiB each.
+
 ## Security boundaries
 
 - **`csrf.Protect` guards what you mount it on, not the whole app.** It is middleware, so a route outside the group it wraps is unprotected, and there is no switch that turns it on everywhere. Protect a group with `tango.WithMiddleware` and exempt the bearer routes by header ([guide](guides/csrf.md#protect-a-group-exempt-a-bearer-api)). `accounts` and the admin keep their own tokens and are not covered by it.

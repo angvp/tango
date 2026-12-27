@@ -68,6 +68,7 @@ Pass a zero value or a pointer to one; only its Go type is read. A `nil` respons
 | `Responses` | one response per status, `application/json` when the value is not nil |
 | `Bearer` | `security: bearerAuth` and an HTTP bearer scheme under `components/securitySchemes` |
 | `Hidden` | the route is left out |
+| `Tool` | nothing: it names the route for [AI agents](mcp.md) |
 
 ### How Go types become schemas
 

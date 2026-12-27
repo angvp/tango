@@ -310,6 +310,13 @@ See [the uploads guide](guides/uploads.md).
 | `func New(ctx, Config) (*Store, error)`, `func NewFromClient(client, Config) (*Store, error)` (a `*storage.Client` of `cloud.google.com/go/storage`), `func (*Store) Close() error` | A `storage.Store` on Google Cloud Storage. The client given to `NewFromClient` stays the host's. Not covered by the compatibility promise; see [the uploads guide](guides/uploads.md#google-cloud-storage-experimental). |
 | `type Config struct{ Bucket, Prefix, PublicURL, Endpoint, TempDir, CredentialsFile string; CredentialsJSON []byte; ChunkSize int64 }`, `DefaultChunkSize`, `func (*Store) PublicURL(key string) (string, bool)` | Configuration; `DefaultChunkSize` applies when `ChunkSize` is 0. |
 
+## `mcp` (`github.com/angvp/tango/mcp`, its own module, experimental)
+
+| Symbol | What it's for |
+|---|---|
+| `func New(Options) tango.App`, `const DefaultPath = "/mcp"` | Serves every route whose `RouteDoc` sets `Tool` as a tool for AI agents, over Streamable HTTP without sessions. A call is a request through the app's router. Adds a `tango check` that names a route that cannot be a tool. Not covered by the compatibility promise; see [the guide](guides/mcp.md). |
+| `type Options struct{ Name, Version, Instructions, Path string; Middleware []tango.Middleware; ForwardHeaders, Hosts []string }` | `Middleware` guards listing and calling. `ForwardHeaders` names headers the route receives besides `Authorization`; `Cookie` is refused at registration. `Hosts` are the host names answered to; empty accepts any, except a public name on a loopback address. |
+
 ## `storagetest` (`github.com/angvp/tango/storagetest`)
 
 | Symbol | What it's for |
