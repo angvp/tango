@@ -185,11 +185,12 @@ func m0005MergeLines(ctx context.Context, tx *sql.Tx, dialect db.Dialect) error 
 
 Then change the model and run `tango makemigrations` as usual. Its migration gets the next number, so it runs after yours.
 
-- **All or nothing.** The function and the record that the migration ran are saved in one transaction, on SQLite, PostgreSQL and MySQL. If the function returns an error or panics, nothing changed, and `tango migrate` runs it again.
+- **All or nothing.** The function and the record that the migration ran are saved in one transaction, on SQLite, PostgreSQL and MySQL. If the function returns an error or panics, the transaction is rolled back, and the next `tango migrate` runs it again. The error says so, and says when it cannot be sure.
 - **Alone.** `RunData` is the only step of its migration. One mixed with schema changes is refused before anything runs.
 - **SQL, not models.** A model describes today's table. On a new database this migration runs before later ones add their columns, so a query built from the model would fail. Placeholders are `?` on SQLite and MySQL and `$1` on PostgreSQL; `dialect` says which.
 - **Use only `tx`, and do not end it.** Do not change the schema either: on MySQL such a statement commits by itself, and what ran before it can no longer be undone.
 - **Rolling back.** The migration is irreversible as generated. Set `Reversible: true` to allow it, with `Down: []migration.Step{migration.RunData{Run: ...}}` when there is something to undo.
+- **Name.** One that ends in `_test` or in a platform, such as `_windows`, is refused: Go would leave the file out of the build.
 - **Order** follows the numbers of the app. A data migration cannot depend on another app's.
 - **Size.** One transaction holds its locks until it ends. Change a very large table in batches with a [job](background-jobs.md) or a [Task](tasks.md) instead.
 

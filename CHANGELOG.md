@@ -16,7 +16,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
-- **A `path`, `query` or `check` tag on a `JSONPath` or `JSONView` input now has a meaning.** Before, the tags did nothing there and the field came from the body. A field with both a `json` name and a `path` or `query` tag now panics when the route is declared, so the change is not silent; a field with only the `query` tag is read from the query. A `path` or `query` tag deeper in the input, where it would do nothing, is refused in the same way.
+- **A `path`, `query` or `check` tag on a `JSONPath` or `JSONView` input now has a meaning.** Before, the tags did nothing there and the field came from the body. A field with both a `json` name and a `path` or `query` tag now panics when the route is declared, so the change is not silent; a field with only the `query` tag is read from the query. A `path` or `query` tag deeper in the input, where it would do nothing, is refused in the same way, so an input struct that holds a query struct as one of its body fields must drop the tags from that copy.
 - **`Store.Upsert` reads the creation time and `UpsertAdd` totals from its own statement on PostgreSQL and SQLite.** It saves a query, and concurrent callers each get their own total. A change an `AFTER` trigger makes to those columns is no longer seen. MySQL is unchanged.
 
 ## [0.14.0] - 2026-12-22

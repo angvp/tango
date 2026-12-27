@@ -98,6 +98,10 @@ func TestMakeDataMigrationRefusals(t *testing.T) {
 		{[]string{"--data", ""}, "app.name"},
 		{[]string{"--data", "shop."}, "empty"},
 		{[]string{"--data", "shop.a/b"}, "not allowed"},
+		{[]string{"--data", "shop.backfill_test"}, "choose another name"},
+		{[]string{"--data", "shop.test"}, "choose another name"},
+		{[]string{"--data", "shop.fix_windows"}, "choose another name"},
+		{[]string{"--data", "shop.linux_arm64"}, "choose another name"},
 		{[]string{"--data", "cart.merge"}, "apps with migrations: shop"},
 		{[]string{"--data", "shop.merge", "--name", "x"}, "no other flag"},
 	} {

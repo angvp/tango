@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"go/build"
 	"io"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,26 @@ import (
 	"github.com/angvp/tango/internal/migrationsource"
 	"github.com/angvp/tango/migration"
 )
+
+// builtEverywhere reports whether Go compiles 0001_<suffix>.go in every build.
+// It asks about two platforms with nothing in common, because a file for one
+// platform is left out of at least one of them.
+func builtEverywhere(suffix string) bool {
+	if strings.HasSuffix("_"+suffix, "_test") {
+		return false
+	}
+	for _, platform := range [][2]string{{"plan9", "arm"}, {"windows", "amd64"}} {
+		files := build.Default
+		files.GOOS, files.GOARCH = platform[0], platform[1]
+		files.OpenFile = func(string) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("package migrations\n")), nil
+		}
+		if built, err := files.MatchFile("", "0001_"+suffix+".go"); err != nil || !built {
+			return false
+		}
+	}
+	return true
+}
 
 // makeDataMigration writes the file of `tango makemigrations --data app.name`.
 // It does not need the project to compile, or its models.
@@ -25,6 +46,9 @@ func makeDataMigration(dir, target string, stdout, stderr io.Writer) int {
 	suffix, err := sanitizeMigrationName(suffix)
 	if err != nil {
 		return fail(2, err)
+	}
+	if !builtEverywhere(suffix) {
+		return fail(2, fmt.Errorf("--data %q: Go builds a file whose name ends like that only in tests or on one platform; choose another name", target))
 	}
 	existing, err := migrationsource.Load(dir)
 	if err != nil {

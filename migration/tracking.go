@@ -154,12 +154,15 @@ func recordApplied(ctx context.Context, to execer, dialect db.Dialect, m Migrati
 	return nil
 }
 
-func removeRecord(ctx context.Context, from execer, dialect db.Dialect, m Migration) error {
-	_, err := from.ExecContext(ctx,
+func removeRecord(ctx context.Context, from execer, dialect db.Dialect, m Migration) (int64, error) {
+	result, err := from.ExecContext(ctx,
 		"DELETE FROM tango_migrations WHERE app = "+placeholderAt(dialect, 1)+" AND name = "+placeholderAt(dialect, 2),
 		m.App, m.Name,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func trackingInsertSQL(dialect db.Dialect) string {

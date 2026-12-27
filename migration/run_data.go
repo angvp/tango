@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/angvp/tango/db"
@@ -41,11 +42,18 @@ func hasRunData(m Migration) bool {
 	return false
 }
 
-// dataStepProblems returns one error for each migration that mixes a RunData
-// with anything else.
-func dataStepProblems(migrations []Migration) []error {
+// stepProblems returns an error for each step no migration can run, and for
+// each migration that mixes a RunData with anything else.
+func stepProblems(migrations []Migration) []error {
 	var problems []error
 	for _, m := range migrations {
+		for _, step := range append(append([]Step(nil), m.Up...), m.Down...) {
+			// A pointer to a step, or a type that embeds one, is a Step to the
+			// compiler but not to ApplyStep, which would refuse it halfway.
+			if step == nil || reflect.TypeOf(step).PkgPath() != reflect.TypeFor[RunData]().PkgPath() {
+				problems = append(problems, fmt.Errorf("tango migration: app %q: migration %q: unsupported step type %T; use a step of the migration package, not a pointer to one", m.App, m.Name, step))
+			}
+		}
 		if hasRunData(m) && (!onlyRunData(m.Up) || len(m.Up) == 0 || !onlyRunData(m.Down)) {
 			problems = append(problems, fmt.Errorf(
 				"tango migration: app %q: migration %q: a RunData step must be the only step of Up, and of Down when it has one; put schema changes in a migration of their own",
@@ -83,16 +91,14 @@ func runData(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, step RunDat
 	if err != nil {
 		return err
 	}
+	defer tx.Rollback() // for a Run that ends its goroutine, as t.Fatal does
+	committing := false
 	defer func() {
 		if value := recover(); value != nil {
 			err = fmt.Errorf("the data step panicked: %v", value)
 		}
 		if err != nil {
-			if errors.Is(tx.Rollback(), sql.ErrTxDone) && ctx.Err() == nil {
-				err = fmt.Errorf("the data step or the database ended the transaction, so changes may be saved without a tango_migrations row: %w", err)
-				return
-			}
-			err = fmt.Errorf("%w; nothing was changed", err)
+			err = fmt.Errorf("%w; %s", err, outcome(ctx, dialect, committing, tx.Rollback()))
 		}
 	}()
 	if err := step.Run(ctx, tx, dialect); err != nil {
@@ -101,7 +107,23 @@ func runData(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, step RunDat
 	if err := record(tx); err != nil {
 		return fmt.Errorf("recording it in tango_migrations: %w", err)
 	}
+	committing = true
 	return tx.Commit()
+}
+
+// outcome says what a failed data step left behind, and no more than is known.
+func outcome(ctx context.Context, dialect db.Dialect, committing bool, rollback error) string {
+	switch {
+	case committing:
+		return "the commit failed, so either all of it was saved, with its tango_migrations row, or none of it"
+	case rollback == nil && dialect == db.MySQL:
+		return "its transaction was rolled back, but if it ran a schema statement, that statement and the changes before it are saved"
+	case rollback == nil:
+		return "its transaction was rolled back"
+	case errors.Is(rollback, sql.ErrTxDone) && ctx.Err() != nil:
+		return "its transaction was rolled back, unless the data step had already committed it"
+	}
+	return "the data step or the database ended the transaction, so changes may be saved without a tango_migrations row"
 }
 
 // applyData runs m's one Up step and records m.
@@ -118,7 +140,11 @@ func applyData(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, m Migrati
 // rollBackData runs m's one Down step and removes m's record.
 func rollBackData(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, m Migration) error {
 	err := runData(ctx, sqlDB, dialect, m.Down[0].(RunData), func(tx *sql.Tx) error {
-		return removeRecord(ctx, tx, dialect, m)
+		removed, err := removeRecord(ctx, tx, dialect, m)
+		if err == nil && removed == 0 {
+			return errors.New("another process has already rolled it back")
+		}
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("migration %q: rolling back: %w", m.Name, err)

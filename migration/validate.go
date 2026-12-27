@@ -41,10 +41,10 @@ type conflictGroup struct {
 // state. Every conflict group is reported in one error, sorted by app, then
 // by number or exact name, with names sorted inside each group, so the same
 // registry always yields the same text. A migration that mixes a RunData step
-// with others is refused too. Renumbering one migration is the
+// with others, or holds a pointer to a step, is refused too. Renumbering one migration is the
 // remedy; there is no bypass.
 func Validate(migrations []Migration) error {
-	if problems := dataStepProblems(migrations); len(problems) > 0 {
+	if problems := stepProblems(migrations); len(problems) > 0 {
 		return errors.Join(problems...)
 	}
 	groups := append(exactNameGroups(migrations), numberGroups(migrations)...)

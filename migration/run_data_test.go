@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -111,7 +112,7 @@ func TestAFailedDataStepLeavesNothingAndCanRunAgain(t *testing.T) {
 				}
 				return fail()
 			}, nil))
-			if err == nil || !strings.Contains(err.Error(), "0002_merge_lines") || !strings.Contains(err.Error(), "bad row") || !strings.Contains(err.Error(), "nothing was changed") {
+			if err == nil || !strings.Contains(err.Error(), "0002_merge_lines") || !strings.Contains(err.Error(), "bad row") || !strings.Contains(err.Error(), "was rolled back") {
 				t.Fatalf("err = %v", err)
 			}
 			if sum, lines, recorded := state(t, sqlDB); sum != 3 || lines != 2 || recorded {
@@ -132,7 +133,7 @@ func TestADataStepThatCommitsIsReported(t *testing.T) {
 	err := migration.ApplyPending(context.Background(), sqlDB, dialect, cartMigrations(func(_ context.Context, tx *sql.Tx, _ db.Dialect) error {
 		return tx.Commit()
 	}, nil))
-	if err == nil || !strings.Contains(err.Error(), "ended the transaction") || strings.Contains(err.Error(), "nothing was changed") {
+	if err == nil || !strings.Contains(err.Error(), "ended the transaction") || strings.Contains(err.Error(), "was rolled back") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -198,12 +199,15 @@ func TestWrongDataMigrationsAreRefusedBeforeAnythingRuns(t *testing.T) {
 	data := migration.RunData{Run: mergeLines}
 	drop := migration.DropTable{Table: "cart_line"}
 	for name, change := range map[string]func(*migration.Migration){
-		"mixed Up":              func(m *migration.Migration) { m.Up = []migration.Step{data, drop} },
-		"two in Up":             func(m *migration.Migration) { m.Up = []migration.Step{data, data} },
-		"schema change in Down": func(m *migration.Migration) { m.Down = []migration.Step{drop} },
-		"only in Down":          func(m *migration.Migration) { m.Up, m.Down = []migration.Step{drop}, []migration.Step{data} },
-		"no function":           func(m *migration.Migration) { m.Up = []migration.Step{migration.RunData{}} },
-		"no function in Down":   func(m *migration.Migration) { m.Down = []migration.Step{migration.RunData{}} },
+		"mixed Up":                         func(m *migration.Migration) { m.Up = []migration.Step{data, drop} },
+		"two in Up":                        func(m *migration.Migration) { m.Up = []migration.Step{data, data} },
+		"schema change in Down":            func(m *migration.Migration) { m.Down = []migration.Step{drop} },
+		"only in Down":                     func(m *migration.Migration) { m.Up, m.Down = []migration.Step{drop}, []migration.Step{data} },
+		"a pointer beside a schema change": func(m *migration.Migration) { m.Up = []migration.Step{drop, &data} },
+		"a pointer in Down":                func(m *migration.Migration) { m.Down = []migration.Step{&data} },
+		"a nil step":                       func(m *migration.Migration) { m.Up = []migration.Step{nil} },
+		"no function":                      func(m *migration.Migration) { m.Up = []migration.Step{migration.RunData{}} },
+		"no function in Down":              func(m *migration.Migration) { m.Down = []migration.Step{migration.RunData{}} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			sqlDB, dialect := testdb.Open(t)
@@ -231,5 +235,75 @@ func TestReplaySeesNoSchemaChangeInADataStep(t *testing.T) {
 	}
 	if len(with.Tables["cart_line"].Columns) != len(without.Tables["cart_line"].Columns) {
 		t.Fatal("the data step changed the schema state")
+	}
+}
+
+// A step that saved its changes must not be reported as undone.
+func TestTheErrorDoesNotHideSavedChanges(t *testing.T) {
+	sqlDB, dialect := withDuplicates(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	err := migration.ApplyPending(ctx, sqlDB, dialect, cartMigrations(func(ctx context.Context, tx *sql.Tx, d db.Dialect) error {
+		defer cancel()
+		if err := mergeLines(ctx, tx, d); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}, nil))
+	if err == nil || !strings.Contains(err.Error(), "unless the data step had already committed it") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestACancelledDataStepChangesNothing(t *testing.T) {
+	sqlDB, dialect := withDuplicates(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	err := migration.ApplyPending(ctx, sqlDB, dialect, cartMigrations(func(ctx context.Context, tx *sql.Tx, d db.Dialect) error {
+		defer cancel()
+		return mergeLines(ctx, tx, d)
+	}, nil))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	if sum, lines, recorded := state(t, sqlDB); sum != 3 || lines != 2 || recorded {
+		t.Fatalf("sum=%d lines=%d recorded=%v", sum, lines, recorded)
+	}
+}
+
+// Another process may roll the migration back between our look at the record
+// and our transaction; the function removes the record itself to stand in.
+func TestADownStepIsUndoneWhenTheRecordIsGone(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, dialect := withDuplicates(t)
+	migrations := cartMigrations(mergeLines, func(ctx context.Context, tx *sql.Tx, d db.Dialect) error {
+		if err := splitLines(ctx, tx, d); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM tango_migrations WHERE name = '0002_merge_lines'")
+		return err
+	})[:2]
+	if err := migration.ApplyPending(ctx, sqlDB, dialect, migrations); err != nil {
+		t.Fatal(err)
+	}
+	if err := migration.RollbackLast(ctx, sqlDB, dialect, migrations); err == nil || !strings.Contains(err.Error(), "already rolled it back") {
+		t.Fatalf("err = %v", err)
+	}
+	if sum, _, _ := state(t, sqlDB); sum != 3 {
+		t.Fatalf("Down was saved: sum=%d", sum)
+	}
+}
+
+func TestADataStepThatEndsItsGoroutineFreesTheConnection(t *testing.T) {
+	sqlDB, dialect := withDuplicates(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = migration.ApplyPending(context.Background(), sqlDB, dialect, cartMigrations(func(context.Context, *sql.Tx, db.Dialect) error {
+			runtime.Goexit()
+			return nil
+		}, nil))
+	}()
+	<-done
+	if open := sqlDB.Stats().InUse; open != 0 {
+		t.Fatalf("%d connections still in use", open)
 	}
 }
