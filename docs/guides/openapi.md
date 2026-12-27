@@ -65,6 +65,7 @@ Pass a zero value or a pointer to one; only its Go type is read. A `nil` respons
 | `Summary`, `Description`, `Tags`, `Deprecated` | the same on the operation; `Tags` replaces the prefix tag |
 | `Body` | a required `application/json` request body (not allowed on GET, HEAD or TRACE) |
 | `Query` | a struct whose fields are query parameters, named by `query:"name"` (default: the lower-cased Go name), required with `query:"name,required"`, left out with `query:"-"` |
+| `Input` | the path, query and body of one struct, by its [tags](context-and-binding.md#typed-path-and-query-values); `Query` and `Body` win over it |
 | `Responses` | one response per status, `application/json` when the value is not nil |
 | `Bearer` | `security: bearerAuth` and an HTTP bearer scheme under `components/securitySchemes` |
 | `Hidden` | the route is left out |
@@ -84,11 +85,13 @@ type PetFilter struct {
 
 The tag is read only for the document. It does not change the model, its migrations or how a request is bound.
 
+A [`check`](context-and-binding.md#checks) tag becomes `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `enum` or the `email` format. The bounds of a `model.Decimal`, which travels as text, are added to its description. A type used for a request and a response has one schema, so its checks show in both; responses are not checked.
+
 A type picks its schema's name with a `SchemaName() string` method; otherwise the Go type name is used, qualified by its package when two types share a name.
 
 Types with no JSON form (functions, channels), maps whose keys are not strings or integers, a struct used as a query parameter, a body on GET, or a status outside 100 to 599 cannot be described. `tango check` fails and names the route.
 
-A route declared with [`tango.JSONPath`](context-and-binding.md#typed-json-routes) needs no `Body` or `Responses`: they come from its `In` and `Out` types and its success status. A `tango.Doc` on the route still wins for the members it sets.
+A route declared with [`tango.JSONPath`](context-and-binding.md#typed-json-routes) needs no `Body` or `Responses`: they come from its `In` and `Out` types and its success status. When `In` has path or query fields, they are described with their own types, and the body schema has only the others. A `tango.Doc` on the route still wins for the members it sets.
 
 ## tanGO's own endpoints
 
@@ -109,4 +112,4 @@ The project's own binary produces it (`go run . -tango-openapi`), and the output
 
 ## Limits
 
-The document describes what you tell it. A handler's real behaviour is not read from its code, so a `RouteDoc` can drift from it: keep a test that calls the route and compares (see the accounts tests for one). Only JSON bodies are described; there is no YAML, no request validation from the document, and no generated CRUD endpoints.
+The document describes what you tell it. A handler's real behaviour is not read from its code, so a `RouteDoc` can drift from it: keep a test that calls the route and compares (see the accounts tests for one). Only JSON bodies are described; there is no YAML, no request validation from the document (a [`check`](context-and-binding.md#checks) tag gives you both), and no generated CRUD endpoints.

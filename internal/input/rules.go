@@ -1,0 +1,335 @@
+package input
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"net/mail"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/angvp/tango/model"
+)
+
+var (
+	timeType    = reflect.TypeFor[time.Time]()
+	dateType    = reflect.TypeFor[model.Date]()
+	decimalType = reflect.TypeFor[model.Decimal]()
+)
+
+// Rules is what a field's check tag asks of its value. Min and Max are the
+// tag's own text, "" when absent; what they bound depends on the type: the
+// value of a number, the characters of a text, the items of a list or map.
+type Rules struct {
+	Required bool
+	Min, Max string
+	OneOf    []string
+	Email    bool
+
+	checks []func(reflect.Value) string
+}
+
+// FieldRules reads field's check tag. It is nil without one, and an error when
+// a rule is unknown or does not fit the field's type.
+func FieldRules(field reflect.StructField) (*Rules, error) {
+	tag, ok := field.Tag.Lookup("check")
+	if !ok {
+		return nil, nil
+	}
+	rules := &Rules{}
+	base := field.Type
+	for base.Kind() == reflect.Pointer {
+		base = base.Elem()
+	}
+	seen := map[string]bool{}
+	for _, part := range strings.Split(tag, ",") {
+		name, value, hasValue := strings.Cut(strings.TrimSpace(part), "=")
+		if seen[name] {
+			return nil, fmt.Errorf("check rule %q is given twice", name)
+		}
+		seen[name] = true
+		if wantsValue := name == "min" || name == "max" || name == "oneof"; hasValue != wantsValue && slices.Contains(ruleNames, name) {
+			return nil, fmt.Errorf("check rule %q: a value goes with min, max and oneof, and with no other rule", name)
+		}
+		if err := rules.add(name, value, field.Type, base); err != nil {
+			return nil, err
+		}
+	}
+	if rules.Min != "" && rules.Max != "" {
+		if order, err := compareBounds(base, rules.Min, rules.Max); err != nil || order > 0 {
+			return nil, fmt.Errorf("check: min=%s is over max=%s", rules.Min, rules.Max)
+		}
+	}
+	return rules, nil
+}
+
+var ruleNames = []string{"required", "min", "max", "oneof", "email"}
+
+func (r *Rules) add(name, value string, declared, base reflect.Type) error {
+	switch name {
+	case "required":
+		r.Required = true
+		return checkRequired(declared)
+	case "min":
+		r.Min = value
+		return r.addBound(value, base, false)
+	case "max":
+		r.Max = value
+		return r.addBound(value, base, true)
+	case "oneof":
+		return r.addOneOf(value, base)
+	case "email":
+		r.Email = true
+		if itemType(base).Kind() != reflect.String {
+			return fmt.Errorf("check rule \"email\" does not fit %s", declared)
+		}
+		r.checks = append(r.checks, eachItem(base, func(v reflect.Value) string {
+			if !isEmail(v.String()) {
+				return "must be an email address"
+			}
+			return ""
+		}))
+		return nil
+	}
+	return fmt.Errorf("unknown check rule %q; the rules are %s", name, strings.Join(ruleNames, ", "))
+}
+
+// checkRequired refuses the rule where the zero value may be a real one.
+func checkRequired(declared reflect.Type) error {
+	switch {
+	case declared.Kind() == reflect.Pointer, declared == timeType, declared == dateType:
+		return nil
+	case declared.Kind() == reflect.String, declared.Kind() == reflect.Slice, declared.Kind() == reflect.Map:
+		return nil
+	}
+	return fmt.Errorf("check rule \"required\" cannot tell a zero %s from one that was not sent; use a pointer", declared)
+}
+
+// compareBounds orders two bounds of a field of type base.
+func compareBounds(base reflect.Type, low, high string) (int, error) {
+	if base == decimalType {
+		a, errA := model.ParseDecimal(low)
+		b, errB := model.ParseDecimal(high)
+		return a.Cmp(b), errors.Join(errA, errB)
+	}
+	switch base.Kind() {
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		a, errA := strconv.ParseUint(low, 10, 64)
+		b, errB := strconv.ParseUint(high, 10, 64)
+		return compare(a, b), errors.Join(errA, errB)
+	case reflect.Float32, reflect.Float64:
+		a, errA := strconv.ParseFloat(low, 64)
+		b, errB := strconv.ParseFloat(high, 64)
+		return compare(a, b), errors.Join(errA, errB)
+	}
+	a, errA := strconv.ParseInt(low, 10, 64)
+	b, errB := strconv.ParseInt(high, 10, 64)
+	return compare(a, b), errors.Join(errA, errB)
+}
+
+func compare[T int64 | uint64 | float64](a, b T) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// addBound adds min (upper false) or max (upper true).
+func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
+	outside := func(order int) bool { return order < 0 }
+	words := "at least "
+	if upper {
+		outside = func(order int) bool { return order > 0 }
+		words = "at most "
+	}
+	misfit := fmt.Errorf("check: %q is not a bound for %s", text, base)
+
+	if base == decimalType {
+		bound, err := model.ParseDecimal(text)
+		if err != nil {
+			return misfit
+		}
+		r.checks = append(r.checks, func(v reflect.Value) string {
+			if outside(v.Interface().(model.Decimal).Cmp(bound)) {
+				return "must be " + words + text
+			}
+			return ""
+		})
+		return nil
+	}
+	switch base.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		bound, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return misfit
+		}
+		r.checks = append(r.checks, func(v reflect.Value) string {
+			if outside(compare(v.Int(), bound)) {
+				return "must be " + words + text
+			}
+			return ""
+		})
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		bound, err := strconv.ParseUint(text, 10, 64)
+		if err != nil {
+			return misfit
+		}
+		r.checks = append(r.checks, func(v reflect.Value) string {
+			if outside(compare(v.Uint(), bound)) {
+				return "must be " + words + text
+			}
+			return ""
+		})
+	case reflect.Float32, reflect.Float64:
+		bound, err := strconv.ParseFloat(text, 64)
+		if err != nil || math.IsNaN(bound) || math.IsInf(bound, 0) {
+			return misfit
+		}
+		r.checks = append(r.checks, func(v reflect.Value) string {
+			if outside(compare(v.Float(), bound)) {
+				return "must be " + words + text
+			}
+			return ""
+		})
+	case reflect.String, reflect.Slice, reflect.Map:
+		bound, err := strconv.ParseInt(text, 10, 32)
+		if err != nil || bound < 0 {
+			return misfit
+		}
+		isText := base.Kind() == reflect.String
+		message := "must have " + words + count(bound, "item")
+		if isText {
+			message = "must have " + words + count(bound, "character")
+		}
+		r.checks = append(r.checks, func(v reflect.Value) string {
+			size := 0
+			if isText {
+				size = utf8.RuneCountInString(v.String())
+			} else {
+				size = v.Len()
+			}
+			if outside(compare(int64(size), bound)) {
+				return message
+			}
+			return ""
+		})
+	default:
+		return misfit
+	}
+	return nil
+}
+
+func count(n int64, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return strconv.FormatInt(n, 10) + " " + noun
+}
+
+func (r *Rules) addOneOf(value string, base reflect.Type) error {
+	r.OneOf = strings.Fields(value)
+	if len(r.OneOf) == 0 {
+		return errors.New("check rule \"oneof\" needs values, separated by spaces")
+	}
+	item := itemType(base)
+	var text func(reflect.Value) string
+	switch item.Kind() {
+	case reflect.String:
+		text = reflect.Value.String
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		text = func(v reflect.Value) string { return strconv.FormatInt(v.Int(), 10) }
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		text = func(v reflect.Value) string { return strconv.FormatUint(v.Uint(), 10) }
+	default:
+		return fmt.Errorf("check rule \"oneof\" does not fit %s: it takes texts and integers", base)
+	}
+	if item.Kind() != reflect.String {
+		for _, choice := range r.OneOf {
+			if n, err := strconv.ParseInt(choice, 10, 64); err != nil || strconv.FormatInt(n, 10) != choice {
+				return fmt.Errorf("check rule \"oneof\": %q is not an integer", choice)
+			}
+		}
+	}
+	choices, message := r.OneOf, "must be one of: "+strings.Join(r.OneOf, ", ")
+	r.checks = append(r.checks, eachItem(base, func(v reflect.Value) string {
+		if !slices.Contains(choices, text(v)) {
+			return message
+		}
+		return ""
+	}))
+	return nil
+}
+
+// itemType is what oneof and email look at: the items of a list, or the value.
+func itemType(base reflect.Type) reflect.Type {
+	if base.Kind() == reflect.Slice {
+		return base.Elem()
+	}
+	return base
+}
+
+func eachItem(base reflect.Type, check func(reflect.Value) string) func(reflect.Value) string {
+	if base.Kind() != reflect.Slice {
+		return check
+	}
+	return func(list reflect.Value) string {
+		for i := range list.Len() {
+			if problem := check(list.Index(i)); problem != "" {
+				return problem
+			}
+		}
+		return ""
+	}
+}
+
+// isEmail accepts one plain address: no display name, quoting or spaces.
+func isEmail(text string) bool {
+	if strings.ContainsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '"' }) {
+		return false
+	}
+	address, err := mail.ParseAddress(text)
+	return err == nil && address.Address == text
+}
+
+// problem is what is wrong with a field's value, or "".
+func (r *Rules) problem(value reflect.Value) string {
+	if value.Kind() == reflect.Pointer && value.IsNil() {
+		if r.Required {
+			return "is required"
+		}
+		return ""
+	}
+	for value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			return ""
+		}
+		value = value.Elem()
+	}
+	if r.Required && isEmpty(value) {
+		return "is required"
+	}
+	for _, check := range r.checks {
+		if problem := check(value); problem != "" {
+			return problem
+		}
+	}
+	return ""
+}
+
+func isEmpty(value reflect.Value) bool {
+	switch {
+	case value.Type() == timeType, value.Type() == dateType, value.Kind() == reflect.String:
+		return value.IsZero()
+	case value.Kind() == reflect.Slice, value.Kind() == reflect.Map:
+		return value.Len() == 0
+	}
+	return false
+}

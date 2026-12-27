@@ -158,3 +158,32 @@ func requestWithHeader(value string) *http.Request {
 	request.Header.Set("Authorization", value)
 	return request
 }
+
+func TestRequireTokenGuardsATypedRoute(t *testing.T) {
+	type in struct {
+		ID int `path:"id"`
+	}
+	registry := tango.NewRegistry()
+	route := tango.JSONPath("GET", "/{id}", func(*tango.Context, in) (string, error) {
+		t.Error("the function ran without a token")
+		return "", nil
+	}, RequireToken(), tango.Doc(tango.RouteDoc{Summary: "S"}))
+	if err := registry.Routes().Include("/", tango.URLs{route}); err != nil {
+		t.Fatal(err)
+	}
+	if doc := registry.Routes().Described()[0].Doc; !doc.Bearer || doc.Summary != "S" {
+		t.Fatalf("doc = %+v", doc)
+	}
+	if err := registry.RunRegistration(); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := registry.Routes().Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/x", nil))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", response.Code)
+	}
+}

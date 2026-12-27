@@ -18,7 +18,6 @@ Set `Tool` in the route's `tango.Doc`. A route without it is never exposed.
 ```go
 tango.JSONPath("GET", "/", s.list, tango.Doc(tango.RouteDoc{
 	Summary: "List orders, newest last.",
-	Query:   OrderFilter{},
 	Tool:    "list_orders",
 })),
 tango.JSONPath("GET", "/{order_id}/", s.get, tango.Doc(tango.RouteDoc{
@@ -44,23 +43,30 @@ A tool's name is 1 to 64 letters, digits, `_` or `-`, and is unique in the appli
 
 An agent chooses a tool from its name and description, and fills the arguments from their descriptions. That text is all it knows:
 
-- `Summary` and `Description` become the tool's description. Say what the tool answers, when to use it, and what a path parameter such as `{order_id}` looks like, because a path parameter has no description of its own.
-- A `doc:"..."` tag describes a body, query or response field. Name the allowed values and the units.
+- `Summary` and `Description` become the tool's description. Say what the tool answers and when to use it.
+- A `doc:"..."` tag describes a path, query, body or response field. Name the units and what the value looks like.
+- A [`check:"..."`](context-and-binding.md#checks) tag tells the agent the limits and the allowed values, and refuses the rest.
 
 <!-- snippet: mcp-types -->
 ```go
-// OrderFilter is the query string of the list route.
+// OrderFilter is the input of the list route.
 type OrderFilter struct {
-	Status string `query:"status" doc:"Only orders in this state: packed, shipped or delivered."`
+	Status string `query:"status" doc:"Only orders in this state." check:"oneof=packed shipped delivered"`
 }
 
-// NewNote is the body of the note route.
+// OrderID is the input of the route of one order.
+type OrderID struct {
+	ID string `path:"order_id" doc:"An id from list_orders, such as A101."`
+}
+
+// NewNote is the input of the note route: the order in its path, and the body.
 type NewNote struct {
-	Text string `json:"text" doc:"What to write on the order, in one sentence."`
+	OrderID string `path:"order_id" doc:"An id from list_orders, such as A101."`
+	Text    string `json:"text" doc:"What to write on the order, in one sentence." check:"required,max=200"`
 }
 ```
 
-The arguments are one flat object: the path parameters, the fields of `RouteDoc.Query` and the fields of the body, with their own names. Path parameters are strings, and cannot contain `/`. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
+The arguments are one flat object: the path, query and body fields, with their own names. A path parameter has the type of the field that reads it, or is a string without one, and cannot contain `/`. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
 
 Arguments are checked against that schema before the route runs, so a missing, misspelled or wrongly typed one comes back to the agent by name. An agent must send every body field that is not a pointer or `omitempty`.
 
@@ -82,14 +88,11 @@ A call runs with the caller's `Authorization` header and nothing else of theirs,
 
 <!-- snippet: mcp-guard -->
 ```go
-tango.Path("POST", "/{order_id}/notes/", jwt.Require(tango.JSONView(s.addNote, tango.Strict())),
-	tango.Use(tokens.Middleware(jwt.BearerToken)),
+tango.JSONPath("POST", "/{order_id}/notes/", s.addNote, tango.Strict(),
+	tango.Use(tokens.Middleware(jwt.BearerToken)), jwt.RequireToken(),
 	tango.Doc(tango.RouteDoc{
-		Summary:   "Write a note on an order. Staff only.",
-		Body:      NewNote{},
-		Responses: map[int]any{200: Order{}},
-		Bearer:    true,
-		Tool:      "add_order_note",
+		Summary: "Write a note on an order. Staff only.",
+		Tool:    "add_order_note",
 	})),
 ```
 
@@ -109,7 +112,7 @@ A call runs the named route or nothing: with `DELETE /items/{id}` as a tool and 
 Name a route as a tool only when you would let the caller's token do it unattended. An agent can be misled by the text it reads, including text your own users wrote and a tool returned.
 
 - Start with `GET` routes.
-- For a write, check in the route what this account may do, and return an error when a value is out of range. The descriptions are advice; the route is the rule.
+- For a write, check in the route what this account may do, and refuse a value that is out of range. The descriptions are advice; the route is the rule.
 - Clients are told that a `GET` tool only reads, that `PUT` and `DELETE` can be repeated, and that `DELETE` destroys. Many ask a person before a tool that writes. These are hints, taken from the method, and enforce nothing: a `GET` that writes will mislead them.
 
 ## What a call does to your middleware

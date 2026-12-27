@@ -10,7 +10,7 @@ Canonical example: `examples/jwt-api`. Human guide: `docs/guides/jwt-auth.md`.
 - Give every key a unique `kid` and at least 32 secret bytes.
 - Set an explicit issuer, audience, and maximum TTL.
 - Attach `service.Middleware(jwt.BearerToken)` before protected routes.
-- Wrap protected views with `jwt.Require`.
+- Wrap protected views with `jwt.Require`. On `tango.JSONPath`, and any route in the OpenAPI document, pass the option `jwt.RequireToken()` instead: it also marks the route as needing a bearer token.
 - Read identity with `jwt.FromContext(ctx.Context())`; treat `Claims.Subject` as opaque.
 - Put issuance behind the host application's own credential or authorization check.
 

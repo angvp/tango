@@ -103,6 +103,9 @@ func (rr *RouteRegistry) Include(prefix string, routes []Route, opts ...IncludeO
 		if err := validatePattern(route.Pattern()); err != nil {
 			return err
 		}
+		if err := checkPathFields(route.input, route.method, joinPath(prefix, route.pattern)); err != nil {
+			return err
+		}
 
 		qualifiedName := ""
 		if name := route.Name(); name != "" {

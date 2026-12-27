@@ -48,8 +48,8 @@ func New(store *db.Store) tango.App {
 	})
 }
 
-// listFilter names the list route's query parameters for the OpenAPI
-// document. Only its type is read; the view parses the request itself.
+// listFilter is the list route's query parameters, for the View and for the
+// OpenAPI document.
 type listFilter struct {
 	AuthorID int64  `query:"author_id"`
 	Search   string `query:"q"`

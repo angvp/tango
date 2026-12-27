@@ -1,5 +1,10 @@
 package tango
 
+import (
+	"reflect"
+	"slices"
+)
+
 // URLs is a plain list of Route values.
 type URLs []Route
 
@@ -12,6 +17,9 @@ type Route struct {
 	middleware []Middleware
 	doc        *RouteDoc
 	compress   *compression
+	guards     []func(View) View
+	bearer     bool
+	input      reflect.Type // JSONPath's In, or nil
 }
 
 // RouteOption customizes a Route during construction.
@@ -28,8 +36,35 @@ func Path(method, pattern string, view View, opts ...RouteOption) Route {
 	for _, opt := range opts {
 		opt(&route)
 	}
+	for _, guard := range slices.Backward(route.guards) {
+		route.view = guard(route.view)
+	}
+	if route.bearer {
+		doc := RouteDoc{}
+		if route.doc != nil {
+			doc = *route.doc
+		}
+		doc.Bearer = true
+		route.doc = &doc
+	}
 
 	return route
+}
+
+// Guard wraps the route's View in functions that decide whether it may run,
+// such as jwt.Require. The first one is outermost. With JSONPath, a guard runs
+// before the body and the parameters are read.
+func Guard(guards ...func(View) View) RouteOption {
+	return func(route *Route) {
+		route.guards = append(route.guards, guards...)
+	}
+}
+
+// Bearer marks the route as needing an `Authorization: Bearer` token in
+// generated documentation, like RouteDoc.Bearer, wherever Doc comes in the
+// options. It checks nothing: pair it with a Guard.
+func Bearer() RouteOption {
+	return func(route *Route) { route.bearer = true }
 }
 
 // Name attaches a name to a Route declaration.

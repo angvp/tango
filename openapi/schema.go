@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/angvp/tango/internal/input"
 	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
@@ -194,9 +195,33 @@ func (s *schemas) structBody(t reflect.Type) (map[string]any, error) {
 	return body, nil
 }
 
+// bodyOf describes, inline, the fields of an input struct that come from the
+// body. It is no component: the same type elsewhere has all its fields.
+func (s *schemas) bodyOf(t reflect.Type) (map[string]any, error) {
+	properties := map[string]any{}
+	var required []string
+	if err := s.collect(t, properties, &required, true); err != nil {
+		return nil, err
+	}
+	body := map[string]any{"type": "object", "properties": properties}
+	if len(required) > 0 {
+		body["required"] = required
+	}
+	return body, nil
+}
+
 func (s *schemas) collectFields(t reflect.Type, properties map[string]any, required *[]string) error {
+	return s.collect(t, properties, required, false)
+}
+
+// collect describes the fields of t, without path and query fields when
+// bodyOnly.
+func (s *schemas) collect(t reflect.Type, properties map[string]any, required *[]string, bodyOnly bool) error {
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
+		if _, _, _, isParam := input.ParamTag(field); bodyOnly && isParam {
+			continue
+		}
 		if !field.IsExported() && !field.Anonymous {
 			continue
 		}
@@ -210,7 +235,7 @@ func (s *schemas) collectFields(t reflect.Type, properties map[string]any, requi
 				embedded = embedded.Elem()
 			}
 			if embedded.Kind() == reflect.Struct && embedded != timeType {
-				if err := s.collectFields(embedded, properties, required); err != nil {
+				if err := s.collect(embedded, properties, required, bodyOnly); err != nil {
 					return err
 				}
 				continue
@@ -227,9 +252,18 @@ func (s *schemas) collectFields(t reflect.Type, properties map[string]any, requi
 			return fmt.Errorf("%s.%s: %w", t.Name(), field.Name, err)
 		}
 		applyModelTag(schema, field)
+		mayOmit := options["omitempty"] || options["omitzero"]
+		needed := field.Type.Kind() != reflect.Pointer && !mayOmit
+		// A check tag this package cannot read belongs to someone else: a
+		// route's own input was refused before it got here.
+		if rules, err := input.FieldRules(field); err == nil && rules != nil {
+			applyRules(schema, field.Type, rules)
+			// The type may also be a response, which leaves out what it may omit.
+			needed = needed || (rules.Required && !mayOmit)
+		}
 		describeField(schema, field)
 		properties[name] = schema
-		if field.Type.Kind() != reflect.Pointer && !options["omitempty"] && !options["omitzero"] {
+		if needed {
 			*required = append(*required, name)
 		}
 	}
@@ -259,6 +293,9 @@ func jsonName(field reflect.StructField) (string, map[string]bool, bool) {
 // members next to a reference.
 func describeField(schema map[string]any, field reflect.StructField) {
 	if text := field.Tag.Get("doc"); text != "" {
+		if bounds, ok := schema["description"].(string); ok {
+			text += " " + bounds // what a check tag says of a Decimal
+		}
 		schema["description"] = text
 	}
 }

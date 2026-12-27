@@ -31,6 +31,9 @@ func (t *tool) inputSchema(op *operation) (map[string]any, error) {
 	}
 	for _, p := range op.Parameters {
 		if p.Description != "" {
+			if bounds, ok := p.Schema["description"].(string); ok {
+				p.Description += " " + bounds
+			}
 			p.Schema["description"] = p.Description
 		}
 		if err := add(p.Name, p.Schema, p.Required); err != nil {
@@ -85,6 +88,7 @@ func (op *operation) outputSchema() map[string]any {
 		return nil
 	}
 	output := op.standalone(schema)
+	dropChecks(output)
 	for _, member := range []string{"properties", "$defs"} {
 		allowNull(output[member])
 	}
@@ -136,6 +140,40 @@ func (op *operation) standalone(schema map[string]any) map[string]any {
 		out["$defs"] = defs
 	}
 	return out
+}
+
+// dropChecks removes what a check tag wrote in a response schema. The tag
+// guards what a client sends; data stored before the rule may not follow it,
+// and a client refuses a whole result that does not match its schema.
+func dropChecks(schema map[string]any) {
+	for _, keyword := range []string{
+		"minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "enum",
+	} {
+		delete(schema, keyword)
+	}
+	if schema["format"] == "email" {
+		delete(schema, "format")
+	}
+	// The members of these two are named by the application, not by JSON Schema.
+	for _, member := range []string{"properties", "$defs"} {
+		named, _ := schema[member].(map[string]any)
+		for _, value := range named {
+			if nested, ok := value.(map[string]any); ok {
+				dropChecks(nested)
+			}
+		}
+	}
+	for _, member := range []string{"items", "additionalProperties"} {
+		if nested, ok := schema[member].(map[string]any); ok {
+			dropChecks(nested)
+		}
+	}
+	choices, _ := schema["oneOf"].([]any)
+	for _, choice := range choices {
+		if nested, ok := choice.(map[string]any); ok {
+			dropChecks(nested)
+		}
+	}
 }
 
 // allowNull lets every slice, map and []byte in a response schema be null,

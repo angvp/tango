@@ -141,10 +141,11 @@ func (t *tool) request(arguments json.RawMessage) (*url.URL, []byte, error) {
 func (t *tool) url(args map[string]json.RawMessage) (*url.URL, error) {
 	replacements := make([]string, 0, 2*len(t.path))
 	for _, name := range t.path {
-		var value string
-		if err := json.Unmarshal(args[name], &value); err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+		texts, err := queryValues(args[name])
+		if err != nil || len(texts) != 1 {
+			return nil, fmt.Errorf("%s: must be one text, number or boolean", name)
 		}
+		value := texts[0]
 		if value == "" || value == "." || value == ".." || strings.Contains(value, "/") {
 			return nil, fmt.Errorf("%s: %q is not a path value", name, value)
 		}

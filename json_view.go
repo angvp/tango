@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
+
+	"github.com/angvp/tango/internal/input"
 )
 
 // JSONOption configures JSONPath and JSONView. SuccessStatus and Strict
@@ -57,6 +60,11 @@ func collectJSON(opts []JSONOption) jsonRoute {
 // JSONView is a View that binds the request body into In, calls fn and
 // writes Out as JSON. When In is struct{} the body is not read. An error from
 // fn is answered like any View error, so a status error chooses the status.
+//
+// A field of In tagged path:"name" or query:"name" is read from there, never
+// from the body, and a struct with only such fields reads no body. A
+// check:"..." tag refuses a value before fn runs. See Context.BindParams for
+// the tags and the answers. JSONView panics when In's tags are wrong.
 // It takes only SuccessStatus and Strict, and panics on a route option: put those
 // on the route, or use JSONPath.
 func JSONView[In, Out any](fn func(*Context, In) (Out, error), opts ...JSONOption) View {
@@ -70,22 +78,50 @@ func JSONView[In, Out any](fn func(*Context, In) (Out, error), opts ...JSONOptio
 // JSONPath declares a route whose View is JSONView(fn). SuccessStatus and Strict
 // configure the View; Name, Use and Doc configure the route. Unless the
 // route's RouteDoc sets them, Body is filled from In and Responses from Out
-// at the success status.
+// at the success status; when In has path or query fields, Input is filled
+// instead of Body. A path field with no placeholder in the mounted pattern
+// fails Include.
 func JSONPath[In, Out any](method, pattern string, fn func(*Context, In) (Out, error), opts ...JSONOption) Route {
 	settings := collectJSON(opts)
 	route := Path(method, pattern, jsonView(fn, settings.settings), settings.routeOpts...)
+	route.input = reflect.TypeFor[In]()
 	route.doc = fillJSONDoc[In, Out](route.doc, settings.settings.status)
 	return route
 }
 
+// checkPathFields refuses an input struct that reads a path value the mounted
+// pattern does not have.
+func checkPathFields(in reflect.Type, method, pattern string) error {
+	if in == nil {
+		return nil
+	}
+	plan, err := input.For(in)
+	if err != nil {
+		return err
+	}
+	declared := input.Placeholders(pattern)
+	for _, param := range plan.Params {
+		if param.InPath && !slices.Contains(declared, param.Name) {
+			return fmt.Errorf("tango: %s %s: %s.%s reads path value %q, which the pattern does not have", method, pattern, in, param.Field.Name, param.Name)
+		}
+	}
+	return nil
+}
+
 func jsonView[In, Out any](fn func(*Context, In) (Out, error), settings jsonSettings) View {
-	readsBody := !isEmptyStruct(reflect.TypeFor[In]())
+	plan, err := input.For(reflect.TypeFor[In]())
+	if err != nil {
+		panic("tango: JSON route: " + err.Error())
+	}
 	return func(ctx *Context) error {
 		var in In
-		if readsBody {
+		if plan.HasBody {
 			if err := bindJSON(ctx, &in, settings.strict); err != nil {
 				return err
 			}
+		}
+		if err := ctx.apply(plan, reflect.ValueOf(&in).Elem()); err != nil {
+			return err
 		}
 		out, err := fn(ctx, in)
 		if err != nil {
@@ -115,17 +151,18 @@ func bindJSON(ctx *Context, dst any, strict bool) error {
 	return err
 }
 
-func isEmptyStruct(t reflect.Type) bool {
-	return t.Kind() == reflect.Struct && t.NumField() == 0
-}
-
 func fillJSONDoc[In, Out any](doc *RouteDoc, status int) *RouteDoc {
 	filled := RouteDoc{}
 	if doc != nil {
 		filled = *doc
 	}
-	if filled.Body == nil && !isEmptyStruct(reflect.TypeFor[In]()) {
-		var in In
+	var in In
+	switch plan, _ := input.For(reflect.TypeFor[In]()); {
+	case len(plan.Params) > 0:
+		if filled.Input == nil {
+			filled.Input = in
+		}
+	case filled.Body == nil && plan.HasBody:
 		filled.Body = in
 	}
 	if filled.Responses == nil {

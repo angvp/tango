@@ -10,6 +10,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"reflect"
+
+	"github.com/angvp/tango/internal/input"
 )
 
 // ErrInvalidBody reports a malformed request body: JSON that does not parse,
@@ -59,6 +63,58 @@ func (c *Context) Param(name string) string {
 // Query returns a named URL query parameter's value, or "" if absent.
 func (c *Context) Query(name string) string {
 	return c.request.URL.Query().Get(name)
+}
+
+// BindParams fills the fields of dst, a pointer to a struct, that are tagged
+// path:"name" or query:"name", clearing them first, and checks every field
+// tagged check:"...". Other fields keep their values.
+//
+// A field is a text, a boolean, a number, a type that reads itself from text
+// such as time.Time, model.Date or model.Decimal, a pointer to one of these,
+// or, for a query parameter sent more than once, a list of them; other types
+// use its first value. A query parameter that is absent or empty leaves its
+// field zero, or nil, and is not checked, unless its tag says
+// query:"name,required".
+//
+// The checks are required, min=n, max=n, oneof=a b c and email, separated by
+// commas. min and max bound the value of a number, the characters of a text
+// or the items of a list.
+//
+// A View that returns the error unhandled is answered 404 for a path value
+// that does not parse, 400 with code "invalid_parameter" for query parameters
+// that are missing or do not parse, and 422 with code "validation_failed" for
+// failed checks. The last two name each field in the Error body's fields.
+func (c *Context) BindParams(dst any) error {
+	value := reflect.ValueOf(dst)
+	if value.Kind() != reflect.Pointer || value.IsNil() || value.Elem().Kind() != reflect.Struct {
+		return errors.New("tango: BindParams needs a non-nil pointer to a struct")
+	}
+	plan, err := input.For(value.Elem().Type())
+	if err != nil {
+		return fmt.Errorf("tango: BindParams: %w", err)
+	}
+	return c.apply(plan, value.Elem())
+}
+
+// apply runs plan on dst and turns what it refuses into status errors.
+func (c *Context) apply(plan *input.Plan, dst reflect.Value) error {
+	var query url.Values
+	if len(plan.Params) > 0 {
+		query = c.request.URL.Query()
+	}
+	err := plan.Apply(dst, c.params, query)
+	var badPath *input.PathError
+	var badQuery *input.QueryError
+	var failed *input.CheckError
+	switch {
+	case errors.As(err, &badPath):
+		return &Error{Status: http.StatusNotFound, Code: "not_found", Err: err}
+	case errors.As(err, &badQuery):
+		return &Error{Status: http.StatusBadRequest, Message: "invalid query parameters", Code: "invalid_parameter", Fields: badQuery.Fields, Err: err}
+	case errors.As(err, &failed):
+		return &Error{Status: http.StatusUnprocessableEntity, Message: "validation failed", Code: "validation_failed", Fields: failed.Fields, Err: err}
+	}
+	return err
 }
 
 // Bind decodes the request body as JSON into dst. A malformed body matches

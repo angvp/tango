@@ -6,6 +6,7 @@ Every `View` is `func(*tango.Context) error`. `Context` wraps one request/respon
 
 - **`Param(name string) string`** — a named path parameter (from the route pattern's `{name}` placeholders), or `""` if absent.
 - **`Query(name string) string`** — a named URL query parameter, or `""` if absent.
+- **`BindParams(dst any) error`** — fills a struct from the path and the query and checks it. See [typed path and query values](#typed-path-and-query-values).
 - **`Bind(dst any) error`** — decodes the request body as JSON into `dst`. A malformed body (a JSON syntax or type error, or an end-of-input error — `io.EOF` or `io.ErrUnexpectedEOF` — anywhere in the error chain, from the decoder, a custom `UnmarshalJSON`, or the body reader) returns an error matching `tango.ErrInvalidBody`; returned unhandled from a View, it is answered `400`. There is no other content-type support (form values, multipart); read `ctx.Request()` directly for that.
 
 ## Writing the response
@@ -128,13 +129,75 @@ var urls = tango.URLs{
 }
 ```
 
+- `In` can also hold [path and query values](#typed-path-and-query-values) and [checks](#checks).
 - The body is bound into `In` with `Bind`, so a malformed body answers the usual `400`. When `In` is `struct{}`, the body is not read: use it for a `GET`.
 - `Out` is written as JSON with `200`, or the status from `tango.SuccessStatus(n)` (200-299). `204` writes no body.
 - An error from the function is answered like any View error, so a [status error](#answering-with-a-status) chooses the status.
 - `tango.Strict()` refuses a body with a member `In` does not have: `400` with `{"error": "invalid request body", "code": "invalid_body"}`. Without it, unknown members are ignored, as with `Bind`.
 - Unless the route's `tango.Doc` sets them, the [OpenAPI](openapi.md) request body comes from `In` and the response from `Out` at the success status.
 
-`tango.JSONView(fn, opts...)` is the same View without the route, for wrapping, such as `jwt.Require(tango.JSONView(me))`. It takes only `SuccessStatus` and `Strict`; route options go on `Path`.
+`tango.JSONView(fn, opts...)` is the same View without the route, for wrapping or for calling yourself. It takes only `SuccessStatus` and `Strict`; route options go on `Path`.
+
+### Typed path and query values
+
+A field of `In` tagged `path:"name"` or `query:"name"` is read from there. The other fields are the body:
+
+```go
+type AddNote struct {
+	OrderID int64  `path:"order_id" check:"min=1"`
+	Notify  bool   `query:"notify" doc:"Email the customer."`
+	Text    string `json:"text" check:"required,max=500"`
+}
+
+tango.JSONPath(http.MethodPost, "/{order_id}/notes", addNote)
+```
+
+- **The body cannot set a tagged field**, whatever its JSON says.
+- A struct with only tagged fields reads no body: use one for a `GET`.
+- A field is a text, a boolean, a number, or a type that reads itself from text, such as `time.Time` (RFC 3339), `model.Date` and `model.Decimal`. A pointer tells you whether the value was sent. A list takes a query parameter that is repeated; any other type takes its first value.
+- An empty query value (`?page=`) counts as one that was not sent. `query:"name,required"` refuses that.
+- Embed a struct to share fields such as a page number.
+
+A path value that does not parse answers `404`, because nothing has that address. Query parameters that are missing or do not parse answer `400` and are named:
+
+```json
+{"error": "invalid query parameters", "code": "invalid_parameter", "fields": {"page": "must be a whole number in range"}}
+```
+
+In any other View, `ctx.BindParams(&in)` does the same with the same tags. It leaves the untagged fields alone.
+
+### Checks
+
+A `check:"..."` tag refuses a value before the function runs. The answer is `422`, with every failing field:
+
+```json
+{"error": "validation failed", "code": "validation_failed", "fields": {"lines[0].quantity": "must be at least 1", "text": "is required"}}
+```
+
+| Rule | Passes when |
+|---|---|
+| `required` | a text or list is not empty, a date is set, a pointer was sent |
+| `min=n`, `max=n` | a number is in range, a text has that many characters, a list has that many items |
+| `oneof=a b c` | a text or integer, or each one in a list, is one of these |
+| `email` | a text, or each one in a list, is one plain email address |
+
+- Separate rules with commas. Fields of structs, lists and maps inside `In` are checked too.
+- **An optional body field with rules is a pointer.** Go cannot tell `0` from a number that was not sent, so a plain field is always checked, and `required` on a number or a boolean panics when the route is declared. A nil pointer passes every rule but `required`.
+- A query parameter that was not sent is not checked.
+- At most about 100 fields are listed.
+- Messages are in English. Check patterns, rules between two fields, and anything that needs the database in the function.
+
+A wrong tag panics when the route is declared, and names the field: an unknown rule, a rule that does not fit the type, or a `json` name beside a `path` or `query` tag. A `path` tag with no placeholder in the mounted pattern fails `tango check`. `ctx.Bind` does not run checks.
+
+### Guards
+
+`tango.Guard` puts a function that wraps a View, such as `jwt.Require`, in front of a typed route. It runs before the body and the parameters are read:
+
+```go
+tango.JSONPath(http.MethodGet, "/me", me, tango.Guard(jwt.Require))
+```
+
+The first guard is outermost. `tango.Bearer()` marks the route in the OpenAPI document, and [`jwt.RequireToken()`](jwt-auth.md) is both together.
 
 ## Escape hatches
 

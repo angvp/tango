@@ -30,6 +30,7 @@ sqlite-only ./internal/cli  # mostly command parsing; its accounts-schema test a
 sqlite-only ./internal/clientip
 sqlite-only ./internal/clientip/clientiptest
 sqlite-only ./internal/i18nbridge
+sqlite-only ./internal/input
 sqlite-only ./internal/lifecycle
 sqlite-only ./internal/mailredact
 sqlite-only ./internal/migrationsource  # reads and writes generated migration files; no database

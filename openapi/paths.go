@@ -3,6 +3,8 @@ package openapi
 import (
 	"fmt"
 	"strings"
+
+	"github.com/angvp/tango/internal/input"
 )
 
 // pathParam is one placeholder of a route pattern.
@@ -21,7 +23,7 @@ func convertPattern(pattern string) (string, []pathParam, error) {
 	for i := 0; i < len(pattern); i++ {
 		switch c := pattern[i]; c {
 		case '{':
-			end := matchingBrace(pattern, i)
+			end := input.MatchingBrace(pattern, i)
 			if end < 0 {
 				return "", nil, fmt.Errorf("unbalanced placeholder in %q", pattern)
 			}
@@ -49,22 +51,4 @@ func convertPattern(pattern string) (string, []pathParam, error) {
 		}
 	}
 	return out.String(), params, nil
-}
-
-// matchingBrace returns the index of the "}" closing the "{" at open, allowing
-// nested braces in a regular expression such as {id:[0-9]{3}}.
-func matchingBrace(s string, open int) int {
-	depth := 0
-	for i := open; i < len(s); i++ {
-		switch s[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
 }

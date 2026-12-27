@@ -91,6 +91,17 @@ func Require(next tango.View) tango.View {
 	}
 }
 
+// RequireToken is Require as a route option, for a typed JSON route or any
+// other, and marks the route as needing a bearer token in generated
+// documentation. Like Require, it needs Service.Middleware to run before it.
+func RequireToken() tango.RouteOption {
+	guard, mark := tango.Guard(Require), tango.Bearer()
+	return func(route *tango.Route) {
+		guard(route)
+		mark(route)
+	}
+}
+
 func writeUnauthorized(writer http.ResponseWriter) {
 	writer.Header().Set("Content-Type", "application/json")
 	writer.WriteHeader(http.StatusUnauthorized)

@@ -44,6 +44,12 @@ Read claims inside a view with:
 claims, ok := jwt.FromContext(ctx.Context())
 ```
 
+On a [typed JSON route](context-and-binding.md#typed-json-routes), pass `jwt.RequireToken()` as an option. It is `jwt.Require`, and it marks the route as needing a bearer token in the OpenAPI document:
+
+```go
+tango.JSONPath(http.MethodGet, "/me", me, tango.Use(service.Middleware(jwt.BearerToken)), jwt.RequireToken())
+```
+
 `jwt.Require` does not verify tokens itself. Without the middleware before it, the wrapper always returns 401.
 
 ## Query-string tokens

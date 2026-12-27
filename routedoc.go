@@ -22,6 +22,10 @@ type RouteDoc struct {
 	// named by its `query:"name"` tag, or its lower-cased Go name, and is
 	// required when its tag says `query:"name,required"`.
 	Query any
+	// Input is a struct whose path, query and check tags describe the
+	// route's path values and query parameters, and whose other fields are the
+	// request body. JSONPath fills it. Query and Body, when set, win over it.
+	Input any
 	// Responses maps an HTTP status to the response body's type.
 	Responses map[int]any
 	// Bearer marks the route as needing an `Authorization: Bearer` token.

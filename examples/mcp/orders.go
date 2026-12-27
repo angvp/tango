@@ -16,14 +16,20 @@ type Order struct {
 	Notes  []string `json:"notes"`
 }
 
-// OrderFilter is the query string of the list route.
+// OrderFilter is the input of the list route.
 type OrderFilter struct {
-	Status string `query:"status" doc:"Only orders in this state: packed, shipped or delivered."`
+	Status string `query:"status" doc:"Only orders in this state." check:"oneof=packed shipped delivered"`
 }
 
-// NewNote is the body of the note route.
+// OrderID is the input of the route of one order.
+type OrderID struct {
+	ID string `path:"order_id" doc:"An id from list_orders, such as A101."`
+}
+
+// NewNote is the input of the note route: the order in its path, and the body.
 type NewNote struct {
-	Text string `json:"text" doc:"What to write on the order, in one sentence."`
+	OrderID string `path:"order_id" doc:"An id from list_orders, such as A101."`
+	Text    string `json:"text" doc:"What to write on the order, in one sentence." check:"required,max=200"`
 }
 
 // shop keeps its orders in memory; a real application uses a db.Store.
@@ -40,7 +46,6 @@ func (s *shop) routes(tokens *jwt.Service) tango.URLs {
 	return tango.URLs{
 		tango.JSONPath("GET", "/", s.list, tango.Doc(tango.RouteDoc{
 			Summary: "List orders, newest last.",
-			Query:   OrderFilter{},
 			Tool:    "list_orders",
 		})),
 		tango.JSONPath("GET", "/{order_id}/", s.get, tango.Doc(tango.RouteDoc{
@@ -48,35 +53,31 @@ func (s *shop) routes(tokens *jwt.Service) tango.URLs {
 			Tool:    "get_order",
 		})),
 		// The same guard answers a client and an agent without a token.
-		tango.Path("POST", "/{order_id}/notes/", jwt.Require(tango.JSONView(s.addNote, tango.Strict())),
-			tango.Use(tokens.Middleware(jwt.BearerToken)),
+		tango.JSONPath("POST", "/{order_id}/notes/", s.addNote, tango.Strict(),
+			tango.Use(tokens.Middleware(jwt.BearerToken)), jwt.RequireToken(),
 			tango.Doc(tango.RouteDoc{
-				Summary:   "Write a note on an order. Staff only.",
-				Body:      NewNote{},
-				Responses: map[int]any{200: Order{}},
-				Bearer:    true,
-				Tool:      "add_order_note",
+				Summary: "Write a note on an order. Staff only.",
+				Tool:    "add_order_note",
 			})),
 	}
 }
 
-func (s *shop) list(ctx *tango.Context, _ struct{}) ([]Order, error) {
+func (s *shop) list(_ *tango.Context, in OrderFilter) ([]Order, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	status := ctx.Query("status")
 	found := []Order{}
 	for _, order := range s.orders {
-		if status == "" || order.Status == status {
+		if in.Status == "" || order.Status == in.Status {
 			found = append(found, order)
 		}
 	}
 	return found, nil
 }
 
-func (s *shop) get(ctx *tango.Context, _ struct{}) (Order, error) {
+func (s *shop) get(_ *tango.Context, in OrderID) (Order, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	order, err := s.find(ctx.Param("order_id"))
+	order, err := s.find(in.ID)
 	if err != nil {
 		return Order{}, err
 	}
@@ -90,7 +91,7 @@ func (s *shop) addNote(ctx *tango.Context, in NewNote) (Order, error) {
 	claims, _ := jwt.FromContext(ctx.Context())
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	order, err := s.find(ctx.Param("order_id"))
+	order, err := s.find(in.OrderID)
 	if err != nil {
 		return Order{}, err
 	}

@@ -1,8 +1,6 @@
 package posts
 
 import (
-	"strconv"
-
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/model"
@@ -11,18 +9,18 @@ import (
 func listPosts(store *db.Store, meta model.ModelMeta) tango.View {
 	return func(ctx *tango.Context) error {
 		query := db.Query{OrderBy: []string{"-CreatedAt"}, Preload: []string{"Author"}}
-		if authorID := ctx.Query("author_id"); authorID != "" {
-			parsedID, err := strconv.ParseInt(authorID, 10, 64)
-			if err != nil {
-				return err
-			}
-			query.Where = []db.Condition{{Field: "AuthorID", Op: db.OpEq, Value: parsedID}}
+		var filter listFilter
+		if err := ctx.BindParams(&filter); err != nil {
+			return err
+		}
+		if filter.AuthorID != 0 {
+			query.Where = []db.Condition{{Field: "AuthorID", Op: db.OpEq, Value: filter.AuthorID}}
 		}
 		// ?q= searches Title/Body as one OR group (db.Query.Any), ANDed with
 		// the author_id filter above when both are present — the same
 		// Where+Any composition admin's own search uses (see admin/list.go).
-		if q := ctx.Query("q"); q != "" {
-			pattern := "%" + q + "%"
+		if filter.Search != "" {
+			pattern := "%" + filter.Search + "%"
 			query.Any = []db.Condition{
 				{Field: "Title", Op: db.OpLike, Value: pattern},
 				{Field: "Body", Op: db.OpLike, Value: pattern},

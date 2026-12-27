@@ -140,6 +140,9 @@ func newOperation(route tango.DescribedRoute, params []pathParam, usedIDs map[st
 		if p.wildcard {
 			param["description"] = "The rest of the path."
 		}
+		if err := typePathParameter(param, p, route.Doc, known); err != nil {
+			return nil, err
+		}
 		parameters = append(parameters, param)
 	}
 	if route.Doc != nil {
@@ -157,19 +160,40 @@ func newOperation(route tango.DescribedRoute, params []pathParam, usedIDs map[st
 // body and the responses.
 func describeBodies(op map[string]any, route tango.DescribedRoute, parameters *[]map[string]any, known *schemas) error {
 	doc := route.Doc
-	if doc.Query != nil {
+	plan, err := inputPlan(doc)
+	if err != nil {
+		return err
+	}
+	switch {
+	case doc.Query != nil:
 		query, err := queryParameters(doc.Query, known)
 		if err != nil {
 			return fmt.Errorf("Query: %w", err)
 		}
 		*parameters = append(*parameters, query...)
+	case plan != nil:
+		for _, param := range plan.Params {
+			if param.InPath {
+				continue
+			}
+			described, err := queryParameter(param.Name, param.Required, param.Field, param.Rules, known)
+			if err != nil {
+				return fmt.Errorf("Input.%s: %w", param.Field.Name, err)
+			}
+			*parameters = append(*parameters, described)
+		}
 	}
-	if doc.Body != nil {
+	if doc.Body != nil || (plan != nil && plan.HasBody) {
 		switch strings.ToUpper(route.Method) {
 		case http.MethodGet, http.MethodHead, http.MethodTrace:
 			return fmt.Errorf("Body: a %s request has no body", route.Method)
 		}
-		schema, err := known.of(doc.Body)
+		var schema map[string]any
+		if doc.Body != nil {
+			schema, err = known.of(doc.Body)
+		} else {
+			schema, err = known.bodyOf(inputType(doc))
+		}
 		if err != nil {
 			return fmt.Errorf("Body: %w", err)
 		}

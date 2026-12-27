@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/angvp/tango/internal/input"
 	"github.com/angvp/tango/internal/modeltype"
 )
 
@@ -47,6 +48,9 @@ func queryParameters(sample any, known *schemas) ([]map[string]any, error) {
 		}
 		param := map[string]any{
 			"name": name, "in": "query", "required": strings.Contains(","+rest+",", ",required,"), "schema": schema,
+		}
+		if rules, err := input.FieldRules(field); err == nil && rules != nil {
+			applyRules(schema, field.Type, rules)
 		}
 		describeField(param, field)
 		out = append(out, param)
