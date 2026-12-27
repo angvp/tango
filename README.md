@@ -59,10 +59,10 @@ curl http://localhost:8000/greetings/World/
 ## What you get
 
 - **Explicit lifecycle**: `Config`, `App` and `Registry`; nothing boots implicitly.
-- **Routing**: named routes with reverse lookup, built on [chi](https://github.com/go-chi/chi) internally (chi is never part of your imports), and `Context` helpers for JSON, request binding and redirects.
+- **Routing**: named routes with reverse lookup, built on [chi](https://github.com/go-chi/chi) internally (chi is never part of your imports), and `Context` helpers for JSON, request binding and redirects. A typed JSON route reads its path, query and body into [one struct](docs/guides/context-and-binding.md#typed-path-and-query-values) and checks it from tags.
 - **Models from structs**: a handful of tags (`tango:"pk"`, `tango:"unique"`, `tango:"index"`, `tango:"fk=Other"`), composite indexes declared at registration, and no schema DSL.
 - **Persistence**: `db.Store` for CRUD, queries and raw SQL on SQLite, PostgreSQL or MySQL, with foreign keys, two-layer validation and cascade delete. See [relationships and admin foreign keys](docs/guides/relationships-and-admin-foreign-keys.md).
-- **Typed Go migrations**: `tango makemigrations`, `migrate` and `migrate down`.
+- **Typed Go migrations**: `tango makemigrations`, `migrate` and `migrate down`, with [data migrations](docs/guides/migrations.md#changing-rows) for changes to rows.
 - **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields, staff-only pages of your own, and an optional history of who changed what (experimental). Accounts are managed with `tango admin create/resetpassword/deactivate`.
 - **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter; CSRF protection for your own forms; sitemap, `robots.txt` and JSON-LD helpers; and durable `tasks` kept in your database (experimental).
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).

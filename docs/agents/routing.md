@@ -12,6 +12,7 @@ Canonical example: `examples/api-with-admin/apps/posts/app.go`. Human guide: `do
 - Use `{name}` path parameters and read them with `ctx.Param("name")`.
 - For a JSON route, prefer `tango.JSONPath(method, pattern, fn, opts...)` with one input struct: `path:"id"` and `query:"page"` fields come from the request, the rest from the body. Do not parse them by hand.
 - Refuse bad values with `check:"required"`, `min=n`, `max=n`, `oneof=a b` or `email`; an optional body field with rules is a pointer. Keep rules between fields in the function. In other Views, `ctx.BindParams(&in)` reads the same tags.
+- Put `path` and `query` tags on fields of the input struct itself, or of a struct it embeds by value. Deeper, in a pointer or list input, or beside a `json` name, they make the route panic when it is declared; move the field instead of removing the tag.
 - Guard a typed route with `tango.Guard(guard)` or `jwt.RequireToken()`, not by wrapping `tango.JSONView`.
 - Give any URL that another View or template must build a `tango.Name("...")`; resolve it through `Reverser.Reverse`, never by repeating a string literal.
 

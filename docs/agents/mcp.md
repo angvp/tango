@@ -9,6 +9,7 @@ Canonical example: `examples/mcp`. Human guide: `docs/guides/mcp.md`.
 - Add the module `github.com/angvp/tango/mcp` and install `mcp.New(mcp.Options{Name, Version})` in `InstalledApps`. It serves `POST /mcp`.
 - Mark a route with `tango.Doc(tango.RouteDoc{Tool: "get_order", Summary: "..."})`. Prefer `tango.JSONPath`, which fills the body and response types. Put path, query and body in one input struct with `path`, `query` and `json` tags, and guard it with `jwt.RequireToken()` or `tango.Guard(...)`.
 - Describe path, query, body and response fields with `doc:"..."`, and give limits and allowed values with `check:"min=1,max=100"` or `check:"oneof=a b"`.
+- Give each path parameter a segment of its own. In `/{a}-{b}` a value that holds the separator may be refused.
 - Return `*tango.Error` with a `Message` that tells the agent what to do next.
 - Guard the route itself. Only `Authorization` reaches it, and context values from `Options.Middleware` do not.
 - Run `tango check`: it names every route that cannot be a tool.

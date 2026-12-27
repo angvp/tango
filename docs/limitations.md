@@ -119,6 +119,10 @@ See the [SQLite, PostgreSQL and MySQL setup guide](guides/sqlite-and-postgresql-
 - On MySQL, a foreign key with no index of its own is served by a composite index that starts with its column. Dropping that composite, also to replace it or on rollback, fails (error 1553) until the foreign key has its own index. To avoid it, start the composite with another field. To get past it, add `index` to the foreign key field and apply that migration before the one that drops the composite: one migration that does both still fails, because composite indexes are dropped first. To roll back the migration that created the composite, create an index on the foreign key column by hand first.
 - Dropping a field that a multi-column index holds is refused in a hand-written step; the generated migration drops the index first.
 
+## Upserts
+
+- On PostgreSQL and SQLite, `Store.Upsert` reads the creation time and `UpsertAdd` totals from its own statement, so it does not see what an `AFTER` trigger changes in those columns. Read the row again if you have one.
+
 ## Data migrations
 
 - A `migration.RunData` function runs in one transaction, which holds its locks until it ends. There are no batches and it cannot resume; change a very large table with a job or a Task.

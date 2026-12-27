@@ -26,7 +26,7 @@ Use the actual project workflow if it wraps these commands differently.
 - A composite index or unique tuple makes `CreateCompositeIndex`, `DropCompositeIndex` and `RenameCompositeIndex` steps. Never hand-write a `DropColumn` on a column a multi-column index holds: it is refused; drop the index first. A new unique tuple is checked against existing rows before any DDL.
 
 - Changing `notnull`, `default=` or an explicit index name makes `AlterColumnNotNull`, `AlterColumnDefault` or `RenameIndex` steps. Adding `notnull` fails at apply time if a row holds `NULL`, and a new `notnull` field on an existing table needs `default=`. See [exact-schema changes](../guides/migrations.md#exact-schema-changes).
-- To change rows, such as merging duplicates before a unique key, run `tango makemigrations --data app.name` and write the function in the file it creates. Use SQL on the given `tx` only: no models, no schema change, no commit. It is the only step of its migration and must have a lower number than the schema change that needs it. See [changing rows](../guides/migrations.md#changing-rows).
+- To change rows, such as merging duplicates before a unique key, run `tango makemigrations --data app.name` and write the function in the file it creates. Use SQL on the given `tx` only: no models, no schema change, no commit. It is the only step of its migration and must have a lower number than the schema change that needs it. The name cannot end in `_test` or in a platform such as `_windows`. See [changing rows](../guides/migrations.md#changing-rows).
 - `tango migrate down` rolls back the most recently applied migration, and refuses an irreversible one.
 
 ## Don't

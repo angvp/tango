@@ -66,7 +66,7 @@ type NewNote struct {
 }
 ```
 
-The arguments are one flat object: the path, query and body fields, with their own names. A path parameter has the type of the field that reads it, or is a string without one, and cannot contain `/`. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
+The arguments are one flat object: the path, query and body fields, with their own names. A path parameter has the type of the field that reads it, or is a string without one, and cannot contain `/`. In a path with two parameters in one segment, such as `/{a}-{b}`, a value that the route would split in another place is refused. A body that is not an object with named fields, such as a list, is the argument `body`. `tango check` fails when a name is in more than one of the three.
 
 Arguments are checked against that schema before the route runs, so a missing, misspelled or wrongly typed one comes back to the agent by name. An agent must send every body field that is not a pointer or `omitempty`.
 
