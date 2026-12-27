@@ -60,6 +60,16 @@ func RollbackLast(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, migrat
 		return fmt.Errorf("%w: %q%s", ErrIrreversibleMigration, target.Name, wideningHint(target))
 	}
 
+	if hasRunData(target) {
+		checked := []Migration{target}
+		if err := errors.Join(append(dataStepProblems(checked), checkDataFunctions(checked))...); err != nil {
+			return err
+		}
+		if len(target.Down) > 0 {
+			return rollBackData(ctx, sqlDB, dialect, target)
+		}
+	}
+
 	down := stepOrder(target, target.Down)
 	if err := preflightUnique(ctx, sqlDB, dialect, down); err != nil {
 		return fmt.Errorf("migration %q: rolling back: %w", target.Name, err)
@@ -70,10 +80,7 @@ func RollbackLast(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, migrat
 		}
 	}
 
-	if _, err := sqlDB.ExecContext(ctx,
-		"DELETE FROM tango_migrations WHERE app = "+placeholderAt(dialect, 1)+" AND name = "+placeholderAt(dialect, 2),
-		target.App, target.Name,
-	); err != nil {
+	if err := removeRecord(ctx, sqlDB, dialect, target); err != nil {
 		return fmt.Errorf("migration %q: removing tango_migrations rows: %w", target.Name, err)
 	}
 

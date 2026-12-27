@@ -242,6 +242,9 @@ func applyStepToState(state *SchemaState, step Step, app string) error {
 	case RenameCompositeIndex:
 		return applyCompositeRename(state, s)
 
+	case RunData:
+		// Rows change, the schema does not.
+
 	default:
 		return fmt.Errorf("tango migration: unknown step type %T", step)
 	}

@@ -81,6 +81,6 @@ func preflightUniqueTuple(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect
 	if groups == 1 {
 		noun = "group of rows repeats"
 	}
-	return fmt.Errorf("tango migration: table %s: cannot create a unique index on (%s): %d duplicate %s the same values%s; remove or merge those rows first, then run the migration again",
+	return fmt.Errorf("tango migration: table %s: cannot create a unique index on (%s): %d duplicate %s the same values%s; remove or merge those rows first, then run the migration again; a data migration that runs before this one does it on every database (tango makemigrations --data)",
 		table, strings.Join(columns, ", "), groups, noun, example)
 }

@@ -106,6 +106,8 @@ func printUsage(w io.Writer) {
                            Generate a migration from current model metadata;
                            --rename keeps a renamed field's or model's data,
                            and each model or field it drops needs its own --allow-drop
+  tango makemigrations --data <app.name>
+                           Write an empty migration for a change to rows, to fill in by hand
   tango openapi [-o <file>]
                            Print the app's OpenAPI document (needs openapi.New or Dev in
                            InstalledApps); -o writes it to a file
@@ -187,6 +189,7 @@ func makeMigrations(ctx context.Context, runner Runner, dir string, args []strin
 	var renames, allowDrops stringList
 	flags.Var(&renames, "rename", "keep a renamed field's or model's data: app.Model.Field=NewField or app.Model=NewModel; repeat for each")
 	flags.Var(&allowDrops, "allow-drop", "allow dropping one model (app.Model) or field (app.Model.Field) and its data; repeat for each")
+	data := flags.String("data", "", "write an empty data migration, as app.name, and generate nothing else")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -195,12 +198,18 @@ func makeMigrations(ctx context.Context, runner Runner, dir string, args []strin
 		return 2
 	}
 
-	nameProvided := false
+	nameProvided, dataProvided := false, false
 	flags.Visit(func(current *flag.Flag) {
-		if current.Name == "name" {
-			nameProvided = true
-		}
+		nameProvided = nameProvided || current.Name == "name"
+		dataProvided = dataProvided || current.Name == "data"
 	})
+	if dataProvided {
+		if flags.NFlag() > 1 {
+			fmt.Fprintln(stderr, "tango makemigrations: --data takes no other flag; generate schema changes in a run of their own")
+			return 2
+		}
+		return makeDataMigration(dir, *data, stdout, stderr)
+	}
 	var sanitizedName string
 	if nameProvided {
 		var err error
@@ -212,6 +221,10 @@ func makeMigrations(ctx context.Context, runner Runner, dir string, args []strin
 	}
 
 	warnOldLibrary(dir, stderr)
+	if err := migrationsource.RepairReferences(dir); err != nil {
+		fmt.Fprintf(stderr, "tango makemigrations: %v\n", err)
+		return 1
+	}
 	models, err := dumpModels(ctx, runner, dir, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "tango makemigrations: %v\n", err)

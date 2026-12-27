@@ -18,6 +18,8 @@ const v2Suffix = "V2"
 // instead of dropping the precision and scale.
 const decimalSuffix = "Decimal"
 
+const runDataKind = "RunData"
+
 type encodedMigration struct {
 	App        string        `json:"app"`
 	Name       string        `json:"name"`
@@ -181,6 +183,10 @@ func encodeStep(step migration.Step) (encodedStep, error) {
 		return encodedStep{Kind: "DropCompositeIndex", Table: s.Table, IndexColumns: s.Columns, Unique: s.Unique, Name: s.Name}, nil
 	case migration.RenameCompositeIndex:
 		return encodedStep{Kind: "RenameCompositeIndex", Table: s.Table, IndexColumns: s.Columns, Unique: s.Unique, From: s.From, To: s.To}, nil
+	case migration.RunData:
+		// Only the kind: the function stays in the file, which the aggregate
+		// refers to instead of copying.
+		return encodedStep{Kind: runDataKind}, nil
 	}
 	return encodedStep{}, fmt.Errorf("unsupported migration step type %T", step)
 }
@@ -237,6 +243,8 @@ func decodeStep(step encodedStep) (migration.Step, error) {
 		return migration.DropCompositeIndex{Table: step.Table, Columns: step.IndexColumns, Unique: step.Unique, Name: step.Name}, nil
 	case "RenameCompositeIndex":
 		return migration.RenameCompositeIndex{Table: step.Table, Columns: step.IndexColumns, Unique: step.Unique, From: step.From, To: step.To}, nil
+	case runDataKind:
+		return migration.RunData{}, nil
 	}
 	return nil, fmt.Errorf("unknown migration step kind %q", step.Kind)
 }

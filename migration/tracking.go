@@ -91,6 +91,9 @@ func ApplyPending(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, migrat
 	if err := Validate(migrations); err != nil {
 		return err
 	}
+	if err := checkDataFunctions(migrations); err != nil {
+		return err
+	}
 	if err := EnsureTrackingTable(ctx, sqlDB, dialect); err != nil {
 		return err
 	}
@@ -112,6 +115,12 @@ func ApplyPending(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, migrat
 	}
 
 	for _, m := range ordered {
+		if hasRunData(m) {
+			if err := applyData(ctx, sqlDB, dialect, m); err != nil {
+				return err
+			}
+			continue
+		}
 		steps := stepOrder(m, m.Up)
 		if err := preflightMigration(ctx, sqlDB, dialect, steps); err != nil {
 			return fmt.Errorf("migration %q: %w", m.Name, err)
@@ -122,18 +131,35 @@ func ApplyPending(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, migrat
 			}
 		}
 
-		appliedAt := time.Now().UTC()
-		for _, app := range touchedApps(m) {
-			if _, err := sqlDB.ExecContext(ctx,
-				trackingInsertSQL(dialect),
-				app, m.Name, appliedAt,
-			); err != nil {
-				return fmt.Errorf("migration %q: recording tango_migrations row: %w", m.Name, err)
-			}
+		if err := recordApplied(ctx, sqlDB, dialect, m, time.Now().UTC()); err != nil {
+			return fmt.Errorf("migration %q: recording tango_migrations row: %w", m.Name, err)
 		}
 	}
 
 	return nil
+}
+
+// execer is what a tango_migrations row is written through: the database, or
+// the transaction of a data step.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func recordApplied(ctx context.Context, to execer, dialect db.Dialect, m Migration, appliedAt time.Time) error {
+	for _, app := range touchedApps(m) {
+		if _, err := to.ExecContext(ctx, trackingInsertSQL(dialect), app, m.Name, appliedAt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func removeRecord(ctx context.Context, from execer, dialect db.Dialect, m Migration) error {
+	_, err := from.ExecContext(ctx,
+		"DELETE FROM tango_migrations WHERE app = "+placeholderAt(dialect, 1)+" AND name = "+placeholderAt(dialect, 2),
+		m.App, m.Name,
+	)
+	return err
 }
 
 func trackingInsertSQL(dialect db.Dialect) string {
