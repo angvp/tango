@@ -6,6 +6,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- **OpenAPI: a `doc:"..."` struct tag describes a field.** It becomes the `description` of a body or response field, or of a query parameter. A document whose types have no such tag is unchanged. See [how Go types become schemas](docs/guides/openapi.md#how-go-types-become-schemas).
 - **`tango.RouteDoc.Tool`** names a route for AI agents. The field is only carried in `RouteRegistry.Described()`; nothing in this module reads it, and the OpenAPI document does not show it.
 
 ## [0.14.0] - 2026-12-22

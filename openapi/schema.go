@@ -227,6 +227,7 @@ func (s *schemas) collectFields(t reflect.Type, properties map[string]any, requi
 			return fmt.Errorf("%s.%s: %w", t.Name(), field.Name, err)
 		}
 		applyModelTag(schema, field)
+		describeField(schema, field)
 		properties[name] = schema
 		if field.Type.Kind() != reflect.Pointer && !options["omitempty"] && !options["omitzero"] {
 			*required = append(*required, name)
@@ -251,6 +252,15 @@ func jsonName(field reflect.StructField) (string, map[string]bool, bool) {
 		options[option] = true
 	}
 	return name, options, false
+}
+
+// describeField carries a field's doc:"..." tag as the description beside its
+// schema. A $ref keeps its shared component as it is: OpenAPI 3.1 allows other
+// members next to a reference.
+func describeField(schema map[string]any, field reflect.StructField) {
+	if text := field.Tag.Get("doc"); text != "" {
+		schema["description"] = text
+	}
 }
 
 // applyModelTag carries what a model field's tango tag says about its size

@@ -73,6 +73,16 @@ Pass a zero value or a pointer to one; only its Go type is read. A `nil` respons
 
 Schemas follow `encoding/json`. A field is named by its `json` tag, left out by `json:"-"`, optional when it is a pointer or its tag says `omitempty` or `omitzero`, and required otherwise. Named structs are described once under `components/schemas` and referenced; recursive types work. Slices and arrays are `array`; `map[string]T` is an object with `additionalProperties`; `time.Time` is a `date-time` string; a `model.Date` is a `date` string that also allows `null`, because a zero `Date` marshals as `null` and a request body accepts `null` for it; `[]byte` is a `byte` string; `json.RawMessage` and `any` accept anything; a pointer allows `null`. A `model.Date` query parameter is a non-nullable `date` string, since a query value is never an unset date. `tango:"varchar=n"` becomes `maxLength`.
 
+`doc:"..."` on a field becomes its `description`, on a body, a response or a query parameter:
+
+```go
+type PetFilter struct {
+	Status string `query:"status" doc:"Only pets in this state: available, pending or sold."`
+}
+```
+
+The tag is read only for the document. It does not change the model, its migrations or how a request is bound.
+
 A type picks its schema's name with a `SchemaName() string` method; otherwise the Go type name is used, qualified by its package when two types share a name.
 
 Types with no JSON form (functions, channels), maps whose keys are not strings or integers, a struct used as a query parameter, a body on GET, or a status outside 100 to 599 cannot be described. `tango check` fails and names the route.

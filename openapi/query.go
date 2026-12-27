@@ -11,7 +11,7 @@ import (
 // queryParameters describes the fields of a struct as query parameters. A field
 // is named by its `query:"name"` tag, or its lower-cased Go name, and is
 // required when the tag says `query:"name,required"`. A field of `query:"-"`
-// is left out.
+// is left out. A doc:"..." tag is the parameter's description.
 func queryParameters(sample any, known *schemas) ([]map[string]any, error) {
 	t := reflect.TypeOf(sample)
 	for t.Kind() == reflect.Pointer {
@@ -45,9 +45,11 @@ func queryParameters(sample any, known *schemas) ([]map[string]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s.%s: %w", t.Name(), field.Name, err)
 		}
-		out = append(out, map[string]any{
+		param := map[string]any{
 			"name": name, "in": "query", "required": strings.Contains(","+rest+",", ",required,"), "schema": schema,
-		})
+		}
+		describeField(param, field)
+		out = append(out, param)
 	}
 	return out, nil
 }
