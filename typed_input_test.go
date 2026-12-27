@@ -152,6 +152,22 @@ func TestAGuardAddedAfterPathStillRuns(t *testing.T) {
 	}
 }
 
+func TestCopiesOfARouteKeepTheirOwnGuards(t *testing.T) {
+	pass := func(next tango.View) tango.View { return next }
+	refuse := func(status int) func(tango.View) tango.View {
+		return func(tango.View) tango.View {
+			return func(*tango.Context) error { return &tango.Error{Status: status} }
+		}
+	}
+	base := tango.Path("GET", "/", func(ctx *tango.Context) error { return ctx.JSON(200, "in") }, tango.Guard(pass), tango.Guard(pass), tango.Guard(pass))
+	first, second := base, base
+	tango.Guard(refuse(401))(&first)
+	tango.Guard(refuse(403))(&second)
+	if status, _ := call(t, tango.URLs{first}, "GET", "/items/", ""); status != 401 {
+		t.Fatal(status)
+	}
+}
+
 func TestStrictRefusesABodyThatNamesAPathField(t *testing.T) {
 	routes := tango.URLs{tango.JSONPath("POST", "/{order_id}/notes", echoNote, tango.Strict())}
 	status, body := call(t, routes, "POST", "/items/7/notes", `{"text":"hi","OrderID":8}`)

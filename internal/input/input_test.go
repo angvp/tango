@@ -322,6 +322,73 @@ func TestWrongTagsAreRefused(t *testing.T) {
 
 type body struct{ Status string }
 
+type optional struct{ value total }
+
+func (o *optional) UnmarshalJSON(data []byte) error { return json.Unmarshal(data, &o.value) }
+
+type optionalPage struct{ value paging }
+
+func (o *optionalPage) UnmarshalText([]byte) error { return nil }
+
+type rawBody struct {
+	ID  int64 `path:"id"`
+	raw map[string]any
+}
+
+func (r *rawBody) UnmarshalJSON(data []byte) error { return json.Unmarshal(data, &r.raw) }
+
+func TestATypeThatDecodesItselfHasABody(t *testing.T) {
+	if plan, err := For(reflect.TypeFor[rawBody]()); err != nil || !plan.HasBody {
+		t.Fatal(plan, err)
+	}
+}
+
+// JSON cannot fill an unexported field, so it hides nothing.
+func TestAnUnexportedFieldDoesNotHideACheck(t *testing.T) {
+	in := struct {
+		Order struct{} `json:"-"`
+		total
+		other int
+	}{total: total{Total: -5, Other: 1}}
+	lower := struct {
+		lowerName
+		total int
+	}{lowerName: lowerName{N: -5}}
+	_, _ = in.other, lower.total
+	if err := apply(t, &in, nil, ""); err == nil {
+		t.Fatal("the check on total did not run")
+	}
+	if err := apply(t, &lower, nil, ""); err == nil {
+		t.Fatal("an unexported field hid a check")
+	}
+}
+
+type lowerName struct {
+	N int `json:"total" check:"min=1"`
+}
+
+type recursive struct {
+	K []recursive `json:"k"`
+	N int         `json:"n" check:"min=1"`
+}
+
+// Many problems with one name must not cost one long name each.
+func TestManyProblemsWithOneNameAreCheap(t *testing.T) {
+	deep := recursive{N: 1, K: make([]recursive, 200_000)}
+	for range 4000 {
+		deep = recursive{N: 1, K: []recursive{deep}}
+	}
+	result := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			_ = apply(t, &deep, nil, "")
+		}
+	})
+	if result.AllocedBytesPerOp() > 64<<20 {
+		t.Fatalf("%d bytes", result.AllocedBytesPerOp())
+	}
+}
+
 // ownJSON reads itself, which must not switch its tags off.
 type ownJSON struct {
 	ID   int64  `path:"id"`

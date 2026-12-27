@@ -44,7 +44,7 @@ func Path(method, pattern string, view View, opts ...RouteOption) Route {
 // before the body and the parameters are read.
 func Guard(guards ...func(View) View) RouteOption {
 	return func(route *Route) {
-		route.guards = append(route.guards, guards...)
+		route.guards = slices.Concat(route.guards, guards) // copies of a route share no array
 	}
 }
 
@@ -66,7 +66,7 @@ func Name(name string) RouteOption {
 // constructed; the first middleware passed is outermost.
 func Use(middleware ...Middleware) RouteOption {
 	return func(route *Route) {
-		route.middleware = append(route.middleware, middleware...)
+		route.middleware = slices.Concat(route.middleware, middleware)
 	}
 }
 

@@ -2,6 +2,7 @@ package openapi_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/angvp/tango"
@@ -79,5 +80,25 @@ func TestInputMustBeAReadableStruct(t *testing.T) {
 		if _, err := openapi.Document([]tango.DescribedRoute{route}, openapi.Options{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+type selfEmbedded struct {
+	Text string `json:"text"`
+	*selfEmbedded
+}
+
+func TestAStructThatEmbedsItselfIsDescribed(t *testing.T) {
+	echo := func(_ *tango.Context, in selfEmbedded) (selfEmbedded, error) { return in, nil }
+	registry := tango.NewRegistry()
+	if err := registry.Routes().Include("/x", tango.URLs{tango.JSONPath("POST", "/", echo)}); err != nil {
+		t.Fatal(err)
+	}
+	document, err := openapi.Document(registry.Routes().Described(), openapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text, _ := json.Marshal(document); !strings.Contains(string(text), `"text":{`) {
+		t.Fatalf("%s", text)
 	}
 }

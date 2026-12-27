@@ -24,6 +24,7 @@ var (
 // schemas turns Go types into JSON Schema, collecting named structs into
 // components/schemas so a type used twice is described once.
 type schemas struct {
+	embedding  map[reflect.Type]bool // the structs collect is inside of
 	components map[string]map[string]any
 	names      map[reflect.Type]string
 }
@@ -200,6 +201,7 @@ func (s *schemas) structBody(t reflect.Type) (map[string]any, error) {
 func (s *schemas) bodyOf(t reflect.Type) (map[string]any, error) {
 	properties := map[string]any{}
 	var required []string
+	s.embedding = map[reflect.Type]bool{}
 	if err := s.collect(t, properties, &required, true); err != nil {
 		return nil, err
 	}
@@ -211,12 +213,20 @@ func (s *schemas) bodyOf(t reflect.Type) (map[string]any, error) {
 }
 
 func (s *schemas) collectFields(t reflect.Type, properties map[string]any, required *[]string) error {
+	if outer := s.embedding; outer == nil || t.Name() != "" { // a type of its own may embed the ones around it
+		s.embedding = map[reflect.Type]bool{}
+		defer func() { s.embedding = outer }()
+	}
 	return s.collect(t, properties, required, false)
 }
 
 // collect describes the fields of t, without path and query fields when
 // bodyOnly.
 func (s *schemas) collect(t reflect.Type, properties map[string]any, required *[]string, bodyOnly bool) error {
+	if !s.embedding[t] {
+		s.embedding[t] = true
+		defer delete(s.embedding, t)
+	}
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
 		if _, _, _, isParam := input.ParamTag(field); bodyOnly && isParam {
@@ -229,12 +239,15 @@ func (s *schemas) collect(t reflect.Type, properties map[string]any, required *[
 		if skip {
 			continue
 		}
-		if field.Anonymous && name == "" {
+		if (field.Anonymous || options["embed"]) && name == "" {
 			embedded := field.Type
 			for embedded.Kind() == reflect.Pointer {
 				embedded = embedded.Elem()
 			}
 			if embedded.Kind() == reflect.Struct && embedded != timeType {
+				if s.embedding[embedded] {
+					continue // it embeds itself
+				}
 				if err := s.collect(embedded, properties, required, bodyOnly); err != nil {
 					return err
 				}

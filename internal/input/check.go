@@ -63,7 +63,8 @@ func (b *builder) fields(n *node, t reflect.Type, root bool, shadowed map[string
 		own = map[string]bool{}
 	}
 	for i := range t.NumField() {
-		if name, flat := wireName(t.Field(i)); !flat {
+		field := t.Field(i)
+		if name, flat := wireName(field); !flat && field.IsExported() && fromBody(field) {
 			own[name] = true
 		}
 	}
@@ -77,6 +78,9 @@ func (b *builder) fields(n *node, t reflect.Type, root bool, shadowed map[string
 		if !fromBody(field) {
 			if checked {
 				return fmt.Errorf("%s: a check on a field no request can fill", where)
+			}
+			if decodesItself(t) && reaches(field.Type, isChecked) {
+				return fmt.Errorf("%s: %s decodes itself and could fill this field, whose checks would not run", where, t)
 			}
 			continue
 		}
@@ -122,14 +126,22 @@ func fromBody(field reflect.StructField) bool {
 // wireName is a field's name in JSON. flat reports an embedded struct whose
 // fields JSON treats as its parent's; it has no name.
 func wireName(field reflect.StructField) (name string, flat bool) {
-	name, _, _ = strings.Cut(field.Tag.Get("json"), ",")
-	if name == "" && field.Anonymous && indirect(field.Type).Kind() == reflect.Struct {
+	name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+	embedded := field.Anonymous || slices.Contains(strings.Split(options, ","), "embed")
+	if name == "" && embedded && indirect(field.Type).Kind() == reflect.Struct {
 		return "", true
 	}
 	if name == "" {
 		name = field.Name
 	}
 	return name, false
+}
+
+// decodesItself reports whether t has its own way to read JSON.
+func decodesItself(t reflect.Type) bool {
+	pointer := reflect.PointerTo(t)
+	_, streams := pointer.MethodByName("UnmarshalJSONFrom")
+	return streams || pointer.Implements(jsonUnmarshaler) || pointer.Implements(textUnmarshaler)
 }
 
 func indirect(t reflect.Type) reflect.Type {
@@ -163,8 +175,9 @@ func reaches(t reflect.Type, wanted func(reflect.StructField) bool) bool {
 		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
 			return visit(t.Elem())
 		case reflect.Struct:
+			own := decodesItself(t) // so it may fill any field
 			for i := range t.NumField() {
-				if field := t.Field(i); fromBody(field) && (wanted(field) || visit(field.Type)) {
+				if field := t.Field(i); (fromBody(field) || own) && (wanted(field) || visit(field.Type)) {
 					return true
 				}
 			}
@@ -212,7 +225,16 @@ func (p *place) String() string {
 	return text.String()
 }
 
-func (n *node) check(value reflect.Value, at *place, problems map[string]string) {
+// problems collects what failed. It counts every problem, because many may
+// share one name and each name costs work.
+type problems struct {
+	fields map[string]string
+	count  int
+}
+
+func (p *problems) full() bool { return p.count >= maxProblems }
+
+func (n *node) check(value reflect.Value, at *place, found *problems) {
 	for value.Kind() == reflect.Pointer {
 		if value.IsNil() {
 			return
@@ -221,18 +243,18 @@ func (n *node) check(value reflect.Value, at *place, problems map[string]string)
 	}
 	switch value.Kind() {
 	case reflect.Slice, reflect.Array:
-		for i := 0; i < value.Len() && len(problems) < maxProblems; i++ {
-			n.item.check(value.Index(i), &place{parent: at, index: i}, problems)
+		for i := 0; i < value.Len() && !found.full(); i++ {
+			n.item.check(value.Index(i), &place{parent: at, index: i}, found)
 		}
 		return
 	case reflect.Map:
-		for entries := value.MapRange(); entries.Next() && len(problems) < maxProblems; {
-			n.item.check(entries.Value(), &place{parent: at, index: -1}, problems)
+		for entries := value.MapRange(); entries.Next() && !found.full(); {
+			n.item.check(entries.Value(), &place{parent: at, index: -1}, found)
 		}
 		return
 	}
 	for _, field := range n.fields {
-		if len(problems) >= maxProblems {
+		if found.full() {
 			return
 		}
 		held, here := value.Field(field.index), at
@@ -241,12 +263,13 @@ func (n *node) check(value reflect.Value, at *place, problems map[string]string)
 		}
 		if field.rules != nil {
 			if problem := field.rules.problem(held); problem != "" {
-				problems[here.String()] = problem
+				found.fields[here.String()] = problem
+				found.count++
 				continue
 			}
 		}
 		if field.child != nil {
-			field.child.check(held, here, problems)
+			field.child.check(held, here, found)
 		}
 	}
 }

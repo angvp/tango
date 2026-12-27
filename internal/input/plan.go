@@ -4,6 +4,7 @@ package input
 
 import (
 	"encoding"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -19,6 +20,7 @@ import (
 const maxProblems = 100
 
 var (
+	jsonUnmarshaler = reflect.TypeFor[json.Unmarshaler]()
 	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
 )
 
@@ -88,8 +90,9 @@ func For(t reflect.Type) (*Plan, error) {
 		if err := plan.refuseSameNames(t); err != nil {
 			return nil, err
 		}
-		// Without tags the struct is all body, whatever its fields are.
-		plan.HasBody = plan.HasBody || (len(plan.Params) == 0 && t.NumField() > 0)
+		// Without tags, or with a decoder of its own, the struct has a body
+		// whatever its fields are.
+		plan.HasBody = plan.HasBody || decodesItself(t) || (len(plan.Params) == 0 && t.NumField() > 0)
 		err = builder.fields(root, t, true, nil)
 	case reaches(t, isTagged):
 		return nil, fmt.Errorf("%s: only a struct's own fields can have path and query tags, so the input must be that struct", t)
@@ -171,6 +174,9 @@ func (p *Plan) collect(t reflect.Type, index []int) error {
 		name, inPath, required, tagged := ParamTag(field)
 		if !tagged {
 			if !fromBody(field) {
+				if (field.Anonymous || decodesItself(t)) && reaches(field.Type, isTagged) {
+					return fmt.Errorf("%s.%s: a path or query tag inside it would do nothing; remove its json:\"-\", or move the field to the input struct", t, field.Name)
+				}
 				continue
 			}
 			if _, flat := wireName(field); flat && field.Type.Kind() == reflect.Struct {
@@ -245,7 +251,7 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 	for _, param := range p.Params {
 		dst.FieldByIndex(param.index).SetZero()
 	}
-	problems, failed := map[string]string{}, map[string]string{}
+	unread, failed := map[string]string{}, map[string]string{}
 	check := func(param Param, field reflect.Value) {
 		if param.Rules == nil {
 			return
@@ -270,21 +276,21 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 		values := slices.DeleteFunc(slices.Clone(query[param.Name]), func(text string) bool { return text == "" })
 		if len(values) == 0 {
 			if param.Required {
-				problems[param.Name] = "is required"
+				unread[param.Name] = "is required"
 			}
 			continue
 		}
 		if err := setTexts(field, values); err != nil {
-			problems[param.Name] = "must be " + describe(field.Type())
+			unread[param.Name] = "must be " + describe(field.Type())
 			continue
 		}
 		check(param, field)
 	}
-	if len(problems) > 0 {
-		return &QueryError{Fields: problems}
+	if len(unread) > 0 {
+		return &QueryError{Fields: unread}
 	}
 	if p.root != nil {
-		p.root.check(dst, nil, failed)
+		p.root.check(dst, nil, &problems{fields: failed, count: len(failed)})
 	}
 	if len(failed) > 0 {
 		return &CheckError{Fields: failed}
