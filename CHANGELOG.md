@@ -11,11 +11,12 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 - **Typed path and query values.** A field of a `tango.JSONPath` input tagged `path:"name"` or `query:"name"` is read from the request, and the rest from the body. `ctx.BindParams` does the same in any View. A path value that does not parse answers `404`, a query parameter `400` with its name. OpenAPI and agent tools describe the same struct. See [typed path and query values](docs/guides/context-and-binding.md#typed-path-and-query-values).
 - **Checks in tags.** `check:"required,max=500"` on an input field refuses the request with `422` and every failing field. The rules are `required`, `min`, `max`, `oneof` and `email`. See [checks](docs/guides/context-and-binding.md#checks).
+- **Data migrations.** `tango makemigrations --data app.name` writes a migration for a change to rows, such as merging duplicates before a unique key. Its `migration.RunData` function and the record that it ran commit in one transaction on all three databases, so a failure changes nothing. See [changing rows](docs/guides/migrations.md#changing-rows).
 - **`tango.Guard`, `tango.Bearer` and `jwt.RequireToken`** put a guard on a typed route.
 
 ### Changed
 
-- **A `path`, `query` or `check` tag on a `JSONPath` or `JSONView` input now has a meaning.** Before, the tags did nothing there and the field came from the body. A field with both a `json` name and a `path` or `query` tag now panics when the route is declared, so the change is not silent; a field with only the `query` tag is read from the query.
+- **A `path`, `query` or `check` tag on a `JSONPath` or `JSONView` input now has a meaning.** Before, the tags did nothing there and the field came from the body. A field with both a `json` name and a `path` or `query` tag now panics when the route is declared, so the change is not silent; a field with only the `query` tag is read from the query. A `path` or `query` tag deeper in the input, where it would do nothing, is refused in the same way.
 - **`Store.Upsert` reads the creation time and `UpsertAdd` totals from its own statement on PostgreSQL and SQLite.** It saves a query, and concurrent callers each get their own total. A change an `AFTER` trigger makes to those columns is no longer seen. MySQL is unchanged.
 
 ## [0.14.0] - 2026-12-22

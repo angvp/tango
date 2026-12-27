@@ -19,6 +19,8 @@ Each generated file expresses a small, dialect-agnostic step vocabulary:
 - `AlterColumnNotNull`, `AlterColumnDefault`, `RenameIndex` (see [exact-schema changes](#exact-schema-changes))
 - `CreateCompositeIndex`, `DropCompositeIndex`, `RenameCompositeIndex` (see [composite indexes](#composite-indexes))
 
+One more step, `RunData`, is written by hand: see [changing rows](#changing-rows).
+
 A field or model rename is a step (`RenameColumn`, `RenameTable`), but only when you say so: see [renaming a field or model](#renaming-a-field-or-model). A Widening type change is a step too (`AlterColumnType`): see [changing a field's type](#changing-a-fields-type). A change no step can express — any other type change (`int` to `int64` is the same column type, so it isn't a change; removing `int4` or `naive` is one, see [exact-schema changes](#exact-schema-changes)), which field is the primary key, or a foreign key's target, including adding or removing `fk=` on an existing field — makes `tango makemigrations` fail with an error naming every such field (`shop.Widget.Stock changes type from integer to boolean, which is not a widening type change`) and write nothing, rather than leave the database silently out of step with your models.
 
 A generated file's `var M####Xxx = []migration.Migration{...}` is for human readability of the diff — the file an app's `main.go` actually imports is `migrations/migrations.go`, whose `Migrations` slice is regenerated (aggregating every file) on each `tango makemigrations` run. Never hand-edit `migrations.go`.
@@ -157,6 +159,41 @@ to drop them and their data: tango makemigrations --allow-drop shop.widget.stock
 ```
 
 To drop it, name each model (`app.Model`) or field (`app.Model.Field`) with its own `--allow-drop`; Go names (`shop.Widget.Stock`) and table/column names (`shop.widget.stock`) both work. Every drop needs one, and the run also fails, writing nothing, if an `--allow-drop` names something the change doesn't drop or names the same thing twice. One flag never covers a second, accidental drop. If the same run renames the model, name the dropped field by the model's old name (`--rename shop.Widget=Gizmo --allow-drop shop.Widget.Stock`), as for `--rename`.
+
+## Changing rows
+
+Some schema changes need the rows changed first: duplicates merged before a unique key, or a new column filled. Write that as a data migration:
+
+```sh
+tango makemigrations --data cart.merge_lines
+```
+
+This writes the next numbered file for the app `cart`, with a function that fails until you write it:
+
+```go
+var M0005MergeLines = []migration.Migration{
+	{App: "cart", Name: "0005_merge_lines",
+		Up: []migration.Step{migration.RunData{Run: m0005MergeLines}},
+	},
+}
+
+func m0005MergeLines(ctx context.Context, tx *sql.Tx, dialect db.Dialect) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM cart_line WHERE quantity = 0`)
+	return err
+}
+```
+
+Then change the model and run `tango makemigrations` as usual. Its migration gets the next number, so it runs after yours.
+
+- **All or nothing.** The function and the record that the migration ran are saved in one transaction, on SQLite, PostgreSQL and MySQL. If the function returns an error or panics, nothing changed, and `tango migrate` runs it again.
+- **Alone.** `RunData` is the only step of its migration. One mixed with schema changes is refused before anything runs.
+- **SQL, not models.** A model describes today's table. On a new database this migration runs before later ones add their columns, so a query built from the model would fail. Placeholders are `?` on SQLite and MySQL and `$1` on PostgreSQL; `dialect` says which.
+- **Use only `tx`, and do not end it.** Do not change the schema either: on MySQL such a statement commits by itself, and what ran before it can no longer be undone.
+- **Rolling back.** The migration is irreversible as generated. Set `Reversible: true` to allow it, with `Down: []migration.Step{migration.RunData{Run: ...}}` when there is something to undo.
+- **Order** follows the numbers of the app. A data migration cannot depend on another app's.
+- **Size.** One transaction holds its locks until it ends. Change a very large table in batches with a [job](background-jobs.md) or a [Task](tasks.md) instead.
+
+If the schema change is already generated and no database has applied it, the data migration must have a lower number: [renumber](#renumbering-after-a-merge) them, changing `Name`, the header's `name` and the variable with the file name. `migrations.go` refers to a data migration's variable instead of copying it, so your edits are kept, and `tango makemigrations` updates the reference when the file is renamed or deleted.
 
 ## Naming migrations
 

@@ -506,6 +506,7 @@ Stable runtime contract:
 | `type MigrationKey struct{ App, Name string }` | The app-scoped identity used by `tango_migrations`. |
 | `func IsMissingTrackingTable(error) bool` | Lets status/checking code treat a missing `tango_migrations` table as "no migrations applied" without creating the table. |
 | `type Migration` | The generated migration value passed to `ApplyPending` and `RollbackLast`. |
+| `type RunData struct{ Run func(context.Context, *sql.Tx, db.Dialect) error }` | A migration step, written by hand, that changes rows. It is alone in its migration, and commits together with its `tango_migrations` row. |
 
 CLI-internal exported surface. It is [not covered](compatibility.md#what-is-not-covered) by the compatibility promise, except as the [Generated-file contract](compatibility.md#the-generated-file-contract) protects files `tango makemigrations` wrote:
 
