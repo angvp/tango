@@ -3,7 +3,9 @@ package migration
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -87,7 +89,7 @@ func numberGroups(migrations []Migration) []conflictGroup {
 		if len(names) > 1 {
 			groups = append(groups, conflictGroup{
 				app: key.App, key: key.Name, kind: groupNumber,
-				names: sortedKeys(names),
+				names: slices.Sorted(maps.Keys(names)),
 			})
 		}
 	}
@@ -138,13 +140,4 @@ func (g conflictGroup) describe() string {
 	}
 	return fmt.Sprintf("app %q: number %s is shared by %s; renumber one migration",
 		g.app, g.key, strings.Join(quoted, ", "))
-}
-
-func sortedKeys(set map[string]bool) []string {
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }

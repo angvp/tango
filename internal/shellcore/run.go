@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/angvp/tango"
@@ -79,7 +80,7 @@ func Run(ctx context.Context, s IO, boot Boot, args []string) int {
 	}
 
 	if interactive {
-		return runInteractive(session, s, sortedKeys(boot.Helpers))
+		return runInteractive(session, s, slices.Sorted(maps.Keys(boot.Helpers)))
 	}
 
 	var input = s.In
@@ -88,7 +89,7 @@ func Run(ctx context.Context, s IO, boot Boot, args []string) int {
 	}
 	stop := exitOnInterrupt(s.Err)
 	defer stop()
-	return runLines(ctx, session, input, s, sortedKeys(boot.Helpers))
+	return runLines(ctx, session, input, s, slices.Sorted(maps.Keys(boot.Helpers)))
 }
 
 // runLines evaluates input a complete statement at a time and stops at the
@@ -163,13 +164,4 @@ func evalAndPrint(session *Session, code string, s IO) int {
 		fmt.Fprintln(s.Out, printed)
 	}
 	return ExitOK
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
