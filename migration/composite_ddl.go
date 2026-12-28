@@ -99,6 +99,11 @@ func renameCompositeIndex(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect
 	if len(s.Columns) < 2 {
 		return fmt.Errorf("tango migration: an index on table %q needs at least two columns, got %d", s.Table, len(s.Columns))
 	}
+	return renameNamedIndex(ctx, sqlDB, dialect, s)
+}
+
+// renameNamedIndex renames an index of one or more columns.
+func renameNamedIndex(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s RenameCompositeIndex) error {
 	for _, name := range []string{s.From, s.To} {
 		if err := validateIndexName(s.Table, s.Columns[0], name); err != nil {
 			return err

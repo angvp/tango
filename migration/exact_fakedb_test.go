@@ -2,6 +2,7 @@ package migration
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -163,6 +164,78 @@ func TestRenameIndexSQL(t *testing.T) {
 	}
 	if _, err := applyOn(t, db.Dialect(99), step); err == nil {
 		t.Fatal("unknown dialect accepted")
+	}
+}
+
+// SQLite has no rename for an index, so both rename steps drop it and create
+// it again, in one transaction that a failure rolls back.
+func TestIndexRenamesOnSQLiteRecreateTheIndexInOneTransaction(t *testing.T) {
+	const drop = "DROP INDEX `old`"
+	tests := []struct {
+		name   string
+		step   Step
+		create string
+	}{
+		{"unique", RenameIndex{Table: "items", Column: "code", Unique: true, From: "old", To: "new"},
+			"CREATE UNIQUE INDEX `new` ON `items` (`code`)"},
+		{"not unique", RenameIndex{Table: "items", Column: "code", From: "old", To: "new"},
+			"CREATE INDEX `new` ON `items` (`code`)"},
+		{"composite unique", RenameCompositeIndex{Table: "items", Columns: []string{"b", "a"}, Unique: true, From: "old", To: "new"},
+			"CREATE UNIQUE INDEX `new` ON `items` (`b`, `a`)"},
+		{"composite not unique", RenameCompositeIndex{Table: "items", Columns: []string{"b", "a"}, From: "old", To: "new"},
+			"CREATE INDEX `new` ON `items` (`b`, `a`)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := applyOn(t, db.SQLite, tt.step)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSQL(t, got, "BEGIN", drop, tt.create, "COMMIT")
+
+			got, err = applyOn(t, db.SQLite, tt.step, fakeAnswer{match: "DROP INDEX", err: context.DeadlineExceeded})
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("error = %v, want the failed drop's", err)
+			}
+			wantSQL(t, got, "BEGIN", drop, "ROLLBACK")
+
+			got, err = applyOn(t, db.SQLite, tt.step, fakeAnswer{match: tt.create, err: context.DeadlineExceeded})
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("error = %v, want the failed create's", err)
+			}
+			wantSQL(t, got, "BEGIN", drop, tt.create, "ROLLBACK")
+		})
+	}
+}
+
+// Both rename steps check the old and the new name, name the first column in
+// the error, and send nothing for a bad name or an unknown dialect.
+func TestIndexRenamesRefuseBeforeAnyStatement(t *testing.T) {
+	single := func(from, to string) Step {
+		return RenameIndex{Table: "items", Column: "code", From: from, To: to}
+	}
+	composite := func(from, to string) Step {
+		return RenameCompositeIndex{Table: "items", Columns: []string{"code", "a"}, From: from, To: to}
+	}
+	for kind, step := range map[string]func(from, to string) Step{"single": single, "composite": composite} {
+		for _, tt := range []struct {
+			name     string
+			dialect  db.Dialect
+			from, to string
+			want     string
+		}{
+			{"bad old name", db.SQLite, "bad-old", "new", "items.code: index name \"bad-old\""},
+			{"bad new name", db.SQLite, "old", "bad-new", "items.code: index name \"bad-new\""},
+			{"unknown dialect", db.Dialect(99), "old", "new", unsupportedDialect(db.Dialect(99)).Error()},
+		} {
+			t.Run(kind+" "+tt.name, func(t *testing.T) {
+				got, err := applyOn(t, tt.dialect, step(tt.from, tt.to))
+				if err == nil || !strings.Contains(err.Error(), tt.want) {
+					t.Fatalf("error = %v, want %q in it", err, tt.want)
+				}
+				wantSQL(t, got)
+			})
+		}
 	}
 }
 

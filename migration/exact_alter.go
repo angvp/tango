@@ -169,24 +169,7 @@ func mysqlAlterDefault(ctx context.Context, sqlDB *sql.DB, s AlterColumnDefault)
 }
 
 func renameIndexStep(ctx context.Context, sqlDB *sql.DB, dialect db.Dialect, s RenameIndex) error {
-	for _, name := range []string{s.From, s.To} {
-		if err := validateIndexName(s.Table, s.Column, name); err != nil {
-			return err
-		}
-	}
-	switch dialect {
-	case db.Postgres:
-		return exec(ctx, sqlDB, fmt.Sprintf("ALTER INDEX %s RENAME TO %s", quote(dialect, s.From), quote(dialect, s.To)))
-	case db.MySQL:
-		return exec(ctx, sqlDB, fmt.Sprintf("ALTER TABLE %s RENAME INDEX %s TO %s", quote(dialect, s.Table), quote(dialect, s.From), quote(dialect, s.To)))
-	case db.SQLite:
-		return inTx(ctx, sqlDB, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, dropIndexSQL(dialect, s.From, s.Table)); err != nil {
-				return err
-			}
-			_, err := tx.ExecContext(ctx, createIndexSQL(dialect, s.Unique, s.To, s.Table, s.Column))
-			return err
-		})
-	}
-	return unsupportedDialect(dialect)
+	return renameNamedIndex(ctx, sqlDB, dialect, RenameCompositeIndex{
+		Table: s.Table, Columns: []string{s.Column}, Unique: s.Unique, From: s.From, To: s.To,
+	})
 }
