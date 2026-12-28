@@ -152,7 +152,7 @@ type AddNote struct {
 tango.JSONPath(http.MethodPost, "/{order_id}/notes", addNote)
 ```
 
-- **The body cannot set a tagged field**, whatever its JSON says. With `tango.Strict()`, trying to is a `400`.
+- **The body cannot set a tagged field**, whatever its JSON says. Its value is dropped with no error: for `POST /7/notes` with the body `{"Notify": true, "text": "Call first."}`, `Notify` is `false`, and only `?notify=true` sets it. With `tango.Strict()`, such a body is a `400`.
 - A struct with only tagged fields reads no body: use one for a `GET`.
 - A field is a text, a boolean, a number, or a type that reads itself from text, such as `time.Time` (RFC 3339), `model.Date` and `model.Decimal`. A pointer tells you whether the value was sent. A list takes a query parameter that is repeated; any other type takes its first value.
 - An empty query value (`?page=`) counts as one that was not sent. `query:"name,required"` refuses that.

@@ -100,7 +100,18 @@ The Release job refuses the tag, creating nothing, unless the tagged commit is o
 
 `compress/brotli` follows the same rule: it is tagged on its own as `compress/brotli/vA.B.C`, after the root tag it requires exists, with the `replace` removed in the tagged commit.
 
-`mcp` follows the same rule: it is tagged on its own as `mcp/vA.B.C`, after the root tag it requires exists, with the `replace` removed in the tagged commit. Before tagging, connect a real client to `examples/mcp` and call each tool.
+`mcp` follows the same rule: it is tagged on its own as `mcp/vA.B.C`, after the root tag it requires exists, with the `replace` removed in the tagged commit. Before tagging, connect a real client to `examples/mcp` and call each tool. `examples/mcp` builds against the `mcp` directory beside it, so the tagged commit must update both, or CI fails on it:
+
+```sh
+cd mcp
+go mod edit -dropreplace github.com/angvp/tango -require github.com/angvp/tango@vX.Y.Z
+go mod tidy
+cd ../examples/mcp
+go mod edit -require github.com/angvp/tango@vX.Y.Z
+go mod tidy && go test ./...
+```
+
+For every adapter module, push the commit on a temporary branch and wait for CI before you tag it. `mcp/v0.1.0` was tagged without either step: the module is sound, and only the example fails to build at that tag.
 
 `cache/redis` and `cache/memcache` follow the same rule: each is tagged on its own as `cache/redis/vA.B.C` or `cache/memcache/vA.B.C`, after the root tag it requires exists, with the `replace` removed in the tagged commit. Their conformance tests need a server, so before tagging run them against the pinned images CI uses (`redis:7.4.12-alpine`, `valkey/valkey:8.1.13-alpine`, `memcached:1.6.47-alpine`) with `TANGO_TEST_REDIS_URL` and `TANGO_TEST_MEMCACHE_ADDR` set. The `cache adapters` CI job is one of the jobs `releasecheck` requires (with `lint`, `test (sqlite)`, `test (postgres)` and `test (mysql)`) on the exact commit a root tag points to, so a root release cannot be tagged while it is failing or has not run.
 
