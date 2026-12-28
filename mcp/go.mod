@@ -3,7 +3,7 @@ module github.com/angvp/tango/mcp
 go 1.27.1
 
 require (
-	github.com/angvp/tango v0.0.0
+	github.com/angvp/tango v0.15.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/jsonschema-go v0.4.3
 	github.com/modelcontextprotocol/go-sdk v1.9.1
@@ -25,5 +25,3 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
-
-replace github.com/angvp/tango => ..
