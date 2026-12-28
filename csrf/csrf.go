@@ -153,7 +153,7 @@ func Protect(opts ...Option) tango.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie := cfg.validCookie(r)
-			if safeMethod(r.Method) {
+			if security.SafeMethod(r.Method) {
 				token := cookie
 				if token == "" {
 					token = cfg.issue(w, r)
@@ -194,14 +194,6 @@ func Checker(r *http.Request, opts ...Option) func(string) bool {
 	}
 	cookie := cfg.validCookie(r)
 	return func(value string) bool { return cookie != "" && equal(value, cookie) }
-}
-
-func safeMethod(method string) bool {
-	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
-		return true
-	}
-	return false
 }
 
 // submitted is the token an unsafe request sent: the header first, then the

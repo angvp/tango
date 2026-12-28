@@ -170,30 +170,18 @@ func setFlash(w http.ResponseWriter, r *http.Request, sessionToken, key string, 
 	if len(value) > flashMaxLength {
 		return errOutcomeTooLong
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     flashCookieName,
-		Value:    value,
-		Path:     adminRootPath,
-		MaxAge:   flashCookieMaxAge,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
+	security.SetCookie(w, r, http.Cookie{
+		Name:   flashCookieName,
+		Value:  value,
+		Path:   adminRootPath,
+		MaxAge: flashCookieMaxAge,
 	})
 	return nil
 }
 
 // clearFlashCookie expires the flash cookie.
 func clearFlashCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     flashCookieName,
-		Value:    "",
-		Path:     adminRootPath,
-		Expires:  time.Unix(0, 0),
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	security.ExpireCookie(w, r, flashCookieName, adminRootPath)
 }
 
 // hasFlashCookie reports whether the request carries a flash cookie at all,

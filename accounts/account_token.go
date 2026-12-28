@@ -11,6 +11,7 @@ import (
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/security"
 	"github.com/angvp/tango/model"
 )
 
@@ -32,7 +33,7 @@ func issueToken(ctx context.Context, store *db.Store, account Account, purpose T
 		db.Condition{Field: "Purpose", Op: db.OpEq, Value: string(purpose)}); err != nil {
 		return "", err
 	}
-	token, err := randomToken()
+	token, err := security.RandomToken()
 	if err != nil {
 		return "", err
 	}

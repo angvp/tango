@@ -27,7 +27,7 @@ func New(trusted []string) (tango.Middleware, error) {
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !safeMethod(r.Method) && !security.OriginAllowed(r, origins) {
+			if !security.SafeMethod(r.Method) && !security.OriginAllowed(r, origins) {
 				if !tango.WriteError(w, r, &tango.Error{Status: http.StatusForbidden, Message: Message, Code: Code}) {
 					http.Error(w, Message, http.StatusForbidden)
 				}
@@ -36,12 +36,4 @@ func New(trusted []string) (tango.Middleware, error) {
 			next.ServeHTTP(w, r)
 		})
 	}, nil
-}
-
-func safeMethod(method string) bool {
-	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
-		return true
-	}
-	return false
 }

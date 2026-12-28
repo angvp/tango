@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/angvp/tango/internal/security"
 )
@@ -92,26 +91,14 @@ func setThemeCookie(w http.ResponseWriter, r *http.Request, theme string) {
 // setAdminCookie stores an explicit admin choice for one year, scoped to the
 // admin and readable by the server only.
 func setAdminCookie(w http.ResponseWriter, r *http.Request, name, value string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     name,
-		Value:    value,
-		Path:     adminRootPath,
-		MaxAge:   adminCookieMaxAge,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
+	security.SetCookie(w, r, http.Cookie{
+		Name:   name,
+		Value:  value,
+		Path:   adminRootPath,
+		MaxAge: adminCookieMaxAge,
 	})
 }
 
 func clearThemeCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     themeCookieName,
-		Value:    "",
-		Path:     adminRootPath,
-		Expires:  time.Unix(0, 0),
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	security.ExpireCookie(w, r, themeCookieName, adminRootPath)
 }

@@ -37,33 +37,20 @@ func createAccountSession(ctx context.Context, store *db.Store, cfg accountsConf
 	return nil
 }
 
-// setSessionCookie sets the session cookie. Secure is set when the client
-// connected over HTTPS, directly or through a TLS-terminating proxy (see
-// security.IsHTTPS), mirroring admin's own precedent. Path is "/" (not "/accounts/"): a host's own views
-// anywhere on the site use the current-account helper, which needs the
-// cookie sent on every request, not just ones under /accounts/.
+// setSessionCookie sets the session cookie. Path is "/" (not "/accounts/"):
+// a host's own views anywhere on the site use the current-account helper,
+// which needs the cookie sent on every request, not just ones under
+// /accounts/.
 func setSessionCookie(w http.ResponseWriter, r *http.Request, name string, token string, expiresAt time.Time) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     name,
-		Value:    token,
-		Path:     "/",
-		Expires:  expiresAt,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
+	security.SetCookie(w, r, http.Cookie{
+		Name:    name,
+		Value:   token,
+		Path:    "/",
+		Expires: expiresAt,
 	})
 }
 
 // clearSessionCookie removes the session cookie, e.g. on logout.
 func clearSessionCookie(w http.ResponseWriter, r *http.Request, name string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     name,
-		Value:    "",
-		Path:     "/",
-		Expires:  time.Unix(0, 0),
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	security.ExpireCookie(w, r, name, "/")
 }

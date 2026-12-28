@@ -2,8 +2,6 @@ package admin
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"net/http"
 	"time"
@@ -24,7 +22,7 @@ const sessionDuration = 24 * time.Hour
 // createSession creates a new AdminSession for userID and returns its
 // token and expiry.
 func createSession(ctx context.Context, store *db.Store, userID int64) (string, time.Time, error) {
-	token, err := randomToken()
+	token, err := security.RandomToken()
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -92,43 +90,18 @@ func deleteSessionByToken(ctx context.Context, store *db.Store, token string) er
 	return store.Delete(ctx, sessionMeta, session.ID)
 }
 
-func randomToken() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
-}
-
-// setSessionCookie sets the session cookie. Secure is set when the client
-// connected over HTTPS, directly or through a TLS-terminating proxy (see
-// security.IsHTTPS), rather than always: a fixed Secure=true would silently stop
-// login from working over the plain-HTTP localhost most local development
-// (and the tutorial) uses, and this framework's documented boundary is
-// "TLS if exposed," not "TLS always" — see docs/limitations.md.
+// setSessionCookie sets the session cookie, which expires with its session.
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expiresAt time.Time) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		Expires:  expiresAt,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
+	security.SetCookie(w, r, http.Cookie{
+		Name:    sessionCookieName,
+		Value:   token,
+		Path:    "/",
+		Expires: expiresAt,
 	})
 }
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    "",
-		Path:     "/",
-		Expires:  time.Unix(0, 0),
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   security.IsHTTPS(r),
-		SameSite: http.SameSiteLaxMode,
-	})
+	security.ExpireCookie(w, r, sessionCookieName, "/")
 }
 
 // sessionCookieValue returns the admin session token a request carries, or ""

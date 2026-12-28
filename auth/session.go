@@ -2,14 +2,13 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"reflect"
 	"time"
 
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/security"
 	"github.com/angvp/tango/model"
 )
 
@@ -37,7 +36,7 @@ func CreateSession(ctx context.Context, store *db.Store, sessionMeta model.Model
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	token, err := randomToken()
+	token, err := security.RandomToken()
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -175,12 +174,4 @@ func setReflectValue(dest reflect.Value, value any) error {
 		return nil
 	}
 	return fmt.Errorf("cannot set %s from %s", dest.Type(), source.Type())
-}
-
-func randomToken() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
 }

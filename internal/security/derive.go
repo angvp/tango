@@ -3,7 +3,6 @@ package security
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -11,10 +10,7 @@ import (
 	"strings"
 )
 
-const (
-	deriveContext = "tango/v1/"
-	nonceBytes    = 32
-)
+const deriveContext = "tango/v1/"
 
 // DeriveKey derives a 32-byte subkey for one purpose from the app's master
 // key: HMAC-SHA-256 of the label under the master. Distinct labels give
@@ -29,11 +25,10 @@ func DeriveKey(master []byte, label string) []byte {
 // NewSignedToken returns a random nonce followed by its HMAC-SHA-256 under
 // key, as "nonce.signature" in unpadded URL-safe base64.
 func NewSignedToken(key []byte) (string, error) {
-	raw := make([]byte, nonceBytes)
-	if _, err := rand.Read(raw); err != nil {
+	nonce, err := RandomToken()
+	if err != nil {
 		return "", err
 	}
-	nonce := base64.RawURLEncoding.EncodeToString(raw)
 	return nonce + "." + signNonce(key, nonce), nil
 }
 
