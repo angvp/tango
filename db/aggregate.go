@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -153,10 +154,8 @@ func (s *Store) GroupBy(ctx context.Context, meta model.ModelMeta, groupField, s
 }
 
 func storedField(meta model.ModelMeta, name string) (model.FieldMeta, error) {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return field, nil
-		}
+	if field, ok := modelmeta.Field(meta, name); ok {
+		return field, nil
 	}
 	return model.FieldMeta{}, &QueryError{Model: meta.Name, Field: name, Reason: fmt.Sprintf("%q is not a stored field", name)}
 }

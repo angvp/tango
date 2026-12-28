@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	netmail "net/mail"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/angvp/tango"
@@ -125,7 +126,7 @@ func parseObject(body []byte, allowed []string) (map[string]json.RawMessage, err
 		if err != nil || !isString {
 			return nil, invalidBody("the request body must be one JSON object")
 		}
-		if !contains(allowed, key) {
+		if !slices.Contains(allowed, key) {
 			return nil, invalidBody("unknown field " + key)
 		}
 		if _, duplicate := members[key]; duplicate {
@@ -158,15 +159,6 @@ func stringMember(members map[string]json.RawMessage, key string) (string, error
 		return "", invalidBody(key + " must be a string")
 	}
 	return *value, nil
-}
-
-func contains(items []string, item string) bool {
-	for _, candidate := range items {
-		if candidate == item {
-			return true
-		}
-	}
-	return false
 }
 
 // emailTooLong reports whether email is over maxEmailLength characters.

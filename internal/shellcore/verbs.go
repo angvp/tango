@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
@@ -348,27 +349,26 @@ func wholeNumber(value any) (int, error) {
 }
 
 func fieldOf(meta model.ModelMeta, name string) (model.FieldMeta, error) {
+	if f, ok := modelmeta.Field(meta, name); ok {
+		return f, nil
+	}
 	names := make([]string, len(meta.Fields))
 	for i, f := range meta.Fields {
-		if f.Name == name {
-			return f, nil
-		}
 		names[i] = f.Name
 	}
 	return model.FieldMeta{}, fmt.Errorf("%s has no field %q (fields: %s)", qualified(meta), name, strings.Join(names, ", "))
 }
 
 func primaryKeyValue(meta model.ModelMeta, pk any) (any, error) {
-	for _, f := range meta.Fields {
-		if f.PrimaryKey {
-			val, err := coerce(pk, f.Type)
-			if err != nil {
-				return nil, fmt.Errorf("primary key %s of %s: %w", f.Name, qualified(meta), err)
-			}
-			return val.Interface(), nil
-		}
+	f, ok := modelmeta.PrimaryKey(meta)
+	if !ok {
+		return nil, fmt.Errorf("%s has no primary key", qualified(meta))
 	}
-	return nil, fmt.Errorf("%s has no primary key", qualified(meta))
+	val, err := coerce(pk, f.Type)
+	if err != nil {
+		return nil, fmt.Errorf("primary key %s of %s: %w", f.Name, qualified(meta), err)
+	}
+	return val.Interface(), nil
 }
 
 // rowOf reads a stored struct into a map keyed by Go field name; values keep

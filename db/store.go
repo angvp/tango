@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/internal/sqlident"
 	"github.com/angvp/tango/internal/storeexec"
 	"github.com/angvp/tango/model"
@@ -1032,22 +1033,10 @@ func normalizeTimePointer(field reflect.Value) {
 
 // findPrimaryKeyField returns the FieldMeta flagged PrimaryKey in meta.
 func findPrimaryKeyField(meta model.ModelMeta) (model.FieldMeta, error) {
-	for _, field := range meta.Fields {
-		if field.PrimaryKey {
-			return field, nil
-		}
+	if field, ok := modelmeta.PrimaryKey(meta); ok {
+		return field, nil
 	}
 	return model.FieldMeta{}, fmt.Errorf("tango db: model %s has no primary key field", meta.Name)
-}
-
-// hasField reports whether meta has a field with the given Go name.
-func hasField(meta model.ModelMeta, name string) bool {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return true
-		}
-	}
-	return false
 }
 
 func setPrimaryKeyValue(value reflect.Value, id int64) error {

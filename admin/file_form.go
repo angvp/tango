@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/angvp/tango"
@@ -56,7 +57,7 @@ func resolveFileFields(registry *tango.Registry, registration ModelRegistration,
 	var found *fileFields
 	for _, field := range registration.Model.Fields {
 		widget, ok := registration.Options.Widgets[field.Name].(FileWidget)
-		if !ok || contains(registration.Options.ReadOnly, field.Name) {
+		if !ok || slices.Contains(registration.Options.ReadOnly, field.Name) {
 			continue // a read-only field shows its value and takes no upload
 		}
 		name := registration.Model.Name + "." + field.Name
@@ -148,7 +149,7 @@ func (ff *fileFields) linkFor(field, key string) string {
 // widget, which decides the form's encoding.
 func hasFileWidget(meta model.ModelMeta, opts adminregistry.Options) bool {
 	for _, field := range meta.Fields {
-		if _, ok := opts.Widgets[field.Name].(FileWidget); ok && !contains(opts.ReadOnly, field.Name) {
+		if _, ok := opts.Widgets[field.Name].(FileWidget); ok && !slices.Contains(opts.ReadOnly, field.Name) {
 			return true
 		}
 	}

@@ -27,16 +27,6 @@ func TestDescribedByListsHelpThenErrorIds(t *testing.T) {
 	}
 }
 
-func TestFindFieldReportsAMissingName(t *testing.T) {
-	meta := model.ModelMeta{Fields: []model.FieldMeta{{Name: "Title"}}}
-	if field, ok := findField(meta, "Title"); !ok || field.Name != "Title" {
-		t.Fatalf("findField(Title) = %q, %v; want Title, true", field.Name, ok)
-	}
-	if field, ok := findField(meta, "Body"); ok || field.Name != "" {
-		t.Fatalf("findField(Body) = %q, %v; want zero value, false", field.Name, ok)
-	}
-}
-
 // RegistryEmbeddedBase is exported: the model registry skips unexported
 // embedded fields, so only an exported embedding reaches the rejection.
 type RegistryEmbeddedBase struct {

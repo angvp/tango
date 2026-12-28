@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -145,11 +146,10 @@ func sameColumns(key, conflict []string) bool {
 
 func checkUpsertAdd(meta model.ModelMeta, structType reflect.Type, conflict, add []string) error {
 	for _, name := range add {
-		index := slices.IndexFunc(meta.Fields, func(f model.FieldMeta) bool { return f.Name == name })
-		if index < 0 {
+		field, ok := modelmeta.Field(meta, name)
+		if !ok {
 			return fmt.Errorf("%w: %s has no field %q", ErrUpsertTarget, meta.Name, name)
 		}
-		field := meta.Fields[index]
 		if field.PrimaryKey || field.Created || field.Updated || slices.Contains(conflict, name) {
 			return fmt.Errorf("%w: UpsertAdd cannot target %q on %s", ErrUpsertTarget, name, meta.Name)
 		}

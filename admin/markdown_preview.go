@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/internal/security"
 	"github.com/angvp/tango/model"
 )
@@ -111,17 +113,14 @@ func previewView(meta model.ModelMeta, opts adminregistry.Options) tango.View {
 // previewWidgetFor returns the field's widget when it is an editable,
 // non-primary-key field whose widget can preview.
 func previewWidgetFor(meta model.ModelMeta, opts adminregistry.Options, name string) (PreviewWidget, bool) {
-	if contains(opts.ReadOnly, name) {
+	if slices.Contains(opts.ReadOnly, name) {
 		return nil, false
 	}
-	for _, field := range meta.Fields {
-		if field.Name != name || field.PrimaryKey {
-			continue
-		}
-		preview, ok := opts.Widgets[name].(PreviewWidget)
-		return preview, ok
+	if field, ok := modelmeta.Field(meta, name); !ok || field.PrimaryKey {
+		return nil, false
 	}
-	return nil, false
+	preview, ok := opts.Widgets[name].(PreviewWidget)
+	return preview, ok
 }
 
 // verifyPreviewCSRF reports whether the request's X-CSRF-Token matches the

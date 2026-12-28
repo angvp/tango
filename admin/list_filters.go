@@ -9,6 +9,7 @@ import (
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -71,7 +72,7 @@ type listFilters struct {
 func (s site) resolveListFilters(ctx context.Context, meta model.ModelMeta, opts adminregistry.Options, query func(string) string) (listFilters, error) {
 	result := listFilters{Params: url.Values{}}
 	for _, name := range opts.Filters {
-		field, ok := findFieldMeta(meta, name)
+		field, ok := modelmeta.Field(meta, name)
 		if !ok {
 			return listFilters{}, fmt.Errorf("tango admin: filter field %q not found on %s", name, meta.Name)
 		}
@@ -279,16 +280,6 @@ func markSelected(options []filterOption, selected string) []filterOption {
 // filterKey is the query parameter that carries the filter on field name.
 func filterKey(name string) string {
 	return "filter_" + db.ColumnName(name)
-}
-
-// findFieldMeta returns the metadata of the named field of meta.
-func findFieldMeta(meta model.ModelMeta, name string) (model.FieldMeta, bool) {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return field, true
-		}
-	}
-	return model.FieldMeta{}, false
 }
 
 // hasCriteria reports whether the request narrows the list by search or filter.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/internal/modeltype"
 	"github.com/angvp/tango/model"
 )
@@ -137,15 +139,6 @@ func orderedEditableFields(meta model.ModelMeta, fieldOrder []string) []model.Fi
 	return ordered
 }
 
-func contains(names []string, name string) bool {
-	for _, n := range names {
-		if n == name {
-			return true
-		}
-	}
-	return false
-}
-
 // buildFieldContext builds the FieldContext for one field — label, help
 // text, read-only flag, current value/checked state, and (for a foreign
 // key field) the related model's select options — from field metadata,
@@ -179,7 +172,7 @@ func (s site) buildFieldContext(ctx context.Context, field model.FieldMeta, opts
 		Name:      field.Name,
 		Label:     humanizeFieldName(field.Name),
 		MaxLength: field.MaxLength,
-		ReadOnly:  contains(opts.ReadOnly, field.Name),
+		ReadOnly:  slices.Contains(opts.ReadOnly, field.Name),
 		Required:  field.NotNull,
 	}
 	if label, ok := opts.Labels[field.Name]; ok {
@@ -354,7 +347,7 @@ func (s site) populateFromForm(ctx context.Context, dest reflect.Value, meta mod
 
 		fieldValue := dest.FieldByName(field.Name)
 
-		if contains(opts.ReadOnly, field.Name) {
+		if slices.Contains(opts.ReadOnly, field.Name) {
 			if existing.IsValid() {
 				fieldValue.Set(existing.FieldByName(field.Name))
 			}
@@ -448,10 +441,8 @@ func setFieldFromString(fieldValue reflect.Value, fieldType reflect.Type, raw st
 }
 
 func primaryKeyField(meta model.ModelMeta) (model.FieldMeta, error) {
-	for _, field := range meta.Fields {
-		if field.PrimaryKey {
-			return field, nil
-		}
+	if field, ok := modelmeta.PrimaryKey(meta); ok {
+		return field, nil
 	}
 	return model.FieldMeta{}, fmt.Errorf("model %s has no primary key field", meta.Name)
 }

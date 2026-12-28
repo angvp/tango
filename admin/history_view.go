@@ -14,6 +14,7 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -271,7 +272,7 @@ func (s site) historyRowOf(ctx context.Context, record AdminChangeRecord) (histo
 // kept. registration is the zero value for a model that is not registered.
 func changeText(ctx context.Context, registration ModelRegistration, change fieldChange) string {
 	label := listHeader(change.Field, registration.Options)
-	field, _ := findFieldMeta(registration.Model, change.Field)
+	field, _ := modelmeta.Field(registration.Model, change.Field)
 	switch {
 	case change.Before != nil && change.After != nil:
 		return i18n.T(ctx, "admin.history.changed_value", "%s: %s → %s", label,

@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"slices"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -104,7 +106,7 @@ func resolveLookups(adminReg *adminregistry.Registry, registration ModelRegistra
 		if !ok {
 			continue
 		}
-		if contains(registration.Options.ReadOnly, field.Name) && !contains(registration.Options.Filters, field.Name) {
+		if slices.Contains(registration.Options.ReadOnly, field.Name) && !slices.Contains(registration.Options.Filters, field.Name) {
 			continue // a read-only field shows its value and is searched only as a filter
 		}
 		resolved, err := resolveLookup(adminReg, registration, field, widget.LookupRules())
@@ -154,16 +156,14 @@ func resolveLookup(adminReg *adminregistry.Registry, registration ModelRegistrat
 }
 
 func checkSearchField(meta model.ModelMeta, name string) error {
-	for _, field := range meta.Fields {
-		if field.Name != name {
-			continue
-		}
-		if field.Type.Kind() != reflect.String {
-			return fmt.Errorf("search field %q on %s is %s, and must be a string", name, meta.Name, field.Type.Kind())
-		}
-		return nil
+	field, ok := modelmeta.Field(meta, name)
+	if !ok {
+		return fmt.Errorf("search field %q is not a field of %s", name, meta.Name)
 	}
-	return fmt.Errorf("search field %q is not a field of %s", name, meta.Name)
+	if field.Type.Kind() != reflect.String {
+		return fmt.Errorf("search field %q on %s is %s, and must be a string", name, meta.Name, field.Type.Kind())
+	}
+	return nil
 }
 
 // lookupPath is the canonical URL of a model field's search route. The form

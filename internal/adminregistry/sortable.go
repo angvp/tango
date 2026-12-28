@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -27,7 +28,7 @@ func validateSortable(meta model.ModelMeta, opts Options) error {
 		}
 		seen[name] = struct{}{}
 
-		field, ok := findField(meta, name)
+		field, ok := modelmeta.Field(meta, name)
 		if !ok {
 			if _, synthetic := opts.Display[name]; synthetic {
 				return fmt.Errorf("tango admin: Sortable column %q on %s is a Display column with no field to sort by", name, meta.Name)

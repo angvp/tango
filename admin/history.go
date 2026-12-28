@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/internal/adminregistry"
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/internal/storeexec"
 	"github.com/angvp/tango/model"
 )
@@ -348,7 +350,7 @@ func (s site) storedLabel(ctx context.Context, meta model.ModelMeta, opts adminr
 		if opts.Label != "" {
 			first = opts.Label
 		}
-		if _, ok := findFieldMeta(meta, first); ok {
+		if _, ok := modelmeta.Field(meta, first); ok {
 			opts.ListDisplay = []string{first}
 		}
 	}
@@ -369,7 +371,7 @@ func (s site) changedFields(ctx context.Context, meta model.ModelMeta, opts admi
 			continue
 		}
 		change := fieldChange{Field: field.Name}
-		if contains(opts.HistoryValues, field.Name) {
+		if slices.Contains(opts.HistoryValues, field.Name) {
 			change.Before, change.BeforeCut = s.historyValue(ctx, field, was)
 			change.After, change.AfterCut = s.historyValue(ctx, field, is)
 		}
@@ -386,7 +388,7 @@ func (s site) rowValues(ctx context.Context, meta model.ModelMeta, opts adminreg
 		return changes
 	}
 	for _, field := range meta.Fields {
-		if !contains(opts.HistoryValues, field.Name) {
+		if !slices.Contains(opts.HistoryValues, field.Name) {
 			continue
 		}
 		change := fieldChange{Field: field.Name}

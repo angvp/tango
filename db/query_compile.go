@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -181,16 +182,8 @@ func legacyQueryError(meta model.ModelMeta, field string, err error) error {
 // the Where and Any lists, whose messages predate Filter, and "" for Filter
 // leaves.
 func validateCondition(meta model.ModelMeta, condition Condition, label string) (model.FieldMeta, error) {
-	var field model.FieldMeta
-	known := false
-	for _, candidate := range meta.Fields {
-		if candidate.Name == condition.Field {
-			field = candidate
-			known = true
-			break
-		}
-	}
-	if !known {
+	field, ok := modelmeta.Field(meta, condition.Field)
+	if !ok {
 		return field, conditionError(label, "unknown %sfield %q for model %s", label, condition.Field, meta.Name)
 	}
 	return validateKnownCondition(field, condition, label)
@@ -278,7 +271,7 @@ func (s *Store) selectSQL(meta model.ModelMeta, query Query) (string, []any, err
 				direction = "DESC"
 			}
 
-			if !hasField(meta, fieldName) {
+			if _, ok := modelmeta.Field(meta, fieldName); !ok {
 				return "", nil, legacyQueryError(meta, fieldName, fmt.Errorf("tango db: unknown OrderBy field %q for model %s", fieldName, meta.Name))
 			}
 

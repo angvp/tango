@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -21,7 +22,7 @@ func validateFilters(meta model.ModelMeta, names []string) error {
 		}
 		seen[name] = struct{}{}
 
-		field, _ := findField(meta, name)
+		field, _ := modelmeta.Field(meta, name)
 		if !filterable(field) {
 			return fmt.Errorf("tango admin: Filters field %q on %s must be a boolean or foreign key", name, meta.Name)
 		}
@@ -45,15 +46,4 @@ func filterable(field model.FieldMeta) bool {
 	default:
 		return false
 	}
-}
-
-// findField returns the metadata of the named field of meta, and whether it
-// exists.
-func findField(meta model.ModelMeta, name string) (model.FieldMeta, bool) {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return field, true
-		}
-	}
-	return model.FieldMeta{}, false
 }

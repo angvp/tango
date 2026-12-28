@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -82,9 +83,9 @@ func planRelatedMany(rows any, keyField string, child model.ModelMeta, childFiel
 	if err != nil {
 		return relatedManyPlan{}, err
 	}
-	foreignKey, err := fieldNamed(child, childField)
-	if err != nil {
-		return relatedManyPlan{}, err
+	foreignKey, ok := modelmeta.Field(child, childField)
+	if !ok {
+		return relatedManyPlan{}, &QueryError{Model: child.Name, Field: childField, Reason: fmt.Sprintf("unknown field %q for model %s", childField, child.Name)}
 	}
 	if err := sameFieldType(child.Name, childField, foreignKey.Type, keyType); err != nil {
 		return relatedManyPlan{}, err
@@ -103,15 +104,4 @@ func planRelatedMany(rows any, keyField string, child model.ModelMeta, childFiel
 		query:      query,
 		dest:       destValue,
 	}, nil
-}
-
-// fieldNamed returns the metadata of the field name on meta, or a QueryError
-// when the model has no such field.
-func fieldNamed(meta model.ModelMeta, name string) (model.FieldMeta, error) {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return field, nil
-		}
-	}
-	return model.FieldMeta{}, &QueryError{Model: meta.Name, Field: name, Reason: fmt.Sprintf("unknown field %q for model %s", name, meta.Name)}
 }

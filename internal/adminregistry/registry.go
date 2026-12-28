@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/angvp/tango/internal/lifecycle"
+	"github.com/angvp/tango/internal/modelmeta"
 	"github.com/angvp/tango/model"
 )
 
@@ -116,10 +117,8 @@ func (r *Registry) Register(value any, opts Options) error {
 		return err
 	}
 	for _, name := range opts.Search {
-		for _, field := range meta.Fields {
-			if field.Name == name && field.Type.Kind() != reflect.String {
-				return fmt.Errorf("tango admin: Search field %q on %s must be a string", name, meta.Name)
-			}
+		if field, ok := modelmeta.Field(meta, name); ok && field.Type.Kind() != reflect.String {
+			return fmt.Errorf("tango admin: Search field %q on %s must be a string", name, meta.Name)
 		}
 	}
 	if err := validateOrderingFields(meta, opts.Ordering); err != nil {
@@ -223,20 +222,11 @@ func validateListDisplay(meta model.ModelMeta, opts Options) error {
 		if fn == nil {
 			return fmt.Errorf("tango admin: Display %q on %s is nil", name, meta.Name)
 		}
-		if !hasModelField(meta, name) && opts.Labels[name] == "" {
+		if _, ok := modelmeta.Field(meta, name); !ok && opts.Labels[name] == "" {
 			return fmt.Errorf("tango admin: Display column %q on %s is not a model field, so it needs a Labels entry for its header", name, meta.Name)
 		}
 	}
 	return nil
-}
-
-func hasModelField(meta model.ModelMeta, name string) bool {
-	for _, field := range meta.Fields {
-		if field.Name == name {
-			return true
-		}
-	}
-	return false
 }
 
 // validateLabelKeys validates Labels like any field-name map, except that a
