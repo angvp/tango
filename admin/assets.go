@@ -1,15 +1,11 @@
 package admin
 
 import (
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
-	"fmt"
 	"net/http"
-	"path"
-	"strings"
 
 	"github.com/angvp/tango"
+	"github.com/angvp/tango/internal/staticasset"
 )
 
 // assetRoutePrefix is where admin serves its own static files. Each file's
@@ -20,29 +16,8 @@ const assetRoutePrefix = "/admin/_assets/"
 //go:embed assets/widgets.js assets/bulk.js assets/nav.js assets/admin.css
 var assetFiles embed.FS
 
-// staticAsset is one embedded admin file served at its content-hashed URL.
-type staticAsset struct {
-	// URL is the path the file is served at, e.g. /admin/_assets/widgets.<hash>.js.
-	URL         string
-	ContentType string
-	Body        []byte
-}
-
-// newStaticAsset embeds the file at source and names it name.<hash><ext>,
-// where hash is the first 16 hex digits of the SHA-256 of its bytes.
-func newStaticAsset(source, contentType string) staticAsset {
-	body, err := assetFiles.ReadFile(source)
-	if err != nil {
-		panic(fmt.Sprintf("admin: embedded asset %s: %v", source, err))
-	}
-	sum := sha256.Sum256(body)
-	ext := path.Ext(source)
-	name := strings.TrimSuffix(path.Base(source), ext)
-	return staticAsset{
-		URL:         assetRoutePrefix + name + "." + hex.EncodeToString(sum[:8]) + ext,
-		ContentType: contentType,
-		Body:        body,
-	}
+func newStaticAsset(source, contentType string) staticasset.Asset {
+	return staticasset.New(assetFiles, assetRoutePrefix, source, contentType)
 }
 
 // widgetsAsset is the one script every admin widget with behaviour shares.
@@ -66,20 +41,9 @@ var adminStyleAsset = newStaticAsset("assets/admin.css", "text/css; charset=utf-
 // require a session.
 func assetRoutes() tango.URLs {
 	return tango.URLs{
-		tango.Path(http.MethodGet, widgetsAsset.URL, serveStaticAsset(widgetsAsset), hiddenPage),
-		tango.Path(http.MethodGet, bulkAsset.URL, serveStaticAsset(bulkAsset), hiddenPage),
-		tango.Path(http.MethodGet, navAsset.URL, serveStaticAsset(navAsset), hiddenPage),
-		tango.Path(http.MethodGet, adminStyleAsset.URL, serveStaticAsset(adminStyleAsset), hiddenPage),
-	}
-}
-
-func serveStaticAsset(asset staticAsset) tango.View {
-	return func(ctx *tango.Context) error {
-		w := ctx.ResponseWriter()
-		w.Header().Set("Content-Type", asset.ContentType)
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		_, err := w.Write(asset.Body)
-		return err
+		tango.Path(http.MethodGet, widgetsAsset.URL, widgetsAsset.Serve, hiddenPage),
+		tango.Path(http.MethodGet, bulkAsset.URL, bulkAsset.Serve, hiddenPage),
+		tango.Path(http.MethodGet, navAsset.URL, navAsset.Serve, hiddenPage),
+		tango.Path(http.MethodGet, adminStyleAsset.URL, adminStyleAsset.Serve, hiddenPage),
 	}
 }
