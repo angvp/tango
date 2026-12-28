@@ -42,28 +42,15 @@ func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) (
 			result = failure("internal error")
 		}
 	}()
-	target, sent, body, err := t.request(arguments)
-	if err != nil {
-		return failure("invalid arguments: " + err.Error())
-	}
-	// The router prefers /orders/all to /orders/{id}, and skips a pattern whose
-	// regular expression does not match, so an argument could otherwise pick a
-	// route nobody named as a tool.
-	found := chi.NewRouteContext()
-	if c.routes.Find(found, t.method, target.Path) != t.pattern {
-		return failure("invalid arguments: the path arguments do not name anything this tool can reach")
-	}
-	// In /{a}-{b}, a value with a "-" would be split in another place, and the
-	// route would act on values the agent did not send.
-	for _, name := range t.path {
-		if found.URLParam(name) != sent[name] {
-			return failure("invalid arguments: " + name + ": the route's path cannot carry this value beside the others")
-		}
-	}
 	outer, ok := ctx.Value(outerKey{}).(*http.Request)
 	if !ok {
 		c.logger.Error("mcp: a tool was called outside a request", slog.String("tool", t.definition.Name))
 		return failure("internal error")
+	}
+	target, body, refused := c.target(t, arguments)
+	if refused != nil {
+		c.logCall(t, outer, refused, nil)
+		return failure("invalid arguments: " + refused.text)
 	}
 	// The route gets a context of its own: only the caller going away crosses
 	// over, never a value that middleware on the MCP path stored.
@@ -74,7 +61,36 @@ func (c *caller) call(ctx context.Context, t *tool, arguments json.RawMessage) (
 	request := c.newRequest(inner, outer, t, target, body)
 	response := &recorder{header: http.Header{}, limit: maxResponse}
 	c.router.ServeHTTP(response, request)
-	return response.result(t.definition.OutputSchema != nil)
+	result = response.result(t.definition.OutputSchema != nil)
+	c.logCall(t, outer, nil, response)
+	return result
+}
+
+// target is the URL and body of a call, once they are sure to reach the
+// tool's own route with the values the agent sent.
+func (c *caller) target(t *tool, arguments json.RawMessage) (*url.URL, []byte, *refusal) {
+	target, sent, body, err := t.request(arguments)
+	if err != nil {
+		if refused, ok := errors.AsType[*refusal](err); ok {
+			return nil, nil, refused
+		}
+		return nil, nil, &refusal{reason: "the arguments do not match the tool's schema", argument: t.blamed(err.Error()), text: err.Error()}
+	}
+	// The router prefers /orders/all to /orders/{id}, and skips a pattern whose
+	// regular expression does not match, so an argument could otherwise pick a
+	// route nobody named as a tool.
+	found := chi.NewRouteContext()
+	if c.routes.Find(found, t.method, target.Path) != t.pattern {
+		return nil, nil, &refusal{reason: "the path arguments reach another route, or none", text: "the path arguments do not name anything this tool can reach"}
+	}
+	// In /{a}-{b}, a value with a "-" would be split in another place, and the
+	// route would act on values the agent did not send.
+	for _, name := range t.path {
+		if found.URLParam(name) != sent[name] {
+			return nil, nil, &refusal{reason: "the route would read another path value", argument: name, text: name + ": the route's path cannot carry this value beside the others"}
+		}
+	}
+	return target, body, nil
 }
 
 func (c *caller) newRequest(ctx context.Context, outer *http.Request, t *tool, target *url.URL, body []byte) *http.Request {
@@ -154,11 +170,11 @@ func (t *tool) url(args map[string]json.RawMessage) (*url.URL, map[string]string
 	for _, name := range t.path {
 		texts, err := queryValues(args[name])
 		if err != nil || len(texts) != 1 {
-			return nil, nil, fmt.Errorf("%s: must be one text, number or boolean", name)
+			return nil, nil, &refusal{reason: "not a path value", argument: name, text: name + ": must be one text, number or boolean"}
 		}
 		value := texts[0]
 		if value == "" || value == "." || value == ".." || strings.Contains(value, "/") {
-			return nil, nil, fmt.Errorf("%s: %q is not a path value", name, value)
+			return nil, nil, &refusal{reason: "not a path value", argument: name, text: fmt.Sprintf("%s: %q is not a path value", name, value)}
 		}
 		sent[name] = value
 		replacements = append(replacements, "{"+name+"}", value)
@@ -170,7 +186,7 @@ func (t *tool) url(args map[string]json.RawMessage) (*url.URL, map[string]string
 	for _, name := range t.query {
 		values, err := queryValues(args[name])
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", name, err)
+			return nil, nil, &refusal{reason: "not a query value", argument: name, text: name + ": " + err.Error()}
 		}
 		if len(values) > 0 {
 			query[name] = values

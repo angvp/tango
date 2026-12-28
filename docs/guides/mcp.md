@@ -119,9 +119,22 @@ Name a route as a tool only when you would let the caller's token do it unattend
 
 A call is two requests: `POST /mcp`, then the route.
 
-- **Global middleware runs for both.** The access log has two lines, and a global [rate limit](rate-limiting.md) counts two.
+- **Global middleware runs for both.** The access log has two lines, which [the tool call's line](#reading-the-log) ties together, and a global [rate limit](rate-limiting.md) counts two.
 - **A rate limit by address** sees the caller's address on both. If it reads `X-Forwarded-For` from a trusted proxy, add that header to `Options.ForwardHeaders`; without it, every agent shares the proxy's limit.
 - **A global `csrf.Protect`** refuses `/mcp` and every tool that is not a `GET`, because an agent has no form token. Exempt those routes and authenticate them with a token ([CSRF guide](csrf.md)), or protect only the group that serves forms.
+
+## Reading the log
+
+Each tool call also logs one line at info, `mcp.EventToolCall`:
+
+```text
+INFO tango.mcp.tool_call tool=get_ticket request_id=9f2c route_request_id=41d7 status=404
+INFO tango.mcp.tool_call tool=create_ticket request_id=b310 refused="the arguments do not match the tool's schema" argument=title
+```
+
+- `request_id` is the ID of `POST /mcp` and `route_request_id` the ID of the route's own request, so you can put the lines of one call together. Both need [`tango.RequestID`](observability.md#request-middleware).
+- `status` is the route's answer. A call refused before its route has `refused` instead, with the `argument` at fault when it is one the tool has.
+- What the agent sent is never in the line. A call to a tool that does not exist logs only its `POST /mcp`.
 
 There are no sessions, so [any replica](running-more-than-one-instance.md) can answer any request.
 

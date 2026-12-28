@@ -314,6 +314,7 @@ See [the uploads guide](guides/uploads.md).
 
 | Symbol | What it's for |
 |---|---|
+| `const EventToolCall = "tango.mcp.tool_call"` | The [log event](guides/mcp.md#reading-the-log) of one tool call: its tool, both request IDs, and the status or why it was refused. |
 | `func New(Options) tango.App`, `const DefaultPath = "/mcp"` | Serves every route whose `RouteDoc` sets `Tool` as a tool for AI agents, over Streamable HTTP without sessions. A call is a request through the app's router. Adds a `tango check` that names a route that cannot be a tool. Not covered by the compatibility promise; see [the guide](guides/mcp.md). |
 | `type Options struct{ Name, Version, Instructions, Path string; Middleware []tango.Middleware; ForwardHeaders, Hosts []string }` | `Middleware` guards listing and calling. `ForwardHeaders` names headers the route receives besides `Authorization`; `Cookie` is refused at registration. `Hosts` are the host names answered to; empty accepts any, except a public name on a loopback address. |
 

@@ -12,6 +12,7 @@ Canonical example: `examples/mcp`. Human guide: `docs/guides/mcp.md`.
 - Give each path parameter a segment of its own. In `/{a}-{b}` a value that holds the separator may be refused.
 - Return `*tango.Error` with a `Message` that tells the agent what to do next.
 - Guard the route itself. Only `Authorization` reaches it, and context values from `Options.Middleware` do not.
+- To see why a call failed, read its `tango.mcp.tool_call` log line: `status`, or `refused` and `argument`.
 - Run `tango check`: it names every route that cannot be a tool.
 
 ## Don't
