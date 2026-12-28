@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/angvp/tango/model"
 )
 
 func TestEveryVerbRefusesAnUnknownModelWithADidYouMean(t *testing.T) {
@@ -115,5 +117,24 @@ func TestPrimaryKeysAndMissingRowsAreReportedNotIgnored(t *testing.T) {
 	}
 	if _, err := v.Get("blog.Post", 999); err == nil {
 		t.Error("Get of a missing row succeeded")
+	}
+}
+
+func TestMissingFieldErrorsNameTheModel(t *testing.T) {
+	meta := model.ModelMeta{App: "blog", Name: "Post", Fields: []model.FieldMeta{{Name: "Title"}, {Name: "Views"}}}
+	_, err := primaryKeyValue(meta, 1)
+	if want := "blog.Post has no primary key"; err == nil || err.Error() != want {
+		t.Errorf("primaryKeyValue error = %v, want %q", err, want)
+	}
+	_, err = fieldOf(meta, "Nope")
+	if want := `blog.Post has no field "Nope" (fields: Title, Views)`; err == nil || err.Error() != want {
+		t.Errorf("fieldOf error = %v, want %q", err, want)
+	}
+}
+
+func TestGetNamesThePrimaryKeyItCannotConvert(t *testing.T) {
+	_, err := newVerbs(t, false).Get("blog.Post", "x")
+	if want := "primary key ID of blog.Post: want int64, got string"; err == nil || err.Error() != want {
+		t.Errorf("Get error = %v, want %q", err, want)
 	}
 }
