@@ -29,6 +29,9 @@ func TestWarnOldLibrary(t *testing.T) {
 		{"require with replace", "module x\nrequire github.com/angvp/tango v0.0.0\nreplace github.com/angvp/tango => ../tango\n", false},
 		{"replace block", "module x\nreplace (\n\tgithub.com/angvp/tango v0.9.0 => ../tango\n)\n", false},
 		{"no requirement", "module x\nrequire github.com/other/z v1.0.0\n", false},
+		{"after another block", "module x\nexclude (\n\tgithub.com/angvp/tango v0.1.0\n)\nrequire github.com/angvp/tango v0.9.0\n", true},
+		{"after a replace block for another module", "module x\nreplace (\n\tgithub.com/other/z => ../z\n)\nrequire github.com/angvp/tango v0.9.0\n", true},
+		{"a version with a part that is not a number", "module x\nrequire github.com/angvp/tango v0.x.0\n", false},
 		{"unparsable", "module x\nrequire github.com/angvp/tango vNEXT\n", false},
 	}
 	for _, c := range cases {

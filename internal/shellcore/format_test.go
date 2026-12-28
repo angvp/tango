@@ -5,7 +5,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/angvp/tango/model"
 )
+
+type mixed struct {
+	Shown  string
+	hidden string
+	Note   *string
+}
 
 type post struct {
 	Title string
@@ -33,6 +41,9 @@ func TestFormatPrintsValuesDeterministically(t *testing.T) {
 		{"error", errors.New("boom"), `error("boom")`},
 		{"struct", post{"T", 3}, `{Title:"T" Views:3}`},
 		{"pointer to struct", &post{"T", 3}, `&{Title:"T" Views:3}`},
+		{"decimal", model.MustDecimal("12.50"), "12.50"},
+		{"unexported fields are left out", mixed{Shown: "a", hidden: "b"}, `{Shown:"a" Note:nil}`},
+		{"a pointer field shows its value", mixed{Shown: "a", Note: new("n")}, `{Shown:"a" Note:"n"}`},
 		{"nested time in a map", map[string]any{"at": when}, `map[at:2026-10-09T12:30:00+02:00]`},
 		{
 			"rows print one per line",
