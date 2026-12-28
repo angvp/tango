@@ -140,11 +140,18 @@ func TestSafeMethodsAndExemptPathsSkipTheCheck(t *testing.T) {
 	if w.Code != http.StatusNoContent {
 		t.Errorf("exempt POST status = %d", w.Code)
 	}
-	for _, m := range []string{http.MethodHead, http.MethodOptions} {
+	for _, m := range []string{http.MethodHead, http.MethodOptions, http.MethodTrace} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest(m, "/form", nil))
 		if w.Code == http.StatusForbidden {
 			t.Errorf("%s was refused", m)
+		}
+	}
+	for _, m := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete, "get"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(m, "/form", nil))
+		if w.Code != http.StatusForbidden {
+			t.Errorf("%s without a token = %d, want 403", m, w.Code)
 		}
 	}
 }

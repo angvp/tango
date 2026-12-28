@@ -27,6 +27,9 @@ func TestTheGuardRefusesOnlyUnsafeRequestsFromElsewhere(t *testing.T) {
 		{http.MethodGet, "https://evil.example.org", true},
 		{http.MethodHead, "https://evil.example.org", true},
 		{http.MethodOptions, "https://evil.example.org", true},
+		{http.MethodTrace, "https://evil.example.org", true},
+		{http.MethodConnect, "https://evil.example.org", false},
+		{"get", "https://evil.example.org", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method+" from "+tt.origin, func(t *testing.T) {
