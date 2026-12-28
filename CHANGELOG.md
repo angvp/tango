@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- **A mail sender's error could show the recipient or a reset link.** The text kept of a failed send hides them whatever their case, but not when it also held a letter such as `İ`, whose lower case is longer. They are now hidden there too.
+
 ## [0.15.0] - 2026-12-28
 
 ### Added

@@ -4,6 +4,7 @@ package mailredact
 import (
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/angvp/tango/mail"
 )
@@ -25,19 +26,40 @@ func Text(text string, message mail.Message, secrets ...string) string {
 
 // replaceFold replaces every case-insensitive occurrence of old in s.
 func replaceFold(s, old, replacement string) string {
-	lowerS, lowerOld := strings.ToLower(s), strings.ToLower(old)
-	if len(lowerS) != len(s) || len(lowerOld) != len(old) {
-		return strings.ReplaceAll(s, old, replacement) // case mapping changed lengths
-	}
 	var b strings.Builder
 	for {
-		i := strings.Index(lowerS, lowerOld)
-		if i < 0 {
+		start, end, found := indexFold(s, old)
+		if !found {
 			b.WriteString(s)
 			return b.String()
 		}
-		b.WriteString(s[:i])
+		b.WriteString(s[:start])
 		b.WriteString(replacement)
-		s, lowerS = s[i+len(old):], lowerS[i+len(old):]
+		s = s[end:]
 	}
+}
+
+// indexFold finds the first s[start:end] equal to old whatever its case. It
+// compares as many runes as old has, not bytes, because a letter and its other
+// case can differ in length.
+func indexFold(s, old string) (start, end int, found bool) {
+	for range utf8.RuneCountInString(old) {
+		if end == len(s) {
+			return 0, 0, false
+		}
+		end += runeLen(s[end:])
+	}
+	for !strings.EqualFold(s[start:end], old) {
+		if end == len(s) {
+			return 0, 0, false
+		}
+		start += runeLen(s[start:])
+		end += runeLen(s[end:])
+	}
+	return start, end, true
+}
+
+func runeLen(s string) int {
+	_, size := utf8.DecodeRuneInString(s)
+	return size
 }
