@@ -6,6 +6,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
+- **Another site could sign a visitor out of `accounts`.** A form posted from another site to `/accounts/logout/` arrives without the session cookie, but the answer cleared it anyway. Logout now clears only a cookie the request carried, and logout forms need no change. If you copied the logout view of the [application auth guide](docs/guides/application-auth.md#logout), make the same change there.
 - **A mail sender's error could show the recipient or a reset link.** The text kept of a failed send hides them whatever their case, but not when it also held a letter such as `İ`, whose lower case is longer. They are now hidden there too.
 
 ## [0.15.0] - 2026-12-28

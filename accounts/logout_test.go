@@ -107,3 +107,33 @@ func TestLogoutDoesNotAffectOtherSessionsForSameAccount(t *testing.T) {
 		t.Fatalf("second session after first session's logout = %d, want %d (untouched)", stillWorks.Code, http.StatusOK)
 	}
 }
+
+// A form on another site can post here, and the browser then leaves out the
+// SameSite=Lax session cookie. The answer must not clear a cookie the request
+// did not carry, or any site could sign a visitor out.
+func TestLogoutClearsOnlyACookieTheRequestCarried(t *testing.T) {
+	handler, _ := buildProtectedTestHandler(t)
+	for name, tt := range map[string]struct {
+		cookie *http.Cookie
+		clears bool
+	}{
+		"no session cookie, as from another site": {nil, false},
+		"another cookie":          {&http.Cookie{Name: "theme", Value: "dark"}, false},
+		"a session already ended": {&http.Cookie{Name: "tango_account_session", Value: "stale"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/accounts/logout/", nil)
+			if tt.cookie != nil {
+				request.AddCookie(tt.cookie)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != http.StatusFound {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusFound)
+			}
+			if got := response.Header().Values("Set-Cookie"); (len(got) > 0) != tt.clears {
+				t.Fatalf("Set-Cookie = %q, want a clearing cookie: %v", got, tt.clears)
+			}
+		})
+	}
+}

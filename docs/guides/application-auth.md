@@ -142,7 +142,7 @@ if err := store.Get(ctx.Context(), userMeta, userID, &user); err != nil {
 
 ## Logout
 
-Logout deletes the session row and clears the cookie:
+Logout deletes the session row and clears the cookie. Mount it for `POST` only, and clear the cookie only when the request carried it: a form on another site can post here, and the browser then leaves out a `SameSite=Lax` cookie but would still obey an answer that clears it.
 
 ```go
 func Logout(store *db.Store, sessionMeta model.ModelMeta) tango.View {
@@ -151,14 +151,15 @@ func Logout(store *db.Store, sessionMeta model.ModelMeta) tango.View {
 			if err := auth.DeleteSession(ctx.Context(), store, sessionMeta, cookie.Value); err != nil {
 				return err
 			}
+			http.SetCookie(ctx.ResponseWriter(), &http.Cookie{
+				Name:     "app_session",
+				Path:     "/",
+				MaxAge:   -1,
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+				Secure:   auth.IsHTTPS(ctx.Request()),
+			})
 		}
-		http.SetCookie(ctx.ResponseWriter(), &http.Cookie{
-			Name:     "app_session",
-			Value:    "",
-			Path:     "/",
-			MaxAge:   -1,
-			HttpOnly: true,
-		})
 		return ctx.Redirect("/login/")
 	}
 }

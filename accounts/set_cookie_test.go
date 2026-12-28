@@ -71,7 +71,11 @@ func TestSetCookieHeadersAreExact(t *testing.T) {
 			return postLogin(t, h, url.Values{"email": {"tara@example.com"}, "password": {"correct-password"}})
 		}, session},
 		{"logout", "tango_account_session", nil, func(t *testing.T, h http.Handler) *httptest.ResponseRecorder {
-			return send(h, http.MethodPost, "/accounts/logout/")
+			request := httptest.NewRequest(http.MethodPost, "/accounts/logout/", nil)
+			request.AddCookie(&http.Cookie{Name: "tango_account_session", Value: "any"})
+			response := httptest.NewRecorder()
+			h.ServeHTTP(response, request)
+			return response
 		}, `=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0`},
 	}
 	for _, tt := range tests {
