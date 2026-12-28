@@ -1,6 +1,29 @@
 # Upgrading
 
-This page lists what a host application changes when it upgrades from v0.13.x to v0.14.0, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+This page lists what a host application changes when it upgrades from v0.14.x to v0.15.0, from v0.13.x to v0.14.0, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
+
+## v0.14.x to v0.15.0
+
+There is no model change, so there is nothing to migrate.
+
+### `path`, `query` and `check` tags on a typed input now act
+
+`tango.JSONPath` and `tango.JSONView` used to ignore these tags, and every field came from the body. Search your input structs for `path:"`, `query:"` and `check:"`. A struct without them is unchanged.
+
+- **A field with only a `query` tag** is now read from the query, and a body that sends it no longer sets it. If the body should set it, remove the tag. This change gives no error, so look for it.
+- **A field with a `path` or `query` tag and a `json` name** makes the program panic when the route is declared. Keep one of the two.
+- **A tag deeper in the input**, such as a query struct used as one of the body's fields, panics too. Give the body a copy of that struct without the tags.
+- **A `check` tag** is read as tanGO's [rules](guides/context-and-binding.md#checks). One it does not know panics.
+
+`tango check` declares the routes, so it finds every panic before you deploy. See [typed path and query values](guides/context-and-binding.md#typed-path-and-query-values).
+
+### `Store.Upsert` does not see an `AFTER` trigger's changes
+
+On PostgreSQL and SQLite the creation time and `db.UpsertAdd` totals now come from the upsert's own statement. If a trigger of yours changes those columns after the write, read the row again. MySQL is unchanged.
+
+### Update the CLI before you use data migrations
+
+`tango makemigrations --data` writes a step that a CLI older than v0.15.0 refuses by name. Update it on every machine that runs `tango makemigrations`.
 
 ## v0.13.x to v0.14.0
 

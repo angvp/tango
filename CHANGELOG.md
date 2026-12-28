@@ -4,11 +4,12 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-28
+
 ### Added
 
 - **OpenAPI: a `doc:"..."` struct tag describes a field.** It becomes the `description` of a body or response field, or of a query parameter. A document whose types have no such tag is unchanged. See [how Go types become schemas](docs/guides/openapi.md#how-go-types-become-schemas).
 - **Routes as tools for AI agents (experimental).** The new module `github.com/angvp/tango/mcp` serves, over the Model Context Protocol, every route whose `tango.RouteDoc` sets the new field `Tool`. A tool call goes through the app's own router, so the route's middleware, authentication, validation and errors apply to it. Nothing is exposed unless a route names itself and `mcp.New` is installed, and the core gains no dependency. Each call logs its tool, its status or why it was refused, and the request IDs that tie its lines together. See the [guide](docs/guides/mcp.md) and [`examples/mcp`](examples/mcp).
-
 - **Typed path and query values.** A field of a `tango.JSONPath` input tagged `path:"name"` or `query:"name"` is read from the request, and the rest from the body. `ctx.BindParams` does the same in any View. A path value that does not parse answers `404`, a query parameter `400` with its name. OpenAPI and agent tools describe the same struct. See [typed path and query values](docs/guides/context-and-binding.md#typed-path-and-query-values).
 - **Checks in tags.** `check:"required,max=500"` on an input field refuses the request with `422` and every failing field. The rules are `required`, `min`, `max`, `oneof` and `email`. See [checks](docs/guides/context-and-binding.md#checks).
 - **Data migrations.** `tango makemigrations --data app.name` writes a migration for a change to rows, such as merging duplicates before a unique key. Its `migration.RunData` function and the record that it ran commit in one transaction on all three databases, so a failure is rolled back. On MySQL a schema statement inside the function commits by itself and breaks that. A `tango` CLI older than this release refuses a project that has one. See [changing rows](docs/guides/migrations.md#changing-rows).
@@ -716,7 +717,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/angvp/tango/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/angvp/tango/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/angvp/tango/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/angvp/tango/compare/v0.12.2...v0.13.0
