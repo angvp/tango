@@ -17,7 +17,8 @@ import (
 // Asset is one embedded file. Its URL carries a hash of its exact bytes, so
 // a cached copy can never be stale and the response can be cached immutably.
 type Asset struct {
-	// URL is the path the file is served at, e.g. /admin/_assets/widgets.<hash>.js.
+	// URL is the prefix New was given and the file's hashed name, e.g.
+	// /accounts/_assets/accounts.<hash>.css.
 	URL         string
 	ContentType string
 	Body        []byte

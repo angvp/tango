@@ -484,7 +484,7 @@ A page of your own can live inside the admin, behind the same sign-in, with the 
 
 ```go
 err := admin.RegisterPage(registry, admin.Page{
-	Path:  "logos",         // served at /admin/logos/
+	Path:  "logos",         // served at /admin/logos/ (see admin.WithPath)
 	Title: "Client logos",  // the page title and the navigation label
 	Nav:   true,            // list it in the navigation, after the models
 	View: func(ctx *tango.Context) error {
@@ -641,6 +641,35 @@ The admin's stylesheet is precompiled and ships with the admin. Widgets can rely
 A widget that hard-codes light colours stays light inside a dark admin; fixing it is the widget's job, as there is no theming hook. Branding's `LogoURL` is shown as is, so use a logo that reads on both sidebars: the light sidebar in the light theme and the dark sidebar in the dark theme.
 
 The Markdown field's preview is deliberately a white canvas in both themes. It is an isolated, sandboxed page, so it shows what your renderer produced and is not a promise that the text matches your public site, whose styling and dark-mode behaviour are yours to own.
+
+## Serving the admin at another path
+
+The admin is served at `/admin/`. `admin.WithPath` puts all of it somewhere else:
+
+```go
+admin.New(store, admin.WithPath("/back-office/"))
+```
+
+The login, the pages, the static files, the cookies and the redirects move together, and so do [pages of your own](#admin-pages) and the [Tasks page](tasks.md#in-the-admin). Nothing answers at `/admin/` any more: it is your application's ordinary 404, with no redirect that would give the new path away. Staff stay signed in; a theme or density choice made at the old path has to be made again.
+
+An empty path keeps `/admin/`, so the path can come from a variable of your choosing and stay out of the repository:
+
+```go
+admin.New(store, admin.WithPath(os.Getenv("ADMIN_PATH")))
+```
+
+A path is one or more segments of letters, digits, `-`, `_`, `.` and `~`, such as `/internal/panel/`, and no segment starts with a dot. The slash at either end is optional. `tango check` reports:
+
+| Finding | Result |
+|---|---|
+| A path that cannot be used, such as `/`, `/../` or `/{id}/`. The application does not start with it either. | Fails |
+| A route of another app at or under the admin's path, such as `/accounts/login/` with `admin.WithPath("/accounts/")`. | Fails |
+| An empty path. The admin is at `/admin/`, which is not what you meant if the variable should have been set. | Warns |
+
+**What this protects.** A path that is hard to guess keeps away scanners that try `/admin/`, and keeps them out of your logs. It is not access control: the path shows in links, logs and browser history, and anyone who has it reaches the login page. Strong passwords and the login limiter still do the work; restrict the path by network at your proxy if you can.
+
+- **Links of your own.** Inside an admin page or widget, build addresses with `admin.URL`: `admin.URL(ctx.Context(), "stock")` is `/admin/stock/` or `/back-office/stock/`. Each segment is escaped. It knows the path only during a request to the admin; elsewhere it answers for `/admin/`.
+- **Search engines.** Every answer under a changed path carries `X-Robots-Tag: noindex`. Do not add the path to `robots.txt`, which anyone can read, or to your sitemap: [`seo`](seo.md) leaves out `/admin` for you and cannot know another path.
 
 ## Refusing cross-origin posts
 

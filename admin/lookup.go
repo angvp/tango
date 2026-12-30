@@ -168,8 +168,8 @@ func checkSearchField(meta model.ModelMeta, name string) error {
 
 // lookupPath is the canonical URL of a model field's search route. The form
 // hands it to the widget, and lookupRoutes registers exactly it.
-func lookupPath(modelName, field string) string {
-	return modelAdminPath(modelName) + "_lookup/" + field + "/"
+func lookupPath(root, modelName, field string) string {
+	return modelAdminPath(root, modelName) + "_lookup/" + field + "/"
 }
 
 // lookupRoutes returns the one search route a model needs: a GET to

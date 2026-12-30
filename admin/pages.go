@@ -13,7 +13,7 @@ import (
 )
 
 // Page is a staff-only page a host adds to the admin. It is served at
-// /admin/<Path>/ for GET and POST, behind the same session gate as the admin's
+// /admin/<Path>/ (see WithPath) for GET and POST, behind the same session gate as the admin's
 // own pages, inside the admin's route group.
 type Page struct {
 	// Path is one URL segment: lower-case letters, digits, "-" and "_", starting
@@ -68,7 +68,7 @@ func RegisterPage(registry *tango.Registry, page Page) error {
 }
 
 // pagePath is the canonical URL of a page.
-func pagePath(path string) string { return "/admin/" + path + "/" }
+func pagePath(root, path string) string { return root + path + "/" }
 
 // mountedPage is a registered page whose View has been checked.
 type mountedPage struct {
@@ -83,14 +83,14 @@ func pageNavKey(path string) string { return "page:" + path }
 // checkedPages returns the pages to mount. It refuses a page whose View is not
 // a tango.View (the registry holds it as an any) and a page whose path is also
 // a registered model's admin path, which would answer the same URL.
-func checkedPages(entries []adminregistry.PageEntry, registrations []ModelRegistration) ([]mountedPage, error) {
+func checkedPages(root string, entries []adminregistry.PageEntry, registrations []ModelRegistration) ([]mountedPage, error) {
 	models := make(map[string]string, len(registrations))
 	for _, registration := range registrations {
-		models[modelAdminPath(registration.Model.Name)] = registration.Model.Name
+		models[modelAdminPath(root, registration.Model.Name)] = registration.Model.Name
 	}
 	mounted := make([]mountedPage, 0, len(entries))
 	for _, entry := range entries {
-		if name, clash := models[pagePath(entry.Path)]; clash {
+		if name, clash := models[pagePath(root, entry.Path)]; clash {
 			return nil, fmt.Errorf("%w: %q is also the admin path of model %s", ErrInvalidPage, entry.Path, name)
 		}
 		view, ok := entry.View.(tango.View)
@@ -105,8 +105,8 @@ func checkedPages(entries []adminregistry.PageEntry, registrations []ModelRegist
 // pageRoutes mounts one page for GET and POST behind the session gate; every
 // other method gets the admin's method-not-allowed page. A POST must carry the
 // admin's CSRF token, as the admin's own forms do.
-func pageRoutes(mounted mountedPage, store *db.Store, page, brand chrome, branding Branding) tango.URLs {
-	path := pagePath(mounted.entry.Path)
+func pageRoutes(root string, mounted mountedPage, store *db.Store, page, brand chrome, branding Branding) tango.URLs {
+	path := pagePath(root, mounted.entry.Path)
 	current := page
 	current.Active = pageNavKey(mounted.entry.Path)
 	gated := htmlPage(brand, requireSession(store, current, guardPagePost(mounted.view)))

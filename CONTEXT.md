@@ -158,7 +158,7 @@ Do not confuse the Activity scope's `Since` (when the activity window began) wit
 
 ## Theme override
 
-An operator's explicit choice of Light or Dark for the admin, kept in a cookie scoped to `/admin/`. With no cookie the admin follows the browser's `prefers-color-scheme`: "System" is the absence of an override, never a stored value.
+An operator's explicit choice of Light or Dark for the admin, kept in a cookie scoped to the admin's path. With no cookie the admin follows the browser's `prefers-color-scheme`: "System" is the absence of an override, never a stored value.
 
 Do not confuse the Theme override with the system preference it overrides, or with the always-dark sidebar surface, which is a design choice that holds in both themes. The Markdown preview stays a light, isolated surface in both themes; it is not a promise to match a host's public rendering.
 

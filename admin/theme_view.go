@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,10 +10,6 @@ import (
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/i18n"
 )
-
-// adminRootPath is where a theme switch lands when its next path is unsafe
-// or missing.
-const adminRootPath = "/admin/"
 
 // themeView handles POST for /admin/theme/, the sidebar's theme switch. It
 // runs behind requireSession, so only a staff session reaches it, and it
@@ -35,7 +32,7 @@ func themeView() tango.View {
 		default:
 			return invalidTheme(ctx)
 		}
-		return ctx.Redirect(safeAdminReturnPath(ctx.Request().PostForm.Get("next")))
+		return ctx.Redirect(safeAdminReturnPath(ctx.Context(), ctx.Request().PostForm.Get("next")))
 	}
 }
 
@@ -44,21 +41,21 @@ func invalidTheme(ctx *tango.Context) error {
 }
 
 // safeAdminReturnPath returns raw when it is a same-origin relative path under
-// /admin/ after parsing, otherwise adminRootPath.
-func safeAdminReturnPath(raw string) string {
-	if isSafeAdminPath(raw) {
+// the admin after parsing, otherwise the admin's root.
+func safeAdminReturnPath(ctx context.Context, raw string) string {
+	if isSafeAdminPath(rootFrom(ctx), raw) {
 		return raw
 	}
-	return adminRootPath
+	return rootFrom(ctx)
 }
 
-// isSafeAdminPath accepts a plain relative path under /admin/, including an
+// isSafeAdminPath accepts a plain relative path under root, including an
 // escaped query such as ?q=caf%C3%A9. It rejects empty values, backslashes
 // (raw or encoded), whitespace and control characters (raw or encoded),
 // schemes, hosts, protocol-relative forms, malformed escapes, a percent sign
 // left after decoding the path (a double-encoded form), and dot or empty
 // segments after decoding.
-func isSafeAdminPath(raw string) bool {
+func isSafeAdminPath(root, raw string) bool {
 	if raw == "" || strings.ContainsAny(raw, `\`) || strings.IndexFunc(raw, isControlOrSpace) >= 0 {
 		return false
 	}
@@ -66,7 +63,7 @@ func isSafeAdminPath(raw string) bool {
 	if err != nil || parsed.Scheme != "" || parsed.Opaque != "" || parsed.Host != "" || parsed.User != nil {
 		return false
 	}
-	if strings.HasPrefix(raw, "//") || !strings.HasPrefix(parsed.Path, adminRootPath) {
+	if strings.HasPrefix(raw, "//") || !strings.HasPrefix(parsed.Path, root) {
 		return false
 	}
 	if strings.ContainsAny(parsed.Path, `\%`) || strings.IndexFunc(parsed.Path, isControlOrSpace) >= 0 {

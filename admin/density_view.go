@@ -7,8 +7,8 @@ import (
 	"github.com/angvp/tango/i18n"
 )
 
-// densityBasePath is the route the changelist density control posts to.
-const densityBasePath = "/admin/density/"
+// densitySegment, under the root, is the route the changelist density control posts to.
+const densitySegment = "density/"
 
 // densityView handles POST for /admin/density/. It runs behind requireSession
 // and checks the session's CSRF token before it touches the cookie. Only
@@ -28,7 +28,7 @@ func densityView() tango.View {
 		default:
 			return invalidDensity(ctx)
 		}
-		return ctx.Redirect(safeAdminReturnPath(ctx.Request().PostForm.Get("next")))
+		return ctx.Redirect(safeAdminReturnPath(ctx.Context(), ctx.Request().PostForm.Get("next")))
 	}
 }
 

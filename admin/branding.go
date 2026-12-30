@@ -33,6 +33,9 @@ type adminConfig struct {
 	trustedOrigins []string
 	// history is WithHistory's.
 	history bool
+	// path is WithPath's, and pathSet whether it was given at all.
+	path    string
+	pathSet bool
 }
 
 // WithBranding sets the admin's brand name and logo. Omitting it — calling
@@ -60,7 +63,7 @@ func WithOriginCheck(trusted ...string) Option {
 }
 
 // WithMiddleware wraps every admin route with host-provided Middleware.
-// It is scoped to admin's internal /admin/ route group; global
+// It is scoped to the admin's own route group; global
 // tango.Config.Middleware still wraps outside it.
 func WithMiddleware(middleware ...tango.Middleware) Option {
 	return func(c *adminConfig) {

@@ -7,7 +7,7 @@ import (
 
 func TestJSONWidgetRenderHasNoInlineScriptOrHandler(t *testing.T) {
 	out := string(jsonWidget{}.Render(t.Context(), FieldContext{Name: "Body", Label: "Body", Value: "{}"}))
-	if regexp.MustCompile(`<script(\s[^>]*)?>`).FindString(out) != `<script src="`+widgetsAsset.URL+`" defer>` {
+	if regexp.MustCompile(`<script(\s[^>]*)?>`).FindString(out) != `<script src="/admin/`+widgetsAsset.URL+`" defer>` {
 		t.Errorf("the only script tag should be the shared src tag:\n%s", out)
 	}
 	if regexp.MustCompile(`\son[a-z]+=`).MatchString(out) {
@@ -37,7 +37,7 @@ func TestCharacterPositionCountsRunesNotBytes(t *testing.T) {
 }
 
 func TestWidgetsAssetURLIsHashedFromTheEmbeddedBytes(t *testing.T) {
-	if !regexp.MustCompile(`^/admin/_assets/widgets\.[0-9a-f]{16}\.js$`).MatchString(widgetsAsset.URL) {
+	if !regexp.MustCompile(`^_assets/widgets\.[0-9a-f]{16}\.js$`).MatchString(widgetsAsset.URL) {
 		t.Fatalf("URL = %q", widgetsAsset.URL)
 	}
 	other := newStaticAsset("assets/widgets.js", "text/plain")

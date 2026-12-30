@@ -46,6 +46,9 @@ func themeStateFrom(ctx context.Context) themeState {
 	return state
 }
 
+// Root is the path the admin is served at, for the layout's own forms and files.
+func (c chrome) Root() string { return rootFrom(c.ctx) }
+
 // Theme is the explicit theme the page renders in, "light" or "dark", or
 // "" when no valid choice is stored and the browser's preference decides.
 func (c chrome) Theme() string {
@@ -94,11 +97,11 @@ func setAdminCookie(w http.ResponseWriter, r *http.Request, name, value string) 
 	security.SetCookie(w, r, http.Cookie{
 		Name:   name,
 		Value:  value,
-		Path:   adminRootPath,
+		Path:   rootFrom(r.Context()),
 		MaxAge: adminCookieMaxAge,
 	})
 }
 
 func clearThemeCookie(w http.ResponseWriter, r *http.Request) {
-	security.ExpireCookie(w, r, themeCookieName, adminRootPath)
+	security.ExpireCookie(w, r, themeCookieName, rootFrom(r.Context()))
 }

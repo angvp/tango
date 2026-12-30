@@ -219,13 +219,13 @@ func (s site) buildFieldContext(ctx context.Context, field model.FieldMeta, opts
 		fc.SelectOptions = options
 	}
 	if registration, adminRegistered := s.reg.Get(field.ForeignKey); adminRegistered && formOpts.CurrentURL != "" {
-		fc.RelatedCreateURL = relatedCreateURL(field.ForeignKey, s.reg, formOpts.CurrentURL, field.Name)
+		fc.RelatedCreateURL = relatedCreateURL(s.root, field.ForeignKey, s.reg, formOpts.CurrentURL, field.Name)
 		fc.RelatedCreateLabel = i18n.T(ctx, "admin.fk.add_new", "Add new %s", targetNoun(s.reg, field.ForeignKey, registration.Model))
 	}
 	return fc, ok
 }
 
-func relatedCreateURL(targetName string, adminReg *adminregistry.Registry, currentURL string, fieldName string) string {
+func relatedCreateURL(root, targetName string, adminReg *adminregistry.Registry, currentURL string, fieldName string) string {
 	registration, ok := adminReg.Get(targetName)
 	if !ok {
 		return ""
@@ -234,7 +234,7 @@ func relatedCreateURL(targetName string, adminReg *adminregistry.Registry, curre
 	values := url.Values{}
 	values.Set("next", next)
 	values.Set(adminPreselectFieldParam, fieldName)
-	return "/admin/" + db.ColumnName(registration.Model.Name) + "/new/?" + values.Encode()
+	return modelAdminPath(root, registration.Model.Name) + "new/?" + values.Encode()
 }
 
 // widgetForField picks field's effective Widget: the generic read-only
@@ -270,10 +270,10 @@ func (s site) buildFormFields(ctx context.Context, meta model.ModelMeta, opts ad
 		fc, fkResolved := s.buildFieldContext(ctx, field, opts, instance, formOpts)
 		widget := widgetForField(field, opts, fc, fkResolved)
 		if _, ok := widget.(PreviewWidget); ok {
-			fc.PreviewURL = previewPath(meta.Name, field.Name)
+			fc.PreviewURL = previewPath(s.root, meta.Name, field.Name)
 		}
 		if _, ok := widget.(LookupWidget); ok {
-			fc.LookupURL = lookupPath(meta.Name, field.Name)
+			fc.LookupURL = lookupPath(s.root, meta.Name, field.Name)
 		}
 		if _, ok := widget.(FileWidget); ok {
 			fc.FileURL = formOpts.Files.linkFor(field.Name, fc.Value)

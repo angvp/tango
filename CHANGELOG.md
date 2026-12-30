@@ -4,6 +4,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **The admin can be served at another path: `admin.WithPath("/back-office/")`.** Every page, form, static file, cookie and redirect moves, with pages added by `RegisterPage` and the Tasks page, and `/admin/` becomes an ordinary 404. An empty path keeps `/admin/`, so an optional environment variable can be passed as it is. `tango check` fails on an unusable path and on another app's route under it, and warns of an empty one. `admin.URL` builds addresses for your own pages and widgets. Without the option nothing changes. See [serving the admin at another path](docs/guides/admin-registration.md#serving-the-admin-at-another-path).
+
 ### Fixed
 
 - **Another site could sign a visitor out of `accounts`.** A form posted from another site to `/accounts/logout/` arrives without the session cookie, but the answer cleared it anyway. Logout now clears only a cookie the request carried, and logout forms need no change. If you copied the logout view of the [application auth guide](docs/guides/application-auth.md#logout), make the same change there.

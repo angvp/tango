@@ -60,7 +60,7 @@ func (jsonWidget) Render(ctx context.Context, f FieldContext) template.HTML {
 	return renderWidgetTemplate(jsonWidgetTemplate, jsonWidgetData{
 		FieldContext: f,
 		Text:         text,
-		ScriptURL:    widgetsAsset.URL,
+		ScriptURL:    rootFrom(ctx) + widgetsAsset.URL,
 		InvalidText:  text.T("admin.error.json_invalid", notValidJSON),
 	})
 }

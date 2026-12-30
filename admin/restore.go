@@ -19,7 +19,7 @@ const trashParam = "trash"
 // is a POST only, with the same session CSRF check as every other write.
 func restoreView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
-	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
+	basePath := modelAdminPath(s.root, meta.Name)
 	trashPath := basePath + "?" + trashParam + "=1"
 
 	return func(ctx *tango.Context) error {

@@ -1,6 +1,9 @@
 package admin
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestShortReferenceKeepsEightHexCharactersOrSixteenOthers(t *testing.T) {
 	tests := []struct{ name, id, want string }{
@@ -23,11 +26,11 @@ func TestShortReferenceKeepsEightHexCharactersOrSixteenOthers(t *testing.T) {
 // expired-form link relies on: an unsafe path yields no link.
 func TestSafeReturnPathIsEmptyForAnythingOutsideTheAdmin(t *testing.T) {
 	for _, raw := range []string{"https://evil.example/", "//evil.example/", `/\evil.example`, "/elsewhere/"} {
-		if got := safeAdminNext(raw, ""); got != "" {
+		if got := safeAdminNext(context.Background(), raw, ""); got != "" {
 			t.Fatalf("safeAdminNext(%q) = %q, want no return path", raw, got)
 		}
 	}
-	if got := safeAdminNext("/admin/x/new/", ""); got != "/admin/x/new/" {
+	if got := safeAdminNext(context.Background(), "/admin/x/new/", ""); got != "/admin/x/new/" {
 		t.Fatalf("safeAdminNext for an admin path = %q", got)
 	}
 }

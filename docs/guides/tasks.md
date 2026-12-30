@@ -95,7 +95,7 @@ import "github.com/angvp/tango/tasks/taskadmin"
 taskadmin.Register(registry, store) // before admin.New, after the apps that declare kinds
 ```
 
-This adds a staff-only page at `/admin/tasks/`, listed in the sidebar. It shows the dead Tasks with their kind, attempts, time of death, last error and payload, and a Requeue and a Delete button for each. A second table lists the waiting Tasks whose kind this application does not declare, such as the Tasks of a kind you removed: another process may run them, and if none does they wait for ever, so the page lets you delete them. Every form needs the admin's CSRF token; each table shows at most 100 rows; payloads, errors and kinds are escaped, and a payload longer than 1000 bytes is cut.
+This adds a staff-only page at `/admin/tasks/` (or under the path given to `admin.WithPath`), listed in the sidebar. It shows the dead Tasks with their kind, attempts, time of death, last error and payload, and a Requeue and a Delete button for each. A second table lists the waiting Tasks whose kind this application does not declare, such as the Tasks of a kind you removed: another process may run them, and if none does they wait for ever, so the page lets you delete them. Every form needs the admin's CSRF token; each table shows at most 100 rows; payloads, errors and kinds are escaped, and a payload longer than 1000 bytes is cut.
 
 The payload is stored as it was enqueued, so staff see what the Task holds: for `accounts.WithTasks` that is an address (a reset) or an account id (a verification), never a token. Anyone who can sign in to the admin can read it, so register the page only where they may.
 

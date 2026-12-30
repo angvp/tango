@@ -54,7 +54,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			if err != nil {
 				return err
 			}
-			return render(ctx, http.StatusOK, loginTemplate, loginPageData{chrome: chromeFrom(ctx.Context()).withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")), Next: safeAdminNext(ctx.Query("next"), ""), CSRFToken: token})
+			return render(ctx, http.StatusOK, loginTemplate, loginPageData{chrome: chromeFrom(ctx.Context()).withContext(ctx.Context()).withPageTitle(i18n.T(ctx.Context(), "admin.login.page_title", "Sign in")), Next: safeAdminNext(ctx.Context(), ctx.Query("next"), ""), CSRFToken: token})
 
 		case http.MethodPost:
 			if err := ctx.Request().ParseForm(); err != nil {
@@ -98,9 +98,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			}
 			setSessionCookie(ctx.ResponseWriter(), ctx.Request(), token, expiresAt)
 
-			target := "/admin/"
-			target = safeAdminNext(next, target)
-			return ctx.Redirect(target)
+			return ctx.Redirect(safeAdminNext(ctx.Context(), next, rootFrom(ctx.Context())))
 
 		default:
 			return methodNotAllowed(ctx)
@@ -129,6 +127,6 @@ func logoutView(store *db.Store) tango.View {
 			}
 		}
 		clearSessionCookie(ctx.ResponseWriter(), ctx.Request())
-		return ctx.Redirect("/admin/login/")
+		return ctx.Redirect(rootFrom(ctx.Context()) + "login/")
 	}
 }

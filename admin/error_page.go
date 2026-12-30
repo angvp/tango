@@ -145,7 +145,7 @@ func renderErrorPage(ctx *tango.Context, status int, text errorText) error {
 
 // homeLink is the next step on pages that lead back to the admin home.
 func homeLink(ctx *tango.Context) (string, string) {
-	return "/admin/", i18n.T(ctx.Context(), "admin.error.home", "Back to the admin home")
+	return rootFrom(ctx.Context()), i18n.T(ctx.Context(), "admin.error.home", "Back to the admin home")
 }
 
 // notFound answers a request for a row or page that does not exist.
@@ -178,7 +178,7 @@ func methodNotAllowed(ctx *tango.Context) error {
 // shows the form again, when that path is an admin path.
 func forbiddenCSRF(ctx *tango.Context) error {
 	href, linkText := homeLink(ctx)
-	if back := safeAdminNext(ctx.Request().URL.Path, ""); back != "" {
+	if back := safeAdminNext(ctx.Context(), ctx.Request().URL.Path, ""); back != "" {
 		href, linkText = back, i18n.T(ctx.Context(), "admin.error.back_to_page", "Back to the page")
 	}
 	return renderErrorPage(ctx, http.StatusForbidden, errorText{
@@ -207,7 +207,7 @@ func tooManyLoginAttempts(ctx *tango.Context) error {
 		Title:    i18n.T(ctx.Context(), "admin.error.too_many_login_attempts_title", "Too many sign-in attempts"),
 		Sentence: i18n.T(ctx.Context(), "admin.error.too_many_login_attempts", "Too many failed sign-in attempts came from this network."),
 		Next:     i18n.T(ctx.Context(), "admin.error.too_many_login_attempts_next", "Wait a minute, then sign in again."),
-		LinkHref: "/admin/login/",
+		LinkHref: rootFrom(ctx.Context()) + "login/",
 		LinkText: i18n.T(ctx.Context(), "admin.error.sign_in", "Sign in"),
 	})
 }

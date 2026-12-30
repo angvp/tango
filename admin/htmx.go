@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,8 +25,8 @@ func isHTMXRequest(r *http.Request) bool {
 }
 
 // loginTarget is the login page with next set to an admin path.
-func loginTarget(nextPath string) string {
-	return "/admin/login/?next=" + url.QueryEscape(nextPath)
+func loginTarget(ctx context.Context, nextPath string) string {
+	return rootFrom(ctx) + "login/?next=" + url.QueryEscape(nextPath)
 }
 
 // redirectToLogin sends a request without a valid session to the login page.
@@ -35,18 +36,18 @@ func loginTarget(nextPath string) string {
 func redirectToLogin(ctx *tango.Context) error {
 	request := ctx.Request()
 	if !isHTMXRequest(request) {
-		return ctx.Redirect(loginTarget(safeAdminNext(request.URL.Path, "/admin/")))
+		return ctx.Redirect(loginTarget(ctx.Context(), safeAdminNext(ctx.Context(), request.URL.Path, rootFrom(ctx.Context()))))
 	}
-	ctx.ResponseWriter().Header().Set(hxRedirectHeader, loginTarget(htmxCurrentAdminPath(request)))
+	ctx.ResponseWriter().Header().Set(hxRedirectHeader, loginTarget(ctx.Context(), htmxCurrentAdminPath(request)))
 	ctx.ResponseWriter().WriteHeader(http.StatusUnauthorized)
 	return nil
 }
 
 // htmxCurrentAdminPath is the admin path of the page an HTMX request came
-// from, read from HX-Current-URL, or /admin/ when that header is missing,
+// from, read from HX-Current-URL, or the admin's root when that header is missing,
 // unparsable, on another host or outside the admin.
 func htmxCurrentAdminPath(r *http.Request) string {
-	const fallback = "/admin/"
+	fallback := rootFrom(r.Context())
 	current, err := url.Parse(r.Header.Get(hxCurrentURLHeader))
 	if err != nil || (current.Scheme != "http" && current.Scheme != "https") {
 		return fallback
@@ -54,7 +55,7 @@ func htmxCurrentAdminPath(r *http.Request) string {
 	if !strings.EqualFold(current.Host, r.Host) {
 		return fallback
 	}
-	return safeAdminNext(current.Path, fallback)
+	return safeAdminNext(r.Context(), current.Path, fallback)
 }
 
 // markHTMXRefresh asks an HTMX request's page to reload instead of swapping

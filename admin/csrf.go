@@ -53,7 +53,7 @@ func verifySessionCSRF(ctx *tango.Context) bool {
 // issuing a fresh one first if none exists yet, to be rendered as the
 // login form's hidden csrf_token field.
 func ensureLoginCSRFCookie(w http.ResponseWriter, r *http.Request) (string, error) {
-	return security.EnsurePreSessionCSRF(w, r, loginCSRFCookieName, "/admin/login/")
+	return security.EnsurePreSessionCSRF(w, r, loginCSRFCookieName, rootFrom(r.Context())+"login/")
 }
 
 // verifyLoginCSRF reports whether the submitted csrf_token form value

@@ -41,6 +41,11 @@ func New(store *db.Store, opts ...Option) tango.App {
 	state := &installState{}
 	inner := tango.NewApp("admin", func(registry *tango.Registry) error {
 		state.registry = registry
+		root, err := cleanRoot(cfg.path)
+		if err != nil {
+			return err
+		}
+		state.root, state.pathSet, state.pathEmpty = root, cfg.pathSet, cfg.path == ""
 		registry.SetStore(store)
 
 		if err := registry.Models().Register(AdminUser{}); err != nil {
@@ -69,11 +74,11 @@ func New(store *db.Store, opts ...Option) tango.App {
 			nav[i] = navItem{
 				Name:  registration.Model.Name,
 				Label: sectionName(registration.Model, registration.Options),
-				Path:  "/admin/" + db.ColumnName(registration.Model.Name) + "/",
+				Path:  modelAdminPath(root, registration.Model.Name),
 			}
 		}
 
-		pages, err := checkedPages(registry.Admin().Pages(), registrations)
+		pages, err := checkedPages(root, registry.Admin().Pages(), registrations)
 		if err != nil {
 			return err
 		}
@@ -81,12 +86,12 @@ func New(store *db.Store, opts ...Option) tango.App {
 		for _, mounted := range pages {
 			state.pagePaths[mounted.entry.Path] = struct{}{}
 			if mounted.entry.Nav {
-				nav = append(nav, navItem{Name: pageNavKey(mounted.entry.Path), Label: mounted.entry.Title, Path: pagePath(mounted.entry.Path)})
+				nav = append(nav, navItem{Name: pageNavKey(mounted.entry.Path), Label: mounted.entry.Title, Path: pagePath(root, mounted.entry.Path)})
 			}
 		}
 
 		if cfg.history {
-			nav = append(nav, navItem{Name: historyNavKey, Label: "Change history", LabelKey: "admin.history.all_title", Path: historyPath})
+			nav = append(nav, navItem{Name: historyNavKey, Label: "Change history", LabelKey: "admin.history.all_title", Path: root + historySegment})
 		}
 
 		fallback := newFallbackStore()
@@ -121,37 +126,37 @@ func New(store *db.Store, opts ...Option) tango.App {
 		page := chrome{Nav: nav, Brand: cfg.branding}
 		index := htmlPage(brand, requireSession(store, page, landing))
 		routes := tango.URLs{
-			tango.Path(http.MethodGet, "/admin/", index, tango.Name("index"), hiddenPage),
-			// Also match "/admin" (no trailing slash) directly, rather than
+			tango.Path(http.MethodGet, root, index, tango.Name("index"), hiddenPage),
+			// Also match the root without its trailing slash directly, rather than
 			// relying on a redirect: chi treats the two as distinct routes,
 			// and Include's own slash-normalization only applies to prefixes
 			// passed to Include, not to a literal pattern like this one.
-			tango.Path(http.MethodGet, "/admin", index, hiddenPage),
-			tango.Path(http.MethodGet, "/admin/login/", htmlPage(brand, loginView(store, limiter, clientKey)), tango.Name("login"), hiddenPage),
-			tango.Path(http.MethodPost, "/admin/login/", htmlPage(brand, loginView(store, limiter, clientKey)), hiddenPage),
-			tango.Path(http.MethodPost, "/admin/logout/", htmlPage(brand, logoutView(store)), tango.Name("logout"), hiddenPage),
-			tango.Path(http.MethodPost, "/admin/theme/", htmlPage(brand, requireSession(store, page, themeView())), hiddenPage),
-			tango.Path(http.MethodPost, "/admin/messages/dismiss/", htmlPage(brand, requireSession(store, page, dismissView())), hiddenPage),
-			tango.Path(http.MethodPost, densityBasePath, htmlPage(brand, requireSession(store, page, densityView())), hiddenPage),
+			tango.Path(http.MethodGet, strings.TrimSuffix(root, "/"), index, hiddenPage),
+			tango.Path(http.MethodGet, root+"login/", htmlPage(brand, loginView(store, limiter, clientKey)), tango.Name("login"), hiddenPage),
+			tango.Path(http.MethodPost, root+"login/", htmlPage(brand, loginView(store, limiter, clientKey)), hiddenPage),
+			tango.Path(http.MethodPost, root+"logout/", htmlPage(brand, logoutView(store)), tango.Name("logout"), hiddenPage),
+			tango.Path(http.MethodPost, root+"theme/", htmlPage(brand, requireSession(store, page, themeView())), hiddenPage),
+			tango.Path(http.MethodPost, root+"messages/dismiss/", htmlPage(brand, requireSession(store, page, dismissView())), hiddenPage),
+			tango.Path(http.MethodPost, root+densitySegment, htmlPage(brand, requireSession(store, page, densityView())), hiddenPage),
 		}
-		routes = append(routes, unhandledMethodRoutes("/admin/", cfg.branding, http.MethodGet)...)
-		routes = append(routes, unhandledMethodRoutes("/admin", cfg.branding, http.MethodGet)...)
-		routes = append(routes, unhandledMethodRoutes("/admin/login/", cfg.branding, http.MethodGet, http.MethodPost)...)
-		routes = append(routes, unhandledMethodRoutes("/admin/logout/", cfg.branding, http.MethodPost)...)
-		routes = append(routes, unhandledMethodRoutes("/admin/theme/", cfg.branding, http.MethodPost)...)
-		routes = append(routes, unhandledMethodRoutes("/admin/messages/dismiss/", cfg.branding, http.MethodPost)...)
-		routes = append(routes, unhandledMethodRoutes(densityBasePath, cfg.branding, http.MethodPost)...)
-		routes = append(routes, assetRoutes()...)
+		routes = append(routes, unhandledMethodRoutes(root, cfg.branding, http.MethodGet)...)
+		routes = append(routes, unhandledMethodRoutes(strings.TrimSuffix(root, "/"), cfg.branding, http.MethodGet)...)
+		routes = append(routes, unhandledMethodRoutes(root+"login/", cfg.branding, http.MethodGet, http.MethodPost)...)
+		routes = append(routes, unhandledMethodRoutes(root+"logout/", cfg.branding, http.MethodPost)...)
+		routes = append(routes, unhandledMethodRoutes(root+"theme/", cfg.branding, http.MethodPost)...)
+		routes = append(routes, unhandledMethodRoutes(root+"messages/dismiss/", cfg.branding, http.MethodPost)...)
+		routes = append(routes, unhandledMethodRoutes(root+densitySegment, cfg.branding, http.MethodPost)...)
+		routes = append(routes, assetRoutes(root)...)
 		for _, mounted := range pages {
-			routes = append(routes, pageRoutes(mounted, store, page, brand, cfg.branding)...)
+			routes = append(routes, pageRoutes(root, mounted, store, page, brand, cfg.branding)...)
 		}
-		pageSite := site{store: store, models: registry.Models(), reg: registry.Admin(), nav: nav, brand: cfg.branding, history: cfg.history}
+		pageSite := site{store: store, models: registry.Models(), reg: registry.Admin(), root: root, nav: nav, brand: cfg.branding, history: cfg.history}
 		if cfg.history {
-			routes = append(routes, tango.Path(http.MethodGet, historyPath, htmlPage(brand, requireSession(store, page, historyView(pageSite, registrations))), hiddenPage))
-			routes = append(routes, unhandledMethodRoutes(historyPath, cfg.branding, http.MethodGet)...)
+			routes = append(routes, tango.Path(http.MethodGet, root+historySegment, htmlPage(brand, requireSession(store, page, historyView(pageSite, registrations))), hiddenPage))
+			routes = append(routes, unhandledMethodRoutes(root+historySegment, cfg.branding, http.MethodGet)...)
 		}
 		for _, registration := range registrations {
-			modelPath := modelAdminPath(registration.Model.Name)
+			modelPath := modelAdminPath(root, registration.Model.Name)
 			routes = append(routes, modelRoutes(modelPath, pageSite, registration, files[registration.Model.Name], lookups[registration.Model.Name])...)
 		}
 
@@ -166,7 +171,13 @@ func New(store *db.Store, opts ...Option) tango.App {
 			}
 			middleware = append([]tango.Middleware{guard}, middleware...)
 		}
-		return registry.Routes().Include("/", routes, tango.WithMiddleware(middleware...))
+		middleware = append([]tango.Middleware{withRoot(root)}, middleware...)
+		state.firstRoute = len(registry.Routes().IncludedPatterns())
+		if err := registry.Routes().Include("/", routes, tango.WithMiddleware(middleware...)); err != nil {
+			return err
+		}
+		state.endRoute = len(registry.Routes().IncludedPatterns())
+		return nil
 	})
 	return checkedApp{App: inner, state: state}
 }
@@ -182,6 +193,13 @@ type installState struct {
 	// directory, and fallbackDir is that directory.
 	fallbackFields []string
 	fallbackDir    string
+	// root is where the admin is served; pathSet and pathEmpty say whether
+	// WithPath was given, and given empty.
+	root               string
+	pathSet, pathEmpty bool
+	// firstRoute and endRoute bound the admin's own routes among the
+	// registry's, so pathChecks can tell another app's apart.
+	firstRoute, endRoute int
 }
 
 // checkedApp is the admin app plus the install-order check.
@@ -209,7 +227,7 @@ func (a checkedApp) Checks() []tango.AppCheck {
 			late = append(late, "page "+entry.Path)
 		}
 	}
-	checks := a.fallbackChecks()
+	checks := append(a.pathChecks(), a.fallbackChecks()...)
 	if len(late) == 0 {
 		return append([]tango.AppCheck{{Description: description}}, checks...)
 	}

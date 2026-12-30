@@ -28,6 +28,7 @@ type note struct {
 }
 
 type site struct {
+	root    string
 	handler http.Handler
 	store   *db.Store
 	cookie  *http.Cookie
@@ -37,9 +38,14 @@ type site struct {
 
 var csrfField = regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
 
-func newSite(t *testing.T) *site {
+// newSite serves the page in an admin at its default path, or where options put
+// it; root is that path.
+func newSite(t *testing.T) *site { return newSiteAt(t, "/admin/") }
+
+func newSiteAt(t *testing.T, root string, options ...admin.Option) *site {
 	t.Helper()
 	s := &site{
+		root:  root,
 		kind:  tasks.Define("known", func(context.Context, note) error { return nil }),
 		other: tasks.Define("retired", func(context.Context, note) error { return nil }),
 	}
@@ -72,7 +78,7 @@ func newSite(t *testing.T) *site {
 	if err := admin.CreateAccount(context.Background(), store, "admin", "secret"); err != nil {
 		t.Fatal(err)
 	}
-	if err := registry.Register(admin.New(store)); err != nil {
+	if err := registry.Register(admin.New(store, options...)); err != nil {
 		t.Fatal(err)
 	}
 	if err := registry.RunRegistration(); err != nil {
@@ -90,7 +96,7 @@ func newSite(t *testing.T) *site {
 func (s *site) login(t *testing.T) *http.Cookie {
 	t.Helper()
 	get := httptest.NewRecorder()
-	s.handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/admin/login/", nil))
+	s.handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, s.root+"login/", nil))
 	var csrf *http.Cookie
 	for _, c := range get.Result().Cookies() {
 		if strings.Contains(c.Name, "csrf") {
@@ -101,7 +107,7 @@ func (s *site) login(t *testing.T) *http.Cookie {
 		t.Fatal("no login CSRF cookie")
 	}
 	form := url.Values{"username": {"admin"}, "password": {"secret"}, "csrf_token": {csrf.Value}}
-	request := httptest.NewRequest(http.MethodPost, "/admin/login/", strings.NewReader(form.Encode()))
+	request := httptest.NewRequest(http.MethodPost, s.root+"login/", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(csrf)
 	response := httptest.NewRecorder()
@@ -124,7 +130,7 @@ func (s *site) get(path string) *httptest.ResponseRecorder {
 }
 
 func (s *site) post(form url.Values) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(http.MethodPost, "/admin/tasks/", strings.NewReader(form.Encode()))
+	request := httptest.NewRequest(http.MethodPost, s.root+"tasks/", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.AddCookie(s.cookie)
 	response := httptest.NewRecorder()
@@ -134,10 +140,10 @@ func (s *site) post(form url.Values) *httptest.ResponseRecorder {
 
 func (s *site) csrf(t *testing.T) string {
 	t.Helper()
-	match := csrfField.FindStringSubmatch(s.get("/admin/tasks/").Body.String())
+	match := csrfField.FindStringSubmatch(s.get(s.root + "tasks/").Body.String())
 	if match == nil {
 		// No row has a form yet: any page of the admin's own carries the token.
-		match = csrfField.FindStringSubmatch(s.get("/admin/").Body.String())
+		match = csrfField.FindStringSubmatch(s.get(s.root).Body.String())
 	}
 	if match == nil {
 		t.Skip("no CSRF token to find on a page")
@@ -287,3 +293,18 @@ func TestRegisterRefusesNils(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestPageFollowsAMovedAdmin(t *testing.T) {
+	s := newSiteAt(t, "/back-office/", admin.WithPath("/back-office/"))
+	if err := s.other.Enqueue(context.Background(), s.store, note{Text: "left behind"}); err != nil {
+		t.Fatal(err)
+	}
+	body := s.get("/back-office/tasks/").Body.String()
+	if !strings.Contains(body, `<form method="post" action="/back-office/tasks/"`) || strings.Contains(body, "/admin/") {
+		t.Fatalf("the page does not post to where it is served:\n%s", body)
+	}
+	form := url.Values{"csrf_token": {s.csrf(t)}, "id": {strconv.FormatInt(s.records(t)[0].ID, 10)}, "action": {"delete"}}
+	if got := s.post(form).Header().Get("Location"); got != "/back-office/tasks/?done=deleted" {
+		t.Fatalf("Location = %q", got)
+	}
+}

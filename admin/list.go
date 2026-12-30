@@ -18,7 +18,7 @@ import (
 
 func listView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
-	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
+	basePath := modelAdminPath(s.root, meta.Name)
 
 	return func(ctx *tango.Context) error {
 		if !isRead(ctx) {
@@ -101,7 +101,7 @@ func listView(s site, registration ModelRegistration) tango.View {
 			BasePath:         basePath,
 			Columns:          columns,
 			Compact:          densityFromRequest(ctx.Request()) == densityCompact,
-			DensityPath:      densityBasePath,
+			DensityPath:      s.root + densitySegment,
 			Rows:             rows,
 			SearchQuery:      q,
 			SortValue:        sort.formValue(),

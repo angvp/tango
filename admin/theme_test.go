@@ -181,7 +181,7 @@ func TestLayoutLoadsTheStylesheetBeforeTheBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := out.String()
-	link := strings.Index(html, stylesheetLinkTag)
+	link := strings.Index(html, renderedStylesheetLink)
 	if link < 0 {
 		t.Fatal("layout does not link the admin stylesheet")
 	}

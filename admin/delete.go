@@ -15,7 +15,7 @@ import (
 
 func deleteView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
-	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
+	basePath := modelAdminPath(s.root, meta.Name)
 	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {

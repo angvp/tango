@@ -82,7 +82,7 @@ func (s site) resolveListFilters(ctx context.Context, meta model.ModelMeta, opts
 		}
 		lookupURL := ""
 		if _, isLookup := opts.Widgets[name].(LookupWidget); isLookup && field.ForeignKey != "" {
-			lookupURL = lookupPath(meta.Name, name)
+			lookupURL = lookupPath(s.root, meta.Name, name)
 		}
 		control, applied, err := s.resolveListFilter(ctx, field, label, query(filterKey(name)), lookupURL)
 		if err != nil {

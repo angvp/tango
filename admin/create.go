@@ -7,14 +7,13 @@ import (
 	"strconv"
 
 	"github.com/angvp/tango"
-	"github.com/angvp/tango/db"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/model"
 )
 
 func createView(s site, registration ModelRegistration, files *fileFields) tango.View {
 	meta := registration.Model
-	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
+	basePath := modelAdminPath(s.root, meta.Name)
 	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {
@@ -76,7 +75,7 @@ func createView(s site, registration ModelRegistration, files *fileFields) tango
 			setOutcome(ctx, "admin.outcome.created", displayNoun(meta, registration.Options))
 			target := basePath
 			if next := ctx.Query("next"); next != "" {
-				target = safeAdminNext(next, basePath)
+				target = safeAdminNext(ctx.Context(), next, basePath)
 				if target != basePath {
 					target = addCreatedObjectPreselect(ctx, target, meta, instancePtr.Elem())
 				}

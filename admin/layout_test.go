@@ -6,13 +6,17 @@ import (
 	"testing"
 )
 
+// renderedStylesheetLink is stylesheetLinkTag as a page at the default path
+// shows it.
+var renderedStylesheetLink = strings.Replace(stylesheetLinkTag, "{{$.Root}}", defaultRoot, 1)
+
 func TestBaseLayoutLinksTheAdminStylesheet(t *testing.T) {
 	var buf bytes.Buffer
-	if err := freshLayout().ExecuteTemplate(&buf, "layout", nil); err != nil {
+	if err := freshLayout().ExecuteTemplate(&buf, "layout", chrome{}); err != nil {
 		t.Fatalf("ExecuteTemplate returned error: %v", err)
 	}
 
-	if !strings.Contains(buf.String(), stylesheetLinkTag) {
+	if !strings.Contains(buf.String(), renderedStylesheetLink) {
 		t.Fatalf("layout output does not link the admin stylesheet: %s", buf.String())
 	}
 }
@@ -21,7 +25,7 @@ func TestBaseLayoutRendersContentBlock(t *testing.T) {
 	tmpl := cloneWithContent(`{{define "content"}}<p>hello from content</p>{{end}}`)
 
 	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "layout", nil); err != nil {
+	if err := tmpl.ExecuteTemplate(&buf, "layout", chrome{}); err != nil {
 		t.Fatalf("ExecuteTemplate returned error: %v", err)
 	}
 
@@ -32,7 +36,7 @@ func TestBaseLayoutRendersContentBlock(t *testing.T) {
 
 func TestBaseLayoutProducesValidHTMLStructure(t *testing.T) {
 	var buf bytes.Buffer
-	if err := freshLayout().ExecuteTemplate(&buf, "layout", nil); err != nil {
+	if err := freshLayout().ExecuteTemplate(&buf, "layout", chrome{}); err != nil {
 		t.Fatalf("ExecuteTemplate returned error: %v", err)
 	}
 

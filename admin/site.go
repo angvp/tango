@@ -16,8 +16,10 @@ type site struct {
 	store  *db.Store
 	models *model.Registry
 	reg    *adminregistry.Registry
-	nav    []navItem
-	brand  Branding
+	// root is the path the admin is served at (see WithPath).
+	root  string
+	nav   []navItem
+	brand Branding
 	// history records each change in the row's history (see WithHistory).
 	history bool
 }

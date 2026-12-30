@@ -20,7 +20,8 @@ import (
 	"github.com/angvp/tango/tasks"
 )
 
-// Path is where the page is served: /admin/tasks/.
+// Path is the page's path under the admin: /admin/tasks/, unless admin.WithPath
+// moved the admin.
 const Path = "tasks"
 
 // rowLimit is how many rows each table shows.
@@ -69,7 +70,7 @@ func act(ctx *tango.Context, store *db.Store) error {
 	}
 	id, err := strconv.ParseInt(request.PostForm.Get("id"), 10, 64)
 	if err != nil || id < 1 {
-		return ctx.Redirect(redirectTo("missing"))
+		return ctx.Redirect(redirectTo(ctx, "missing"))
 	}
 	var outcome string
 	switch request.PostForm.Get("action") {
@@ -78,7 +79,7 @@ func act(ctx *tango.Context, store *db.Store) error {
 	case "delete":
 		err, outcome = tasks.Delete(ctx.Context(), store, id), "deleted"
 	default:
-		return ctx.Redirect(redirectTo("missing"))
+		return ctx.Redirect(redirectTo(ctx, "missing"))
 	}
 	if errors.Is(err, tasks.ErrNoSuchTask) {
 		outcome, err = "missing", nil
@@ -86,10 +87,12 @@ func act(ctx *tango.Context, store *db.Store) error {
 	if err != nil {
 		return err
 	}
-	return ctx.Redirect(redirectTo(outcome))
+	return ctx.Redirect(redirectTo(ctx, outcome))
 }
 
-func redirectTo(outcome string) string { return "/admin/" + Path + "/?done=" + outcome }
+func redirectTo(ctx *tango.Context, outcome string) string {
+	return admin.URL(ctx.Context(), Path) + "?done=" + outcome
+}
 
 type row struct {
 	ID        int64
@@ -98,7 +101,8 @@ type row struct {
 	When      string
 	LastError string
 	Payload   string
-	// CSRF and CanRequeue are what the row's buttons need.
+	// Action, CSRF and CanRequeue are what the row's buttons need.
+	Action     string
 	CSRF       string
 	CanRequeue bool
 }
@@ -123,11 +127,11 @@ func show(ctx *tango.Context, registry *tango.Registry, store *db.Store) error {
 	if err != nil {
 		return err
 	}
-	csrf := admin.CSRFToken(ctx)
+	action, csrf := admin.URL(ctx.Context(), Path), admin.CSRFToken(ctx)
 	data := pageData{
 		Notice:    notices[ctx.Request().URL.Query().Get("done")],
-		Dead:      rows(dead, csrf, true, func(r tasks.TaskRecord) time.Time { return r.DeadAt }),
-		Unhandled: rows(unhandled, csrf, false, func(r tasks.TaskRecord) time.Time { return r.RunAt }),
+		Dead:      rows(dead, action, csrf, true, func(r tasks.TaskRecord) time.Time { return r.DeadAt }),
+		Unhandled: rows(unhandled, action, csrf, false, func(r tasks.TaskRecord) time.Time { return r.RunAt }),
 		Limit:     rowLimit,
 	}
 	var body bytes.Buffer
@@ -137,7 +141,7 @@ func show(ctx *tango.Context, registry *tango.Registry, store *db.Store) error {
 	return admin.RenderPage(ctx, "Tasks", template.HTML(body.String()))
 }
 
-func rows(records []tasks.TaskRecord, csrf string, canRequeue bool, when func(tasks.TaskRecord) time.Time) []row {
+func rows(records []tasks.TaskRecord, action, csrf string, canRequeue bool, when func(tasks.TaskRecord) time.Time) []row {
 	out := make([]row, len(records))
 	for i, record := range records {
 		payload := record.Payload
@@ -147,7 +151,7 @@ func rows(records []tasks.TaskRecord, csrf string, canRequeue bool, when func(ta
 		out[i] = row{
 			ID: record.ID, Kind: record.Kind, Attempts: record.Attempts,
 			When: when(record).UTC().Format("2006-01-02 15:04:05 MST"), LastError: record.LastError, Payload: payload,
-			CSRF: csrf, CanRequeue: canRequeue,
+			Action: action, CSRF: csrf, CanRequeue: canRequeue,
 		}
 	}
 	return out
@@ -185,7 +189,7 @@ var pageTemplate = template.Must(template.New("tasks").Parse(`
 {{else}}<p>None.</p>{{end}}
 <p>Each table shows at most {{.Limit}} Tasks.</p>
 {{define "actions"}}
-<form method="post" action="/admin/tasks/" class="inline-row">
+<form method="post" action="{{.Action}}" class="inline-row">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="id" value="{{.ID}}">
   {{if .CanRequeue}}<button type="submit" name="action" value="requeue" class="btn-secondary">Requeue</button>{{end}}

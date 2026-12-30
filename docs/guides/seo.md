@@ -42,7 +42,7 @@ Register both as plain routes (`GET /sitemap.xml`, `GET /robots.txt`).
 
 ## robots.txt
 
-`Robots(origin)` allows every crawler, disallows `/admin/` and `/accounts/`, and names the sitemap. `seo.Disallow(...)` replaces the disallowed paths and `seo.SitemapPath(...)` renames the sitemap.
+`Robots(origin)` allows every crawler, disallows `/admin/` and `/accounts/`, and names the sitemap. `seo.Disallow(...)` replaces the disallowed paths and `seo.SitemapPath(...)` renames the sitemap. If you moved the admin with [`admin.WithPath`](admin-registration.md#serving-the-admin-at-another-path), do not list its path here: anyone can read the file, and the admin already answers with `X-Robots-Tag: noindex`.
 
 `robots.txt` is advice to crawlers, not access control: a page that must stay private needs authentication.
 

@@ -18,11 +18,11 @@ import (
 	"github.com/angvp/tango/model"
 )
 
-// historyPath is the page of every change. A model's path never starts with an
+// historySegment, under the root, is the page of every change. A model's path never starts with an
 // underscore, so it cannot collide with a model named History.
 const (
-	historyPath   = "/admin/_history/"
-	historyNavKey = "_history"
+	historySegment = "_history/"
+	historyNavKey  = "_history"
 )
 
 // The general page's filter parameters.
@@ -101,7 +101,7 @@ func (s site) historyPage(ctx *tango.Context, data *historyPageData, where []db.
 // for a row that is gone too, as long as there are records of it.
 func rowHistoryView(s site, registration ModelRegistration) tango.View {
 	meta, opts := registration.Model, registration.Options
-	basePath := modelAdminPath(meta.Name)
+	basePath := modelAdminPath(s.root, meta.Name)
 	pageChrome := chrome{Nav: s.nav, Active: meta.Name, Brand: s.brand}
 
 	return func(ctx *tango.Context) error {
@@ -157,7 +157,7 @@ func rowHistoryView(s site, registration ModelRegistration) tango.View {
 func historyView(s site, registrations []ModelRegistration) tango.View {
 	return func(ctx *tango.Context) error {
 		title := i18n.T(ctx.Context(), "admin.history.all_title", "Change history")
-		data := historyPageData{All: true, BasePath: historyPath}
+		data := historyPageData{All: true, BasePath: s.root + historySegment}
 		data.chrome = chrome{Nav: s.nav, Active: historyNavKey, Brand: s.brand}.withContext(ctx.Context()).withPageTitle(title)
 
 		models := filterControl{Key: historyModelParam, ID: "history-model", Label: i18n.T(ctx.Context(), "admin.history.model", "Model")}
@@ -194,7 +194,7 @@ func historyView(s site, registrations []ModelRegistration) tango.View {
 			where = append(where, db.Condition{Field: "AccountID", Op: db.OpEq, Value: id})
 		}
 		data.Filters, data.Filtered = []filterControl{models, accounts}, len(where) > 0
-		data.chrome = data.withReturnTo(changelistHref(historyPath, params))
+		data.chrome = data.withReturnTo(changelistHref(s.root+historySegment, params))
 		if _, err := s.historyPage(ctx, &data, where, params); err != nil {
 			return err
 		}
@@ -237,7 +237,7 @@ func (s site) historyRowOf(ctx context.Context, record AdminChangeRecord) (histo
 		row.Model = capitalizeFirst(displayNoun(registration.Model, registration.Options))
 		// A key as long as the limit may have been cut, and then it names no row.
 		if s.tracks(registration.Options) && utf8.RuneCountInString(record.RowKey) < maxHistoryText {
-			row.Href = modelAdminPath(record.Model) + url.PathEscape(record.RowKey) + "/history/"
+			row.Href = modelAdminPath(s.root, record.Model) + url.PathEscape(record.RowKey) + "/history/"
 		}
 	}
 	switch record.Action {

@@ -174,7 +174,7 @@ func bulkReturnURL(raw, basePath string, registration ModelRegistration) url.Val
 
 func bulkDeleteView(s site, registration ModelRegistration) tango.View {
 	meta := registration.Model
-	basePath := "/admin/" + db.ColumnName(meta.Name) + "/"
+	basePath := modelAdminPath(s.root, meta.Name)
 
 	return func(ctx *tango.Context) error {
 		if ctx.Request().Method != http.MethodPost {

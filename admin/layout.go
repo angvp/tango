@@ -9,11 +9,11 @@ import (
 )
 
 // navScriptTag loads the sidebar script on every admin page.
-var navScriptTag = `<script src="` + navAsset.URL + `" defer></script>`
+var navScriptTag = `<script src="{{$.Root}}` + navAsset.URL + `" defer></script>`
 
 // stylesheetLinkTag loads the precompiled admin stylesheet every admin page
 // shares.
-var stylesheetLinkTag = `<link rel="stylesheet" href="` + adminStyleAsset.URL + `">`
+var stylesheetLinkTag = `<link rel="stylesheet" href="{{$.Root}}` + adminStyleAsset.URL + `">`
 
 // navItem is one entry in the admin's sidebar navigation: every registered
 // model, so any admin page can link to any other without a page reload.
@@ -157,21 +157,21 @@ var layoutTemplate = template.Must(template.New("layout").Parse(`<!doctype html>
   </nav>
   <div class="sidebar-footer">{{with .SignedIn}}
     <div>{{$.T "admin.layout.signed_in_as" "Signed in as %s" .Username}}</div>
-    <form method="post" action="/admin/theme/" role="group" aria-label="{{$.T "admin.theme.label" "Theme"}}" class="mt-2 flex flex-wrap gap-1">
+    <form method="post" action="{{$.Root}}theme/" role="group" aria-label="{{$.T "admin.theme.label" "Theme"}}" class="mt-2 flex flex-wrap gap-1">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <input type="hidden" name="next" value="{{$.ThemeNext}}">
       {{$on := eq $.Theme "light"}}<button type="submit" name="theme" value="light" aria-pressed="{{$on}}" class="theme-option {{if $on}}theme-option-on{{else}}theme-option-off{{end}}">{{$.T "admin.theme.light" "Light"}}</button>
       {{$on := eq $.Theme "dark"}}<button type="submit" name="theme" value="dark" aria-pressed="{{$on}}" class="theme-option {{if $on}}theme-option-on{{else}}theme-option-off{{end}}">{{$.T "admin.theme.dark" "Dark"}}</button>
       {{$on := eq $.Theme ""}}<button type="submit" name="theme" value="system" aria-pressed="{{$on}}" class="theme-option {{if $on}}theme-option-on{{else}}theme-option-off{{end}}">{{$.T "admin.theme.system" "System"}}</button>
     </form>
-    <form method="post" action="/admin/logout/" class="sidebar-logout">
+    <form method="post" action="{{$.Root}}logout/" class="sidebar-logout">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
       <button type="submit" class="sidebar-logout-button">{{$.T "admin.layout.logout" "Log out"}}</button>
     </form>{{end}}
   </div>
 </aside>{{end}}
 <main id="main" tabindex="-1" class="content">
-<div id="admin-status" class="status-region" role="status">{{with .Notice}}<div class="alert-success status-message"><p class="status-text">{{.Text}}</p><form method="post" action="/admin/messages/dismiss/" class="status-dismiss"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{.Next}}"><button type="submit" class="btn-secondary">{{.Dismiss}}</button></form></div>{{end}}</div>
+<div id="admin-status" class="status-region" role="status">{{with .Notice}}<div class="alert-success status-message"><p class="status-text">{{.Text}}</p><form method="post" action="{{$.Root}}messages/dismiss/" class="status-dismiss"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><input type="hidden" name="next" value="{{.Next}}"><button type="submit" class="btn-secondary">{{.Dismiss}}</button></form></div>{{end}}</div>
 {{block "content" .}}{{end}}
 </main>
 </div>

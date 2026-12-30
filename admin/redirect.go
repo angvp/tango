@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/url"
 	"strings"
 
@@ -12,8 +13,8 @@ const (
 	adminPreselectValueParam = "_tango_admin_preselect_value"
 )
 
-func safeAdminNext(raw string, fallback string) string {
-	return security.SafeRedirect(raw, "/admin/", fallback)
+func safeAdminNext(ctx context.Context, raw string, fallback string) string {
+	return security.SafeRedirect(raw, rootFrom(ctx), fallback)
 }
 
 // withContentFocus points a redirect at the content region. The notice that had

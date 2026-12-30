@@ -163,7 +163,7 @@ func TestWidgetForFieldFallsBackToNumericInputForUnresolvedForeignKey(t *testing
 // building a broken URL.
 func TestRelatedCreateURLReturnsEmptyForUnregisteredTarget(t *testing.T) {
 	adminReg := adminregistry.NewRegistry(model.NewRegistry())
-	if got := relatedCreateURL("NoSuchModel", adminReg, "/admin/post/new/", "AuthorID"); got != "" {
+	if got := relatedCreateURL(defaultRoot, "NoSuchModel", adminReg, "/admin/post/new/", "AuthorID"); got != "" {
 		t.Fatalf("relatedCreateURL = %q, want \"\" for an unregistered target", got)
 	}
 }

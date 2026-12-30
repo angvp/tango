@@ -134,12 +134,12 @@ var listTemplate = cloneWithContent(`{{define "content"}}
 {{end}}`)
 
 // bulkScriptTag loads the bulk delete script on a list page that enables it.
-var bulkScriptTag = `<script src="` + bulkAsset.URL + `" defer></script>`
+var bulkScriptTag = `<script src="{{$.Root}}` + bulkAsset.URL + `" defer></script>`
 
 // widgetScriptTag loads the shared widget script on every form page, once.
 // It serves the live character count of the Markdown widget, which the
 // widget's own markup does not carry, and the preview and Format controls.
-var widgetScriptTag = `<script src="` + widgetsAsset.URL + `" defer></script>`
+var widgetScriptTag = `<script src="{{$.Root}}` + widgetsAsset.URL + `" defer></script>`
 
 var formTemplate = cloneWithContent(`{{define "content"}}
 <header class="topbar">

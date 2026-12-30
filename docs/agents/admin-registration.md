@@ -26,6 +26,7 @@ Canonical example: `examples/api-with-admin/apps/posts/app.go`. Human guide: `do
 - Use the admin theme tokens (`bg-surface`, `text-ink`, `border-line`, and the other `text-`, `bg-`, `border-` and `ring-` utilities for the admin's token names, including opacity variants such as `text-ink/60` at Tailwind's default steps) in widget HTML, not raw palette colours, so a widget follows light and dark; see the theme table in `docs/guides/admin-registration.md`. Other Tailwind utilities are not provided: a widget that needs them ships its own stylesheet from a content-hashed URL. The admin has no theming hook.
 - Under `admin.ContentSecurityPolicy()`, a widget's inline `style` attribute or inline event handler is blocked. Use classes from the host's stylesheet instead.
 - `admin.ContentSecurityPolicy()` allows the response's nonce for scripts and styles. An Admin page that needs an inline `<script>` or `<style>` block gives it `tango.NonceAttr(tango.CSPNonce(ctx.Context()))`; anything larger goes in a same-origin file.
+- To serve the admin somewhere else than `/admin/`, pass `admin.WithPath("/back-office/")` to `admin.New`; an empty string keeps `/admin/`, so `os.Getenv` can feed it. Run `tango check` after setting it. In a page or widget build addresses with `admin.URL(ctx.Context(), "stock")`, never a literal `/admin/...`. It cuts scanner noise and is not access control; never put the path in `robots.txt`.
 - Use `admin.WithBranding` or `admin.WithMiddleware` on `admin.New(store, ...)` for admin-wide branding or `/admin/`-scoped HTTP behavior.
 
 Tiny shape:
