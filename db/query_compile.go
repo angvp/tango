@@ -23,11 +23,12 @@ func (s *Store) whereClause(meta model.ModelMeta, query Query) (string, []any, e
 		}
 	}
 	if query.Filter != nil {
-		if err := validateFilter(meta, *query.Filter); err != nil {
+		if err := s.validateFilter(meta, *query.Filter); err != nil {
 			return "", nil, err
 		}
 	}
 
+	scope := queryScope{meta: meta}
 	var groups []string
 	var args []any
 	for _, conditions := range []struct {
@@ -39,12 +40,12 @@ func (s *Store) whereClause(meta model.ModelMeta, query Query) (string, []any, e
 		}
 		clauses := make([]string, len(conditions.items))
 		for i, condition := range conditions.items {
-			clauses[i] = s.renderCondition(condition, &args)
+			clauses[i] = s.renderCondition(scope, condition, &args)
 		}
 		groups = append(groups, "("+strings.Join(clauses, conditions.join)+")")
 	}
 	if query.Filter != nil {
-		groups = append(groups, s.renderFilter(*query.Filter, &args))
+		groups = append(groups, s.renderFilter(scope, *query.Filter, &args))
 	}
 	if len(args) > MaxQueryArgs {
 		return "", nil, &QueryLimitError{Limit: limitBindValues, Max: MaxQueryArgs, Got: len(args)}
@@ -64,34 +65,36 @@ func (s *Store) whereClause(meta model.ModelMeta, query Query) (string, []any, e
 
 // renderCondition renders one validated condition, appending its bind
 // argument to args.
-func (s *Store) renderCondition(condition Condition, args *[]any) string {
+func (s *Store) renderCondition(scope queryScope, condition Condition, args *[]any) string {
 	if condition.Op == OpIn {
-		return s.renderIn(condition, args)
+		return s.renderIn(scope, condition, args)
 	}
 	if isNullOp(condition.Op) {
-		return s.ident(condition.Field) + " " + string(condition.Op)
+		return s.column(scope, condition.Field) + " " + string(condition.Op)
 	}
-	clause := s.ident(condition.Field) + " " + string(condition.Op) + " " + placeholder(s.dialect, len(*args)+1)
+	clause := s.column(scope, condition.Field) + " " + string(condition.Op) + " " + placeholder(s.dialect, len(*args)+1)
 	*args = append(*args, argumentValue(s.dialect, condition.Value))
 	return clause
 }
 
 // renderFilter renders a validated Filter tree as one parenthesized
 // expression.
-func (s *Store) renderFilter(expr Expr, args *[]any) string {
-	rendered := s.renderExpr(expr, args)
+func (s *Store) renderFilter(scope queryScope, expr Expr, args *[]any) string {
+	rendered := s.renderExpr(scope, expr, args)
 	if expr.Op == ExprCond || expr.Op == ExprNot {
 		return "(" + rendered + ")"
 	}
 	return rendered
 }
 
-func (s *Store) renderExpr(expr Expr, args *[]any) string {
+func (s *Store) renderExpr(scope queryScope, expr Expr, args *[]any) string {
 	switch expr.Op {
 	case ExprCond:
-		return s.renderCondition(expr.Cond, args)
+		return s.renderCondition(scope, expr.Cond, args)
 	case ExprNot:
-		return "NOT (" + s.renderExpr(expr.Children[0], args) + ")"
+		return "NOT (" + s.renderExpr(scope, expr.Children[0], args) + ")"
+	case ExprHas:
+		return s.renderHas(scope, expr, args)
 	}
 	join := " AND "
 	if expr.Op == ExprOr {
@@ -99,19 +102,19 @@ func (s *Store) renderExpr(expr Expr, args *[]any) string {
 	}
 	parts := make([]string, len(expr.Children))
 	for i, child := range expr.Children {
-		parts[i] = s.renderExpr(child, args)
+		parts[i] = s.renderExpr(scope, child, args)
 	}
 	return "(" + strings.Join(parts, join) + ")"
 }
 
 // validateFilter checks the shape limits first (so a hostile or cyclic tree
 // is refused without being walked in full), then the structure and every leaf.
-func validateFilter(meta model.ModelMeta, root Expr) error {
+func (s *Store) validateFilter(meta model.ModelMeta, root Expr) error {
 	nodes := 0
 	if err := checkFilterLimits(root, 1, &nodes); err != nil {
 		return err
 	}
-	return checkFilterNode(meta, root)
+	return s.checkFilterNode(meta, root, 0)
 }
 
 // checkFilterLimits stops at the first node or level over the limit.
@@ -131,9 +134,14 @@ func checkFilterLimits(expr Expr, depth int, nodes *int) error {
 	return nil
 }
 
-func checkFilterNode(meta model.ModelMeta, expr Expr) error {
+// checkFilterNode checks one node and its children against meta. hasDepth is
+// how many Has nodes enclose it.
+func (s *Store) checkFilterNode(meta model.ModelMeta, expr Expr, hasDepth int) error {
 	invalid := func(format string, args ...any) error {
 		return &QueryError{Model: meta.Name, Reason: fmt.Sprintf(format, args...)}
+	}
+	if expr.Relation != "" && expr.Op != ExprHas {
+		return invalid("%s node names relation %q; only Has takes one", expr.Op, expr.Relation)
 	}
 	switch expr.Op {
 	case "":
@@ -149,9 +157,12 @@ func checkFilterNode(meta model.ModelMeta, expr Expr) error {
 			return &QueryError{Model: meta.Name, Field: expr.Cond.Field, Reason: err.Error()}
 		}
 		return nil
-	case ExprAnd, ExprOr, ExprNot:
+	case ExprAnd, ExprOr, ExprNot, ExprHas:
 		if expr.Cond.Field != "" || expr.Cond.Op != "" || expr.Cond.Value != nil {
 			return invalid("%s group carries a condition", expr.Op)
+		}
+		if expr.Op == ExprHas {
+			return s.checkHasNode(meta, expr, hasDepth)
 		}
 		if expr.Op == ExprNot && len(expr.Children) != 1 {
 			return invalid("NOT needs exactly one child, got %d", len(expr.Children))
@@ -160,7 +171,7 @@ func checkFilterNode(meta model.ModelMeta, expr Expr) error {
 			return invalid("%s group has no children", expr.Op)
 		}
 		for _, child := range expr.Children {
-			if err := checkFilterNode(meta, child); err != nil {
+			if err := s.checkFilterNode(meta, child, hasDepth); err != nil {
 				return err
 			}
 		}

@@ -138,6 +138,13 @@ type Query struct {
 	// *QueryError before any SQL, as is any request on a Store without
 	// UseModels.
 	Preload []string
+	// PreloadQuery narrows and orders the children a has_many relation loads.
+	// Each key is a path Preload names or implies, and its Where, Any, Filter
+	// and OrderBy apply to the related rows; the other options, and a key that
+	// is not such a relation, are a *QueryError before any SQL. It does not
+	// change which rows List and First return: use Has for that. Count and
+	// Exists ignore it.
+	PreloadQuery map[string]Query
 	// Deleted says how a model with a tango:"deleted" field treats its
 	// soft-deleted rows. The zero value, ExcludeDeleted, leaves them out of
 	// every read; IncludeDeleted returns live and deleted rows together;
@@ -850,7 +857,7 @@ func (s *Store) List(ctx context.Context, meta model.ModelMeta, query Query, des
 	if value.Kind() != reflect.Pointer || value.IsNil() || value.Elem().Kind() != reflect.Slice {
 		return fmt.Errorf("tango db: List destination must be a non-nil pointer to a slice")
 	}
-	tree, err := s.resolvePreload(meta, query.Preload)
+	tree, err := s.resolvePreload(meta, query)
 	if err != nil {
 		return err
 	}

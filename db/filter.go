@@ -63,6 +63,8 @@ func (e *QueryLimitError) Error() string {
 		return fmt.Sprintf("%v: filter has %d nodes, limit %d", ErrInvalidQuery, e.Got, e.Max)
 	case limitFilterDepth:
 		return fmt.Sprintf("%v: filter is %d levels deep, limit %d", ErrInvalidQuery, e.Got, e.Max)
+	case limitHasDepth:
+		return fmt.Sprintf("%v: Has nests %d relations deep, limit MaxHasDepth %d", ErrInvalidQuery, e.Got, e.Max)
 	case limitPreloadDepth:
 		return fmt.Sprintf("%v: Preload path is %d segments deep, limit MaxPreloadDepth %d", ErrInvalidQuery, e.Got, e.Max)
 	case limitPreloadPaths:
@@ -99,17 +101,21 @@ const (
 	ExprOr ExprOp = "OR"
 	// ExprNot holds exactly one child and negates it.
 	ExprNot ExprOp = "NOT"
+	// ExprHas matches rows with a related row that meets every child. See Has.
+	ExprHas ExprOp = "HAS"
 )
 
 // Expr is one node of a Query.Filter tree: plain data, no builder state. A
 // leaf (ExprCond) carries Cond and no children; a group (ExprAnd, ExprOr or
-// ExprNot) carries Children and no Cond. The zero Expr is invalid. A group
-// with one child means that child; a group with none, or a NOT with other
-// than one child, is rejected with ErrInvalidQuery.
+// ExprNot) carries Children and no Cond. An ExprHas names a Relation, and its
+// Children, which may be none, are about the related model. The zero Expr is
+// invalid. A group with one child means that child; a group with none, or a NOT
+// with other than one child, is rejected with ErrInvalidQuery.
 type Expr struct {
 	Op       ExprOp
 	Cond     Condition
 	Children []Expr
+	Relation string // the relation field an ExprHas goes through
 }
 
 // Cond returns a leaf comparing field with value using op.

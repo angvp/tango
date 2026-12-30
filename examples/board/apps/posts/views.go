@@ -43,16 +43,24 @@ type publicAccount struct {
 }
 
 // listRecent returns the newest page of posts, each with its account and its
-// comments: three statements for the page, whatever its size.
+// comments, newest first: three statements for the page, whatever its size.
+// With ?commented=true it leaves out posts nobody has commented on.
 func listRecent(store *db.Store, postMeta model.ModelMeta) tango.View {
 	return func(ctx *tango.Context) error {
-		var recent []Post
-		err := store.List(ctx.Context(), postMeta, db.Query{
+		query := db.Query{
 			OrderBy: []string{"-CreatedAt", "-ID"},
 			Limit:   recentPageSize,
 			Preload: []string{"Account", "Comments"},
-		}, &recent)
-		if err != nil {
+			PreloadQuery: map[string]db.Query{
+				"Comments": {OrderBy: []string{"-CreatedAt", "-ID"}},
+			},
+		}
+		if ctx.Query("commented") == "true" {
+			commented := db.Has("Comments")
+			query.Filter = &commented
+		}
+		var recent []Post
+		if err := store.List(ctx.Context(), postMeta, query, &recent); err != nil {
 			return err
 		}
 		shaped := make([]recentPost, 0, len(recent))

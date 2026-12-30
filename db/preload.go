@@ -28,6 +28,7 @@ type preloadNode struct {
 	relation model.RelationMeta
 	target   model.ModelMeta
 	children []*preloadNode
+	query    Query // narrows and orders a has_many read; see Query.PreloadQuery
 }
 
 // preloadTree is a Query.Preload request resolved against the registry.
@@ -43,9 +44,10 @@ type preloadTree struct {
 // request as a tree. A name implies its prefixes, so "Comments.Account" alone
 // loads Comments too. Every refusal is raised before any SQL: a repeated name,
 // an unknown segment, a path deeper than MaxPreloadDepth, or more distinct
-// reads than MaxPreloadPaths.
-func (s *Store) resolvePreload(meta model.ModelMeta, names []string) (preloadTree, error) {
-	if len(names) == 0 {
+// reads than MaxPreloadPaths, or a PreloadQuery entry that cannot apply.
+func (s *Store) resolvePreload(meta model.ModelMeta, query Query) (preloadTree, error) {
+	names := query.Preload
+	if len(names) == 0 && len(query.PreloadQuery) == 0 {
 		return preloadTree{}, nil
 	}
 	if s.models == nil {
@@ -90,7 +92,7 @@ func (s *Store) resolvePreload(meta model.ModelMeta, names []string) (preloadTre
 			current = node.target
 		}
 	}
-	return tree, nil
+	return tree, s.attachPreloadQueries(meta, tree, query.PreloadQuery)
 }
 
 // findPreloadNode returns the node of nodes for the relation named name, or

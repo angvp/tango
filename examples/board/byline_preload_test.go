@@ -248,8 +248,8 @@ func TestRecentPostsCarryAccountAndCommentsWithoutPrivateFields(t *testing.T) {
 	if first.Account == nil || first.Account.ID != adaID || first.Account.Name != "ada" {
 		t.Errorf("First account = %+v, want ada (ID %d)", first.Account, adaID)
 	}
-	if len(first.Comments) != 2 || first.Comments[0].ID >= first.Comments[1].ID {
-		t.Errorf("First comments %+v, want two in ascending ID order", first.Comments)
+	if len(first.Comments) != 2 || first.Comments[0].ID <= first.Comments[1].ID {
+		t.Errorf("First comments %+v, want two, newest first", first.Comments)
 	}
 
 	if !strings.Contains(body, `"comments":[]`) {
@@ -257,6 +257,18 @@ func TestRecentPostsCarryAccountAndCommentsWithoutPrivateFields(t *testing.T) {
 	}
 	if byTitle["Orphan"].Account != nil {
 		t.Errorf("orphan post has an account: %+v", byTitle["Orphan"].Account)
+	}
+	var commented []recentJSON
+	if err := json.Unmarshal([]byte(getBody(t, app, "/posts/recent/?commented=true")), &commented); err != nil {
+		t.Fatal(err)
+	}
+	if len(commented) == 0 || len(commented) >= len(recent) {
+		t.Errorf("?commented=true returned %d of %d posts, want some and not all", len(commented), len(recent))
+	}
+	for _, p := range commented {
+		if len(p.Comments) == 0 {
+			t.Errorf("?commented=true returned %q, which has no comments", p.Title)
+		}
 	}
 	for _, leaked := range []string{"PasswordHash", "@example.com", "email"} {
 		if strings.Contains(body, leaked) {

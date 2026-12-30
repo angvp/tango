@@ -1,6 +1,6 @@
 # Guide: relationships and admin foreign keys
 
-A relationship in tanGO starts with a many-to-one **foreign key field**. On top of that field you can declare a relation field and load related rows explicitly, in two directions: `belongs_to` and `has_many`. No many-to-many, no reverse accessors, no automatic joins — see [limitations](../limitations.md) for the full boundary.
+A relationship in tanGO starts with a many-to-one **foreign key field**. On top of that field you can declare a relation field and load related rows explicitly, in two directions: `belongs_to` and `has_many`. A query can also choose rows by their related rows, with `db.Has`. No many-to-many, no reverse accessors, no automatic joins — see [limitations](../limitations.md) for the full boundary.
 
 Together with the validation, explicit loading and cascade-delete behavior below, this is what tanGO calls its **minimal ORM foundations**: a small, deliberately bounded set of relationship-aware behavior across `model`, `db`, and `admin`. It is not a full ORM — there's no `QuerySet`, no lazy loading, no many-to-many, no reverse managers, no signals, no nested writes. See [where `Store` stops](#where-store-stops-and-raw-sql-begins) below for the boundary this implies.
 
@@ -66,6 +66,20 @@ store.UseModels(modelRegistry) // enables cascade delete and referential-integri
 
 A relation field is a plain struct field that holds the related rows of a model. Declare it with a direction tag that names the foreign key it uses, and load it explicitly: with `Query.Preload` on a `List` or `First`, or with the batch reads `Store.Related` and `Store.RelatedMany`. Nothing loads implicitly. The canonical declarations are in `examples/api-with-admin/apps/posts/models.go` (a `belongs_to` author) and `examples/board/apps/posts/models.go` (an account and a list of comments).
 
+### Avoiding a query per row
+
+Reading a list and then one more row for each of its rows costs a query per row. Pick the tool by what you need:
+
+| You need | Use | Cost |
+| --- | --- | --- |
+| Each post with its author, or with its comments | [`Query.Preload`](#querypreload) | One more statement per relation |
+| Only some of those comments, or in another order | [`Query.PreloadQuery`](#querypreloadquery) | None beyond `Preload` |
+| Only the posts whose author is active, or that have a comment | [`db.Has`](#dbhas-filter-by-a-related-row) | None: it is part of the `WHERE` |
+| Related rows for a slice that is not a model's | [`Store.Related` and `Store.RelatedMany`](#storerelated-and-storerelatedmany) | One statement per call |
+| A total per parent | [`Store.GroupBy`](persistence-crud-and-raw-sql.md#sums-and-counts-per-key) | One statement |
+
+A relation read sends one statement per 1,000 distinct keys; see [query count](#query-count).
+
 ### Declaring a relation field
 
 ```go
@@ -101,6 +115,52 @@ err := store.List(ctx, postMeta, db.Query{
 
 The parent query's `Where`, `Any`, `Filter`, `OrderBy`, `Limit` and `Offset` apply to the parent rows only. The relations load for the rows that come back. `First` takes the same `Query`, and a single row is read with `First`, not `List` with `Limit: 1`.
 
+### `Query.PreloadQuery`
+
+`PreloadQuery` narrows and orders the children that a `has_many` relation loads. This reads every post with its approved comments only, newest first:
+
+```go
+err := store.List(ctx, postMeta, db.Query{
+	Preload: []string{"Author", "Comments"},
+	PreloadQuery: map[string]db.Query{
+		"Comments": {
+			Where:   []db.Condition{{Field: "Approved", Op: db.OpEq, Value: true}},
+			OrderBy: []string{"-CreatedAt"},
+		},
+	},
+}, &posts)
+```
+
+- The key is a path that `Preload` names or implies, so `"Posts.Comments"` works, and so does `"Posts"` when `Preload` holds only `"Posts.Comments"`. Any other key is refused, so a typo is not silent.
+- `Where`, `Any`, `Filter` and `OrderBy` apply. `Limit`, `Offset`, `Preload`, `PreloadQuery` and `Deleted` are refused: a limit would cut across parents, and soft-deleted children are always left out.
+- Only a `has_many` relation takes an entry. A `belongs_to` parent that was filtered out would look like a missing one.
+- A post whose comments are all filtered out still comes back, with an empty slice.
+- An entry may hold at most `db.MaxQueryArgs` minus `db.MaxInValues` (9,000) bind values, because the read adds the parent keys.
+- Every refusal is a `*QueryError` or `*QueryLimitError` before any SQL runs. `Count` and `Exists` ignore `PreloadQuery`, as they ignore `Preload`.
+
+### `db.Has`: filter by a related row
+
+`db.Has` is a condition of [`Query.Filter`](persistence-crud-and-raw-sql.md#grouped-filters-in-and-null) that goes through a relation field. It matches a row with at least one related row that meets every condition inside:
+
+```go
+filter := db.And(
+	db.Has("Author", db.Cond("Active", db.OpEq, true)),
+	db.Has("Comments", db.Cond("Approved", db.OpEq, true)),
+	db.Cond("Title", db.OpNe, ""),
+)
+err := store.List(ctx, postMeta, db.Query{Filter: &filter}, &posts)
+```
+
+- `db.Has("Comments")` alone means "has any comment", and `db.Not(db.Has("Comments"))` means "has none". A post with no author has no `Author`, so `db.Not(db.Has("Author", ...))` includes it.
+- It is an `EXISTS` in the `WHERE`, not a join. A post with ten matching comments comes back once, and `Limit` and `Count` stay right.
+- The conditions of one `Has` are about the same related row. Two `Has` on `"Comments"` may be met by two different comments.
+- Conditions name fields of the related model. They may hold `And`, `Or`, `Not` and another `Has`, up to `db.MaxHasDepth` (3) relations deep. Everything inside counts toward the filter's node, depth and bind-value limits.
+- Soft-deleted related rows never match, whatever `Query.Deleted` says about the rows themselves.
+- It works wherever `Filter` does: `List`, `First`, `Count`, `Exists`, `Sum`, `SumDecimal`, `GroupBy` and `RelatedMany`. The `Store` must have called `UseModels`; an unknown relation or field is a `*QueryError` before any SQL runs.
+- The lookup uses the foreign key, so index it: tag the field `tango:"fk=Post,index"`.
+
+`Has` chooses which posts come back, and `PreloadQuery` chooses which comments they carry. Neither affects the other, so to list the posts that have an approved comment, showing only those comments, write the condition in both.
+
 ### `Store.Related` and `Store.RelatedMany`
 
 The two batch reads underneath `Preload` are public. They take any slice of structs (or a non-nil pointer to one) and work on any `Store`, with or without `UseModels`. The caller names the key field on its rows. Only the related model's metadata is needed.
@@ -114,7 +174,7 @@ err = store.RelatedMany(ctx, posts, "ID", commentMeta, "PostID", db.Query{}, com
 ```
 
 - `Related` fills a `map` from the related primary key to one related row. The key field must be an exported field directly on the row type whose type equals the related primary key type.
-- `RelatedMany` fills a `map` from the key to a slice of children. Its `query` supplies `Where`, `Any`, `Filter` and `OrderBy` for the children. `Limit` and `Offset` are refused with a `*QueryError`, because they would cut across parents, and `Preload` is refused too, because it belongs to `List` and `First`. The refusals come before any statement is sent. The caller's `query` is never modified.
+- `RelatedMany` fills a `map` from the key to a slice of children. Its `query` supplies `Where`, `Any`, `Filter` and `OrderBy` for the children. `Limit` and `Offset` are refused with a `*QueryError`, because they would cut across parents, and `Preload` and `PreloadQuery` are refused too, because they belong to `List` and `First`. The refusals come before any statement is sent. The caller's `query` is never modified.
 - Both write the destination only after every statement has succeeded. On any error the destination is left as it was passed.
 - Both read through the transaction when called on a `Store` bound to one, such as the callback of `InTx`.
 - Neither checks that the key field is declared `fk=`. The type check is the only check on the key.
@@ -127,7 +187,7 @@ The loading is lenient. None of these is an error:
 - A foreign key with no matching row leaves the pointer `nil`. A key with no row adds no entry to a `Related` map.
 - A `has_many` relation with no children is an empty, non-nil slice. A `nil` slice means the relation was not requested.
 - Rows that share a foreign key value share one query key. Each row gets its own copy of the related struct, so changing one row does not change another.
-- Children come in primary-key order, ascending, unless `OrderBy` is set.
+- Children come in primary-key order, ascending, unless `OrderBy` is set in `PreloadQuery` or in the `RelatedMany` query.
 
 ### Query count
 
@@ -147,7 +207,7 @@ A relation can itself be preloaded. `Query.Preload` takes dotted paths such as `
 
 ### Not shipped
 
-Joins, aggregates through relations (a parent's label next to its children's total, a sum filtered by a related row), many-to-many, has-one, polymorphic relations, nested or cascading writes, inverse mutation APIs, lazy loading, a per-parent limit on children, and filtering parents by a related row. Each of these is raw SQL through `Store.Query` or `Store.QueryRow`, or is left out.
+Joins, aggregates through relations (a parent's label next to its children's total), ordering by a related field, comparing a field with one of a related row, many-to-many, has-one, polymorphic relations, nested or cascading writes, inverse mutation APIs, lazy loading, and a per-parent limit on children. Each of these is raw SQL through `Store.Query` or `Store.QueryRow`, or is left out.
 
 ## Admin: the FK select and related labels
 
@@ -165,4 +225,4 @@ The changelist does not query once per row. For each foreign-key column that has
 
 ## Where `Store` stops and raw SQL begins
 
-`Store` handles single-model CRUD, one-hop foreign key integrity (schema validation, referential-integrity validation and cascade delete, all described above), explicit relation loading with `Query.Preload`, `Related` and `RelatedMany`, and single-model sums and counts. That's the whole of tanGO's minimal ORM foundations, by design — not a gap waiting to be filled. Basic aggregates over one model are typed: `Store.Sum`, `Store.SumDecimal` and `Store.GroupBy` (see [sums and counts per key](persistence-crud-and-raw-sql.md#sums-and-counts-per-key)). Grouping by a foreign key column, such as `GroupBy(ctx, orderMeta, "EventID", "Quantity", query)`, gives a total per parent without a join, and leaves soft-deleted rows out. Anything that needs a join, such as the parent's name next to that total, an aggregate through a relation, or filtering by a related row, is raw SQL via `Store.Query`/`QueryRow`, same as it is for every other kind of query tanGO doesn't have a typed helper for.
+`Store` handles single-model CRUD, one-hop foreign key integrity (schema validation, referential-integrity validation and cascade delete, all described above), explicit relation loading with `Query.Preload`, `Related` and `RelatedMany`, filters through a relation with `db.Has`, and sums and counts over one model's rows. That's the whole of tanGO's minimal ORM foundations, by design — not a gap waiting to be filled. Basic aggregates over one model are typed: `Store.Sum`, `Store.SumDecimal` and `Store.GroupBy` (see [sums and counts per key](persistence-crud-and-raw-sql.md#sums-and-counts-per-key)). Grouping by a foreign key column, such as `GroupBy(ctx, orderMeta, "EventID", "Quantity", query)`, gives a total per parent without a join, and leaves soft-deleted rows out. Anything that needs a join, such as the parent's name next to that total, or an aggregate over a related model's field, is raw SQL via `Store.Query`/`QueryRow`, same as it is for every other kind of query tanGO doesn't have a typed helper for.

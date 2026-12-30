@@ -69,7 +69,7 @@ func (s *Store) inArguments(value any) []any {
 
 // renderIn renders a validated IN condition. An empty list renders as the
 // always-false predicate (1 = 0): valid on every dialect, with no arguments.
-func (s *Store) renderIn(condition Condition, args *[]any) string {
+func (s *Store) renderIn(scope queryScope, condition Condition, args *[]any) string {
 	values := s.inArguments(condition.Value)
 	if len(values) == 0 {
 		return "(1 = 0)"
@@ -79,5 +79,5 @@ func (s *Store) renderIn(condition Condition, args *[]any) string {
 		placeholders[i] = placeholder(s.dialect, len(*args)+1)
 		*args = append(*args, value)
 	}
-	return s.ident(condition.Field) + " IN (" + strings.Join(placeholders, ", ") + ")"
+	return s.column(scope, condition.Field) + " IN (" + strings.Join(placeholders, ", ") + ")"
 }

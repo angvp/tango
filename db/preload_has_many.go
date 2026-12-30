@@ -18,7 +18,7 @@ func (s *Store) preloadHasMany(ctx context.Context, meta model.ModelMeta, rows r
 		return reflect.Value{}, &QueryError{Model: meta.Name, Reason: err.Error()}
 	}
 	loaded := reflect.MakeMap(reflect.MapOf(primaryKey.Type, reflect.SliceOf(node.target.Type)))
-	if err := s.RelatedMany(ctx, rows.Interface(), primaryKey.Name, node.target, node.relation.ForeignKey, Query{}, loaded.Interface()); err != nil {
+	if err := s.RelatedMany(ctx, rows.Interface(), primaryKey.Name, node.target, node.relation.ForeignKey, node.query, loaded.Interface()); err != nil {
 		return reflect.Value{}, err
 	}
 	total := 0

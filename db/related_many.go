@@ -68,7 +68,7 @@ func planRelatedMany(rows any, keyField string, child model.ModelMeta, childFiel
 	if query.Limit != 0 || query.Offset != 0 {
 		return relatedManyPlan{}, &QueryError{Model: child.Name, Reason: "Limit and Offset are not supported by RelatedMany: they would cut across parents"}
 	}
-	if len(query.Preload) != 0 {
+	if len(query.Preload) != 0 || len(query.PreloadQuery) != 0 {
 		return relatedManyPlan{}, &QueryError{Model: child.Name, Reason: "Preload is not supported by RelatedMany: it belongs to List and First"}
 	}
 	primaryKey, err := findPrimaryKeyField(child)

@@ -19,7 +19,7 @@ func (s *Store) First(ctx context.Context, meta model.ModelMeta, query Query, de
 	if value.Kind() != reflect.Pointer || value.IsNil() || value.Elem().Type() != meta.Type {
 		return fmt.Errorf("tango db: First destination must be a non-nil pointer to %s", meta.Type)
 	}
-	tree, err := s.resolvePreload(meta, query.Preload)
+	tree, err := s.resolvePreload(meta, query)
 	if err != nil {
 		return err
 	}
