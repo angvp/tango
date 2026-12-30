@@ -119,6 +119,30 @@ func TestPostListEmbedsEachPostsAuthor(t *testing.T) {
 	}
 }
 
+// TestPostListFiltersByTheAuthorsName: ?author= goes through the relation, in
+// the same two statements as the whole list.
+func TestPostListFiltersByTheAuthorsName(t *testing.T) {
+	handler, store, registry, counter := newCountingServer(t)
+	seedAuthorsAndPosts(t, store, registry)
+
+	for path, want := range map[string]string{
+		"/posts/?author=Ada":             "First",
+		"/posts/?author=Ada&q=First":     "First",
+		"/posts/?author=Ada&q=Second":    "",
+		"/posts/?author=Nobody":          "",
+		"/posts/?author=Ada%27+OR+1%3D1": "",
+	} {
+		before := counter.Count()
+		listed := getJSON[[]listedPost](t, handler, path)
+		if want == "" && len(listed) != 0 || want != "" && (len(listed) != 1 || listed[0].Title != want) {
+			t.Errorf("GET %s listed %+v, want %q alone", path, listed, want)
+		}
+		if got := counter.Count() - before; want != "" && got != 2 {
+			t.Errorf("GET %s sent %d statements, want 2", path, got)
+		}
+	}
+}
+
 // seedPostsOfSize creates two authors and size posts that alternate between
 // them and no author, so every size has posts with and without an author.
 func seedPostsOfSize(t *testing.T, store *db.Store, registry *tango.Registry, size int) authors.Author {

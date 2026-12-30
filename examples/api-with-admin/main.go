@@ -78,12 +78,16 @@ func appConfig(store *db.Store, sqlDB *sql.DB, dialect db.Dialect, window *obser
 		Status:   dashboardStatus(func() tango.Config { return finished }, sqlDB, dialect),
 		Activity: window,
 	}
+	// ADMIN_PATH serves the admin somewhere else than /admin/, the path
+	// scanners try first. Unset or empty, it stays at /admin/ and `-check`
+	// says so with a warning.
+	adminPath := os.Getenv("ADMIN_PATH")
 	// The admin and the Spanish catalogs: a request picks its language from
 	// ?lang=, then the lang cookie, then Accept-Language (see apps/locale).
 	registerCatalogs()
 	// Every response carries the strict baseline policy. Its nonce is what
 	// the home page's template uses. The admin composes its own policy into
-	// its tier, which replaces this one for /admin/ pages.
+	// its tier, which replaces this one for the admin's pages.
 	strict := tango.StrictCSP()
 	config.Middleware = []tango.Middleware{
 		tango.SecurityHeaders(tango.WithContentSecurityPolicy(strict)),
@@ -93,7 +97,8 @@ func appConfig(store *db.Store, sqlDB *sql.DB, dialect db.Dialect, window *obser
 		posts.New(store),
 		authors.New(),
 		locale.New(),
-		home.New(),
+		// A public page must not give a chosen path away.
+		home.New(adminPath == ""),
 		// The API's OpenAPI document at /openapi.json and Swagger UI at
 		// /docs/, built from the routes above. Dev serves them only when
 		// TANGO_OPENAPI=1, so a production process answers 404. The UI sits
@@ -105,6 +110,7 @@ func appConfig(store *db.Store, sqlDB *sql.DB, dialect db.Dialect, window *obser
 		}),
 		// admin.New stays last.
 		admin.New(store,
+			admin.WithPath(adminPath),
 			admin.WithDashboard(dashboard),
 			admin.WithMiddleware(tango.SecurityHeaders(tango.WithContentSecurityPolicy(admin.ContentSecurityPolicy()))),
 		),

@@ -52,5 +52,6 @@ func New(store *db.Store) tango.App {
 // OpenAPI document.
 type listFilter struct {
 	AuthorID int64  `query:"author_id"`
+	Author   string `query:"author" doc:"An author's exact name."`
 	Search   string `query:"q"`
 }

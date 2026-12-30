@@ -16,6 +16,12 @@ func listPosts(store *db.Store, meta model.ModelMeta) tango.View {
 		if filter.AuthorID != 0 {
 			query.Where = []db.Condition{{Field: "AuthorID", Op: db.OpEq, Value: filter.AuthorID}}
 		}
+		// ?author= filters by a field of the related row: the posts that have
+		// an Author with this name. It adds no statement and repeats no post.
+		if filter.Author != "" {
+			byName := db.Has("Author", db.Cond("Name", db.OpEq, filter.Author))
+			query.Filter = &byName
+		}
 		// ?q= searches Title/Body as one OR group (db.Query.Any), ANDed with
 		// the author_id filter above when both are present — the same
 		// Where+Any composition admin's own search uses (see admin/list.go).

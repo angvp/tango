@@ -20,11 +20,16 @@ curl -X POST http://localhost:8000/posts/ \
   -d '{"Title":"Hello","Body":"First post","AuthorID":1}'
 
 curl 'http://localhost:8000/posts/?author_id=1'
+curl 'http://localhost:8000/posts/?author=Ada'
 ```
 
-The list embeds each post's `author` object, loaded in the same request by `Query.Preload`, so a client needs no second request per author. A post with no author has no `author` member.
+The list embeds each post's `author` object, loaded in the same request by `Query.Preload`, so a client needs no second request per author. A post with no author has no `author` member. `?author=Ada` lists the posts of the author with that name: `db.Has` filters by a field of the related row, in the same two statements. See [avoiding a query per row](../../docs/guides/relationships-and-admin-foreign-keys.md#avoiding-a-query-per-row).
 
 `go test .` runs the same flow against a fresh database.
+
+## Moving the admin
+
+`ADMIN_PATH=/back-office/ go run .` serves the whole admin at `http://localhost:8000/back-office/`, and `/admin/` becomes an ordinary 404. `main.go` passes the variable to `admin.WithPath`; unset, the admin stays at `/admin/` and `go run . -check` warns about it. The home page links to the admin only while it is at `/admin/`, because a public link would give the chosen path away. `admin_path_test.go` checks both. See [serving the admin at another path](../../docs/guides/admin-registration.md#serving-the-admin-at-another-path).
 
 ## Choosing an author without listing them all
 
@@ -53,6 +58,7 @@ This example runs under a Content-Security-Policy, so its wiring can be copied a
 ## Configuration
 
 - `TANGO_DB_DSN` picks the database and defaults to `sqlite://app.db`.
+- `ADMIN_PATH` is where the admin is served, `/admin/` when unset.
 - The address is `TANGO_ADDR`, else the `PORT` hosting platforms set, else `:8000`.
 - Ctrl-C or `SIGTERM` shuts the server down gracefully.
 

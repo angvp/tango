@@ -23,26 +23,31 @@ var page = template.Must(template.New("home").Funcs(template.FuncMap{
 </head>
 <body>
 <h1>API with admin</h1>
-<p><a href="/admin/">Admin</a> &middot; <a href="/posts/">Posts (JSON)</a></p>
+<p>{{if .LinkAdmin}}<a href="/admin/">Admin</a> &middot; {{end}}<a href="/posts/">Posts (JSON)</a></p>
 </body>
 </html>
 `))
 
 type pageData struct {
-	Nonce string
+	Nonce     string
+	LinkAdmin bool
 }
 
-// New constructs the "home" app with GET /.
-func New() tango.App {
+// New constructs the "home" app with GET /. linkAdmin shows a link to /admin/;
+// leave it out when the admin was moved to a path of its own.
+func New(linkAdmin bool) tango.App {
 	return tango.NewApp("home", func(registry *tango.Registry) error {
 		return registry.Routes().Include("/", tango.URLs{
-			tango.Path(http.MethodGet, "/", show, tango.Name("home")),
+			tango.Path(http.MethodGet, "/", show(linkAdmin), tango.Name("home")),
 		})
 	})
 }
 
-func show(ctx *tango.Context) error {
-	return ctx.HTML(http.StatusOK, page, "home", pageData{
-		Nonce: tango.CSPNonce(ctx.Context()),
-	})
+func show(linkAdmin bool) tango.View {
+	return func(ctx *tango.Context) error {
+		return ctx.HTML(http.StatusOK, page, "home", pageData{
+			Nonce:     tango.CSPNonce(ctx.Context()),
+			LinkAdmin: linkAdmin,
+		})
+	}
 }

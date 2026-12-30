@@ -52,8 +52,8 @@ func TestTheAPIDocumentIsServedOnlyInDevelopment(t *testing.T) {
 	for _, p := range list.Parameters {
 		names = append(names, p.Name)
 	}
-	if got := strings.Join(names, ","); got != "author_id,q" {
-		t.Errorf("list query parameters = %q, want author_id,q", got)
+	if got := strings.Join(names, ","); got != "author_id,author,q" {
+		t.Errorf("list query parameters = %q, want author_id,author,q", got)
 	}
 	if doc.Paths["/posts/"]["post"].Summary == "" || doc.Paths["/posts/{id}/"]["get"].Summary == "" {
 		t.Errorf("create and detail routes are not described: %v", doc.Paths)

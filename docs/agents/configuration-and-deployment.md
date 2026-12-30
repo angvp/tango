@@ -10,6 +10,7 @@ Canonical files: `config.go`, `serve.go`, `examples/board/main.go` and `examples
 - Open the database from `TANGO_DB_DSN` with `tango.LoadDBConfigFromEnv()`; `tango.LoadEnvFile(".env")` loads local development values without overriding the real environment.
 - Serve with `tango.ServeContext` under `signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)` so Ctrl-C and `docker stop` shut down gracefully. `ServeContext` bounds slow request headers at 10 seconds; change it only with `tango.WithReadHeaderTimeout`. It also keeps up to 256 idle database connections; set `tango.WithDBPool` to change the pool limits.
 - Keep the scaffold's production defaults: `RequestID`, `Recoverer`, `AccessLogger`, `MaxBodySize(1 << 20)` and `MiddlewareScopeAll`.
+- To keep scanners away from `/admin/`, pass a variable of the project's to `admin.WithPath`, as `examples/api-with-admin/main.go` does with `ADMIN_PATH`; never link to that path from a public page.
 - Before deploying, run the binary with `-check`, then `-migrate`.
 
 Tiny shape:

@@ -18,7 +18,7 @@ Read in this order:
 - Outgoing email: `mail.md`.
 - File uploads and durable storage: `storage.md`.
 - Caching recomputable reads: `cache.md`.
-- Relationships: `relationships.md`.
+- Relationships, reading a list with its related rows, or filtering by a related row: `relationships.md`.
 - Reusable package: `reusable-apps.md`.
 - Request cross-cutting concern: `middleware.md`; use `ratelimit.md` for quotas and `observability.md` for logs/metrics.
 - Security headers, a Content-Security-Policy, or inline script and style under a nonce, including the admin under a policy: `content-security-policy.md`; pair with `middleware.md`.

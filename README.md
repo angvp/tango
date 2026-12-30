@@ -97,7 +97,7 @@ slog.SetDefault(tango.NewLogger())
 - **[API reference](docs/reference.md)** — the supported public surface, linked to runnable examples. Generated package docs are also available via `go doc` or [pkg.go.dev](https://pkg.go.dev/github.com/angvp/tango).
 - **[Examples](examples/)**, each with a README giving its purpose and commands:
   - [`jsonapi`](examples/jsonapi): the smallest JSON application, one hand-written app;
-  - [`api-with-admin`](examples/api-with-admin): a JSON API and the HTML admin over one set of models, linked by a foreign key, with a dev-only OpenAPI document and Swagger UI;
+  - [`api-with-admin`](examples/api-with-admin): a JSON API and the HTML admin over one set of models, linked by a foreign key, with a filter by the author's name, an admin whose path a variable sets, and a dev-only OpenAPI document and Swagger UI;
   - [`notes-starter`](examples/notes-starter): a keepable starter with generated migrations, the admin and rate limiting;
   - [`jwt-api`](examples/jwt-api): a JSON route behind stateless bearer JWTs;
   - [`mcp`](examples/mcp): JSON routes that AI agents call as tools, one of them behind a bearer token;

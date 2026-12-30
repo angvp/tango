@@ -104,5 +104,6 @@ Admin credentials don't go through an env var at all — accounts live in the da
 
 - `TANGO_SMTP_URL` is read by `mail.SMTPSenderFromEnv`; see the [mail guide](mail.md).
 - `TANGO_OPENAPI` turns on the document of an app installed with `openapi.Dev`; see the [OpenAPI guide](openapi.md).
+- The admin's path has no variable of its own: pass one you name to `admin.WithPath`, as in `admin.WithPath(os.Getenv("ADMIN_PATH"))`. See [serving the admin at another path](admin-registration.md#serving-the-admin-at-another-path).
 - `TANGO_STORAGE_DIR` moves the local fallback directory of admin file fields from `./storage`; see [file fields](admin-registration.md#file-fields).
 

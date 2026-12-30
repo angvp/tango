@@ -40,7 +40,7 @@ type Post struct {
 - Use `Store.Related` and `Store.RelatedMany` for batch reads into a caller-owned map, when the related rows are wanted apart from the parent rows.
 - `Query.Preload` and `db.Has` need a `Store` that has called `UseModels`. `Related` and `RelatedMany` work on any store.
 
-Canonical relation declarations: `examples/api-with-admin/apps/posts/models.go` (author) and `examples/board/apps/posts/models.go` (account and comments). Read path: `examples/api-with-admin/apps/posts/views.go` (`Preload: []string{"Author"}`), and `listRecent` in `examples/board/apps/posts/views.go` (`PreloadQuery` and `db.Has`).
+Canonical relation declarations: `examples/api-with-admin/apps/posts/models.go` (author) and `examples/board/apps/posts/models.go` (account and comments). Read path: `examples/api-with-admin/apps/posts/views.go` (`Preload: []string{"Author"}`), and `listRecent` in `examples/board/apps/posts/views.go` (`PreloadQuery` and `db.Has` on children). `listPosts` in the first one filters by the author's name with `db.Has`.
 
 ## Don't
 
