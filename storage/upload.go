@@ -102,7 +102,7 @@ func Upload(store Store, r *http.Request, opts UploadOptions) (UploadedFile, err
 	}
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
+		if err == io.EOF { // a wrapped one is a body with no closing boundary
 			break
 		}
 		if err != nil {

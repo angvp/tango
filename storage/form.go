@@ -151,7 +151,7 @@ func (fr *formReader) rollBack() {
 func (fr *formReader) readParts(reader *multipart.Reader) error {
 	for ; ; fr.parts++ {
 		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
+		if err == io.EOF { // a wrapped one is a body with no closing boundary
 			return nil
 		}
 		if err != nil {

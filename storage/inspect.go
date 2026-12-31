@@ -3,7 +3,6 @@ package storage
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"hash"
 	"io"
 	"mime"
@@ -35,12 +34,13 @@ func Inspect(r io.Reader, opts PutOptions) (*Inspector, error) {
 	if opts.MaxSize <= 0 {
 		return nil, ErrInvalidOptions
 	}
-	head := make([]byte, sniffLength)
-	n, err := io.ReadFull(r, head)
-	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+	// Not io.ReadFull: it reports a short file with the same error a source
+	// that was cut does.
+	head, err := io.ReadAll(io.LimitReader(r, sniffLength))
+	if err != nil {
 		return nil, err
 	}
-	head = head[:n]
+	n := len(head)
 	if int64(n) > opts.MaxSize {
 		return nil, &TooLargeError{Max: opts.MaxSize}
 	}
