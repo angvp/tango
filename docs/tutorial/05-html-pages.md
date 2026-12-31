@@ -24,9 +24,9 @@ InstalledApps: []tango.App{
 
 (import `"board/apps/web"`.)
 
-## Share the summary query
+## Share the summaries
 
-The front page needs the same "posts with comment counts" query as `GET /posts/`. Move it out of the view into an exported function in `apps/posts/queries.go`, so both apps call it:
+The front page needs the same posts with their comment counts as `GET /posts/`. Move that code out of the view into an exported function in `apps/posts/queries.go`, so both apps call it:
 
 ```go
 // apps/posts/queries.go (as of part 5)
@@ -37,10 +37,11 @@ import (
 	"time"
 
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/model"
 )
 
 // PostSummary is one post plus how many comments it has. It isn't a
-// registered model — just a shape to scan query results into.
+// registered model — just the shape of one row of the list.
 type PostSummary struct {
 	ID           int64
 	Title        string
@@ -49,15 +50,31 @@ type PostSummary struct {
 }
 
 // Summaries returns every post, newest first, with its comment count.
-func Summaries(ctx context.Context, store *db.Store) ([]PostSummary, error) {
-	var posts []PostSummary
-	err := store.Query(ctx, &posts, `
-		SELECT p.id, p.title, p.created_at, COUNT(c.id) AS comment_count
-		FROM post p
-		LEFT JOIN comment c ON c.post_id = p.id
-		GROUP BY p.id, p.title, p.created_at
-		ORDER BY p.created_at DESC`)
-	return posts, err
+func Summaries(ctx context.Context, store *db.Store, postMeta, commentMeta model.ModelMeta) ([]PostSummary, error) {
+	var posts []Post
+	if err := store.List(ctx, postMeta, db.Query{OrderBy: []string{"-CreatedAt"}}, &posts); err != nil {
+		return nil, err
+	}
+	// Every post is listed, so every comment is counted.
+	groups, err := store.GroupBy(ctx, commentMeta, "PostID", "", db.Query{})
+	if err != nil {
+		return nil, err
+	}
+	comments := make(map[int64]int, len(groups))
+	for _, group := range groups {
+		comments[group.Key.(int64)] = int(group.Count)
+	}
+
+	summaries := make([]PostSummary, len(posts))
+	for i, post := range posts {
+		summaries[i] = PostSummary{
+			ID:           post.ID,
+			Title:        post.Title,
+			CreatedAt:    post.CreatedAt,
+			CommentCount: comments[post.ID], // 0 for a post with no comments: it has no group
+		}
+	}
+	return summaries, nil
 }
 ```
 
@@ -65,9 +82,9 @@ Then replace `postSummary` and `listPosts` in `apps/posts/views.go` with the sho
 
 ```go
 // apps/posts/views.go (as of part 5)
-func listPosts(store *db.Store) tango.View {
+func listPosts(store *db.Store, postMeta, commentMeta model.ModelMeta) tango.View {
 	return func(ctx *tango.Context) error {
-		posts, err := Summaries(ctx.Context(), store)
+		posts, err := Summaries(ctx.Context(), store, postMeta, commentMeta)
 		if err != nil {
 			return err
 		}
@@ -258,7 +275,7 @@ func (p *pages) notFound(ctx *tango.Context) error {
 }
 
 func (p *pages) home(ctx *tango.Context) error {
-	summaries, err := posts.Summaries(ctx.Context(), p.store)
+	summaries, err := posts.Summaries(ctx.Context(), p.store, p.postMeta, p.commentMeta)
 	if err != nil {
 		return err
 	}

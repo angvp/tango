@@ -13,9 +13,9 @@ import (
 	"board/apps/live"
 )
 
-func listPosts(store *db.Store, accountMeta model.ModelMeta) tango.View {
+func listPosts(store *db.Store, postMeta, commentMeta, accountMeta model.ModelMeta) tango.View {
 	return func(ctx *tango.Context) error {
-		posts, err := Summaries(ctx.Context(), store, accountMeta)
+		posts, err := Summaries(ctx.Context(), store, postMeta, commentMeta, accountMeta)
 		if err != nil {
 			return err
 		}

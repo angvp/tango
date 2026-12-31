@@ -189,12 +189,12 @@ func seedBylinesOfSize(t *testing.T, app *testApp, size int) int64 {
 	return adaID
 }
 
-// TestPostListIsTwoStatementsAtEverySize: the raw summary query, then one
-// statement for the bylines of the whole page, at each size. The known-positive
-// control issues one lookup per post on the same counter and must register one
-// statement per post.
-func TestPostListIsTwoStatementsAtEverySize(t *testing.T) {
-	for _, size := range []int{1, 3, 50} {
+// TestPostListIsThreeStatementsAtEverySize: the posts, their comment counts,
+// then their bylines, one statement each at every size, even past the most
+// keys one db.In may hold. The known-positive control issues one lookup per
+// post on the same counter and must register one statement per post.
+func TestPostListIsThreeStatementsAtEverySize(t *testing.T) {
+	for _, size := range []int{1, 3, 50, db.MaxInValues + 1} {
 		t.Run(fmt.Sprintf("%d posts", size), func(t *testing.T) {
 			app, counter := newCountingApp(t)
 			adaID := seedBylinesOfSize(t, app, size)
@@ -209,8 +209,8 @@ func TestPostListIsTwoStatementsAtEverySize(t *testing.T) {
 			if len(rows) != size {
 				t.Fatalf("listed %d posts, want %d", len(rows), size)
 			}
-			if got := counter.Count() - before; got != 2 {
-				t.Fatalf("list counted %d statements, want 2 (summaries, then bylines)", got)
+			if got := counter.Count() - before; got != 3 {
+				t.Fatalf("list counted %d statements, want 3 (posts, comment counts, bylines)", got)
 			}
 
 			before = counter.Count()
@@ -224,6 +224,51 @@ func TestPostListIsTwoStatementsAtEverySize(t *testing.T) {
 				t.Fatalf("per-post control counted %d statements, want %d", got, size)
 			}
 		})
+	}
+}
+
+// TestPostListCountsCommentsPastTheInLimit lists more posts than one db.In may
+// hold, newest first, each with its own number of comments, 0 included. It
+// runs on the database TANGO_TEST_DSN names.
+func TestPostListCountsCommentsPastTheInLimit(t *testing.T) {
+	const size = db.MaxInValues + 1
+	app := newTestApp(t)
+	postMeta := mustMeta(t, app, "Post")
+	commentMeta := mustMeta(t, app, "Comment")
+	base := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	err := app.store.InTx(t.Context(), func(tx *db.Store) error {
+		for i := range size {
+			post := posts.Post{Title: fmt.Sprintf("post-%d", i), CreatedAt: base.Add(time.Duration(i) * time.Minute)}
+			if err := tx.Create(t.Context(), postMeta, &post); err != nil {
+				return err
+			}
+			for range i % 3 {
+				if err := tx.Create(t.Context(), commentMeta, &posts.Comment{PostID: post.ID, Body: "c"}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var listed []struct {
+		Title        string
+		CommentCount int
+	}
+	if err := json.Unmarshal([]byte(getBody(t, app, "/posts/")), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != size {
+		t.Fatalf("listed %d posts, want %d", len(listed), size)
+	}
+	for row, got := range listed {
+		i := size - 1 - row // newest first
+		if want := fmt.Sprintf("post-%d", i); got.Title != want || got.CommentCount != i%3 {
+			t.Fatalf("row %d = %q with %d comments, want %q with %d", row, got.Title, got.CommentCount, want, i%3)
+		}
 	}
 }
 

@@ -106,7 +106,7 @@ Starting from an empty directory, you now have one running application serving:
 - A shell (`tango shell`) for looking at and changing the same data from a prompt.
 - A schema created entirely through migrations you generated and applied yourself.
 
-**Part 4** lets people comment on posts, which brings in foreign keys, cascading deletes, and raw SQL for the queries `db.Store` doesn't cover. Or, if you'd rather branch off here:
+**Part 4** lets people comment on posts, which brings in foreign keys, cascading deletes, a comment count per post, and raw SQL for the queries `db.Store` doesn't cover. Or, if you'd rather branch off here:
 
 - The [guides](../guides/) cover each topic (routing, models, persistence, migrations, admin, checks, dialects) independently, if you want depth on one without redoing this tutorial.
 - Two guides go beyond what this tutorial builds: [relationships and admin foreign keys](../guides/relationships-and-admin-foreign-keys.md) (giving `Post` an `AuthorID`-style foreign key, with cascade delete and FK-aware admin editing) and [reusable apps](../guides/reusable-apps.md) (packaging an app as its own importable Go package other projects can install).

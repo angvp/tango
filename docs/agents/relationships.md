@@ -37,6 +37,7 @@ type Post struct {
 - Narrow or order preloaded children with `PreloadQuery: map[string]db.Query{"Comments": {Where: ..., OrderBy: ...}}`. It takes `has_many` relations that `Preload` names or implies, and only `Where`, `Any`, `Filter` and `OrderBy`.
 - Choose rows by a related row with `db.Has("Author", db.Cond("Active", db.OpEq, true))` in `Query.Filter`, and rows without one with `db.Not(db.Has("Comments"))`. It works in `Count`, `Exists`, `Sum` and `GroupBy` too. Index the foreign key.
 - Never read related rows in a loop over a list: that is a query per row.
+- For a count next to each row of a page, use `Store.GroupBy(ctx, commentMeta, "PostID", "", query)` with `db.In("PostID", ids)` in `query.Filter`, then fill the rows from a map of `Group.Key` to `Group.Count`. A row with no children has no group: show 0. A list of the whole table leaves `db.In` out, since it takes at most `db.MaxInValues` keys.
 - Use `Store.Related` and `Store.RelatedMany` for batch reads into a caller-owned map, when the related rows are wanted apart from the parent rows.
 - `Query.Preload` and `db.Has` need a `Store` that has called `UseModels`. `Related` and `RelatedMany` work on any store.
 
@@ -60,6 +61,6 @@ Canonical relation declarations: `examples/api-with-admin/apps/posts/models.go` 
 
 - Compare `Post.AuthorID` in `examples/api-with-admin/apps/posts/models.go`.
 - Compare the related `Author` admin label in `examples/api-with-admin/apps/authors/app.go`.
-- Compare the `Preload` read in `examples/api-with-admin/apps/posts/views.go` and the batch reads in `examples/board/apps/posts/queries.go`.
+- Compare the `Preload` read in `examples/api-with-admin/apps/posts/views.go` and the batch read and the count per post in `examples/board/apps/posts/queries.go`.
 - Continue with `docs/agents/migrations.md` after changing relationships.
 - Run the shared checklist: `docs/agents/checklist.md`.

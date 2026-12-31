@@ -76,7 +76,7 @@ Reading a list and then one more row for each of its rows costs a query per row.
 | Only some of those comments, or in another order | [`Query.PreloadQuery`](#querypreloadquery) | None beyond `Preload` |
 | Only the posts whose author is active, or that have a comment | [`db.Has`](#dbhas-filter-by-a-related-row) | None: it is part of the `WHERE` |
 | Related rows for a slice that is not a model's | [`Store.Related` and `Store.RelatedMany`](#storerelated-and-storerelatedmany) | One statement per call |
-| A total per parent | [`Store.GroupBy`](persistence-crud-and-raw-sql.md#sums-and-counts-per-key) | One statement |
+| A count or a total per parent | [`Store.GroupBy`](#a-count-for-each-row-of-a-page) | One statement |
 
 A relation read sends one statement per 1,000 distinct keys; see [query count](#query-count).
 
@@ -178,6 +178,43 @@ err = store.RelatedMany(ctx, posts, "ID", commentMeta, "PostID", db.Query{}, com
 - Both write the destination only after every statement has succeeded. On any error the destination is left as it was passed.
 - Both read through the transaction when called on a `Store` bound to one, such as the callback of `InTx`.
 - Neither checks that the key field is declared `fk=`. The type check is the only check on the key.
+
+### A count for each row of a page
+
+To show a number next to each row, such as how many comments each post has, do not load the comments to count them. `Store.GroupBy` on the foreign key counts them in one statement, and `db.In` narrows it to the posts of the page:
+
+```go
+var posts []Post
+err := store.List(ctx, postMeta, db.Query{OrderBy: []string{"-CreatedAt", "-ID"}, Limit: 20}, &posts)
+if err != nil {
+	return err
+}
+
+ids := make([]int64, len(posts))
+for i, post := range posts {
+	ids[i] = post.ID
+}
+onPage := db.In("PostID", ids)
+groups, err := store.GroupBy(ctx, commentMeta, "PostID", "", db.Query{Filter: &onPage})
+if err != nil {
+	return err
+}
+
+comments := make(map[int64]int64, len(groups))
+for _, group := range groups {
+	comments[group.Key.(int64)] = group.Count
+}
+for _, post := range posts {
+	fmt.Println(post.Title, comments[post.ID])
+}
+```
+
+- The page costs two statements, whatever its size.
+- A post with no comments has no group, so the map gives 0.
+- `group.Key` has the Go type of the foreign key field, here `int64`.
+- Soft-deleted comments are not counted. To count only some, such as the approved ones, add a condition to the same `Query`.
+- Name an integer or `model.Decimal` field instead of `""` to add it up as well; see [sums and counts per key](persistence-crud-and-raw-sql.md#sums-and-counts-per-key).
+- One `db.In` holds at most `db.MaxInValues` (1,000) keys, which is more than a page should show. A list of the whole table leaves the filter out and counts every group, as `Summaries` in `examples/board/apps/posts/queries.go` does.
 
 ### Missing data
 

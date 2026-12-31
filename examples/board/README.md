@@ -14,7 +14,7 @@ Posts and Comments set `BulkDelete: true`, so their changelists offer checkboxes
 
 ## Bylines and the recent read
 
-The front page and `GET /posts/` show each post's byline, the part of its account's email before the `@`: an account registered as `ada@example.com` shows as `ada`. `Store.Related` loads the authors of the whole list in one statement. `GET /posts/recent/` returns the newest twenty posts, each with its account (public fields only) and its comments, newest first, through `Query.Preload` and `Query.PreloadQuery`: three statements for the page. `?commented=true` keeps only the posts with a comment, with `db.Has`. `byline_preload_test.go` asserts those statement counts with the counting wrapper in `statement_count_test.go`.
+The front page and `GET /posts/` show each post's byline, the part of its account's email before the `@`: an account registered as `ada@example.com` shows as `ada`. `Store.Related` loads the authors of the whole list in one statement, and `Store.GroupBy` counts the comments of every post in another. `GET /posts/recent/` returns the newest twenty posts, each with its account (public fields only) and its comments, newest first, through `Query.Preload` and `Query.PreloadQuery`: three statements for the page. `?commented=true` keeps only the posts with a comment, with `db.Has`. `byline_preload_test.go` asserts those statement counts with the counting wrapper in `statement_count_test.go`.
 
 ## Run locally
 

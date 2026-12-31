@@ -1,6 +1,6 @@
 # Tutorial, part 4: comments and foreign keys
 
-Continuing from [part 3](03-admin.md), this part lets people comment on posts. You'll add a second model that points at `Post` through a foreign key, see what tanGO does when a comment references a post that doesn't exist, delete a post together with its comments, and drop down to raw SQL for a query `db.Store` doesn't cover. Along the way the views learn to answer with proper `404` and `400` responses instead of a generic `500`.
+Continuing from [part 3](03-admin.md), this part lets people comment on posts. You'll add a second model that points at `Post` through a foreign key, see what tanGO does when a comment references a post that doesn't exist, delete a post together with its comments, count the comments of every post in one query, and see when to drop down to raw SQL. Along the way the views learn to answer with proper `404` and `400` responses instead of a generic `500`.
 
 ## A model with a foreign key
 
@@ -64,7 +64,7 @@ func New(store *db.Store) tango.App {
 		postMeta, _ := registry.Models().Get("Post")
 		commentMeta, _ := registry.Models().Get("Comment")
 		return registry.Routes().Include("/posts/", tango.URLs{
-			tango.Path("GET", "/", listPosts(store), tango.Name("list")),
+			tango.Path("GET", "/", listPosts(store, postMeta, commentMeta), tango.Name("list")),
 			tango.Path("POST", "/", createPost(store, postMeta), tango.Name("create")),
 			tango.Path("GET", "/{id}/", getPost(store, postMeta), tango.Name("detail")),
 			tango.Path("DELETE", "/{id}/", deletePost(store, postMeta), tango.Name("delete")),
@@ -231,14 +231,14 @@ func deletePost(store *db.Store, meta model.ModelMeta) tango.View {
 
 `store.Delete` finds every row that references the post through a foreign key, deletes those first, then deletes the post — all in one transaction. This cascade happens in the framework, not the database: the database constraint stays `RESTRICT`, so a raw `DELETE FROM post` that bypasses `store.Delete` is refused instead of leaving orphaned comments behind (on SQLite, by any connection that has foreign keys switched on). Deleting a post in the admin cascades the same way. To delete several posts at once, set `BulkDelete: true` on the `Post` registration: its list then gets a checkbox on each row and a **Delete selected** button, which asks for confirmation and removes the checked rows of that page, and their comments, in one transaction (see [bulk delete](../guides/admin-registration.md#bulk-delete)). The [board example](../../examples/board/README.md#admin-bulk-delete) turns it on for posts and comments.
 
-## When `db.Store` isn't enough: raw SQL
+## Count the comments of each post
 
-The post list would be more useful with a comment count per post. That's a join plus an aggregate, which is past what `db.Store`'s typed CRUD does — by design. `store.Query` runs any SQL you write and scans each row into a struct, matching columns to fields by name:
+The post list would be more useful with a comment count per post. Counting inside a loop over the posts would send one query per post. `store.GroupBy` counts them all in one: it groups the comments by `PostID` and returns one `db.Group` per post that has any, with the post's ID in `Key` and the number of comments in `Count`. A map then gives each post its number:
 
 ```go
 // apps/posts/views.go (as of part 4)
 // postSummary is one row of the list endpoint: a post plus how many
-// comments it has. It isn't a registered model — just a shape to scan into.
+// comments it has. It isn't a registered model — just the shape of the JSON.
 type postSummary struct {
 	ID           int64
 	Title        string
@@ -246,24 +246,54 @@ type postSummary struct {
 	CommentCount int
 }
 
-func listPosts(store *db.Store) tango.View {
+func listPosts(store *db.Store, postMeta, commentMeta model.ModelMeta) tango.View {
 	return func(ctx *tango.Context) error {
-		var posts []postSummary
-		err := store.Query(ctx.Context(), &posts, `
-			SELECT p.id, p.title, p.created_at, COUNT(c.id) AS comment_count
-			FROM post p
-			LEFT JOIN comment c ON c.post_id = p.id
-			GROUP BY p.id, p.title, p.created_at
-			ORDER BY p.created_at DESC`)
+		var posts []Post
+		if err := store.List(ctx.Context(), postMeta, db.Query{OrderBy: []string{"-CreatedAt"}}, &posts); err != nil {
+			return err
+		}
+		// Every post is listed, so every comment is counted.
+		groups, err := store.GroupBy(ctx.Context(), commentMeta, "PostID", "", db.Query{})
 		if err != nil {
 			return err
 		}
-		return ctx.JSON(http.StatusOK, posts)
+		comments := make(map[int64]int, len(groups))
+		for _, group := range groups {
+			comments[group.Key.(int64)] = int(group.Count)
+		}
+
+		summaries := make([]postSummary, len(posts))
+		for i, post := range posts {
+			summaries[i] = postSummary{
+				ID:           post.ID,
+				Title:        post.Title,
+				CreatedAt:    post.CreatedAt,
+				CommentCount: comments[post.ID], // 0 for a post with no comments: it has no group
+			}
+		}
+		return ctx.JSON(http.StatusOK, summaries)
 	}
 }
 ```
 
-Table and column names are the snake_case forms of your model and field names: `Post` is `post`, `CreatedAt` is `created_at`. `listPosts` no longer needs the `Post` metadata, which is why its route above passes only `store`. This query has no parameters; when yours do, use the placeholder syntax of your dialect (`?` on SQLite, `$1` on Postgres) — `store.Query` passes the SQL through untouched.
+That is two statements, however many posts there are. The empty fourth argument means "only count"; name an integer field there and `GroupBy` adds it up too. This list shows every post, so it counts every comment. When a list shows one page, count only that page's comments: see [a count for each row of a page](../guides/relationships-and-admin-foreign-keys.md#a-count-for-each-row-of-a-page).
+
+## When `db.Store` isn't enough: raw SQL
+
+Some questions need a join. "The five posts with the most comments" is one: the database has to order the posts by a count of other rows. `store.Query` runs any SQL you write and scans each row into a struct, matching columns to fields by name. The board doesn't need this one, so it's only here to show the shape:
+
+```go
+var top []postSummary
+err := store.Query(ctx.Context(), &top, `
+	SELECT p.id, p.title, p.created_at, COUNT(c.id) AS comment_count
+	FROM post p
+	JOIN comment c ON c.post_id = p.id
+	GROUP BY p.id, p.title, p.created_at
+	ORDER BY comment_count DESC, p.id DESC
+	LIMIT 5`)
+```
+
+Table and column names are the snake_case forms of your model and field names: `Post` is `post`, `CreatedAt` is `created_at`. This query has no parameters; when yours do, use the placeholder syntax of your dialect (`?` on SQLite, `$1` on Postgres) — `store.Query` passes the SQL through untouched. The [persistence guide](../guides/persistence-crud-and-raw-sql.md#raw-sql) has the rest.
 
 ## Try it
 

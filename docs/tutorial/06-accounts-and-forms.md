@@ -52,7 +52,7 @@ This writes and applies two migrations: the `accounts` tables, and a new `accoun
 
 ## Show who wrote each post
 
-The front page shows a byline under each title. The summaries query is raw SQL, and it selects the owner's key with each post. The byline is then one more statement for the whole list: `Related` takes the rows, reads their `AccountID`, and returns each distinct account once, so ten posts by two people cost one account query, not ten.
+The front page shows a byline under each title. The byline is one more statement for the whole list, as the comment count is: `Related` takes the posts, reads their `AccountID`, and returns each distinct account once, so ten posts by two people cost one account query, not ten.
 
 ```go
 package posts
@@ -86,7 +86,7 @@ type Comment struct {
 }
 ```
 
-Each owner's name comes from `Summaries`, which now takes the account's metadata:
+Each owner's name comes from `Summaries`, which now takes the account's metadata too:
 
 ```go
 package posts
@@ -102,43 +102,53 @@ import (
 )
 
 // PostSummary is one post plus how many comments it has and the name of
-// whoever wrote it. It isn't a registered model — just a shape to scan query
-// results into. AccountID is the key the byline is loaded by; it stays out
-// of the JSON, and Byline is the only owner field a reader sees.
+// whoever wrote it. It isn't a registered model — just the shape of one row
+// of the list. Byline is the only owner field a reader sees.
 type PostSummary struct {
 	ID           int64
 	Title        string
 	CreatedAt    time.Time
 	CommentCount int
-	AccountID    int64 `json:"-"`
 	Byline       string
 }
 
 // Summaries returns every post, newest first, with its comment count and
-// byline. The byline is one more statement for the whole list: Related loads
-// each distinct account once, however many posts it wrote.
-func Summaries(ctx context.Context, store *db.Store, accountMeta model.ModelMeta) ([]PostSummary, error) {
-	var posts []PostSummary
-	err := store.Query(ctx, &posts, `
-		SELECT p.id, p.title, p.created_at, p.account_id, COUNT(c.id) AS comment_count
-		FROM post p
-		LEFT JOIN comment c ON c.post_id = p.id
-		GROUP BY p.id, p.title, p.created_at, p.account_id
-		ORDER BY p.created_at DESC`)
+// byline. The counts are one statement for the whole list, and so are the
+// bylines: Related loads each distinct account once, however many posts it
+// wrote.
+func Summaries(ctx context.Context, store *db.Store, postMeta, commentMeta, accountMeta model.ModelMeta) ([]PostSummary, error) {
+	var posts []Post
+	if err := store.List(ctx, postMeta, db.Query{OrderBy: []string{"-CreatedAt"}}, &posts); err != nil {
+		return nil, err
+	}
+
+	// Every post is listed, so every comment is counted. A page of posts
+	// would count only its own, with db.In("PostID", ids).
+	groups, err := store.GroupBy(ctx, commentMeta, "PostID", "", db.Query{})
 	if err != nil {
 		return nil, err
+	}
+	comments := make(map[int64]int, len(groups))
+	for _, group := range groups {
+		comments[group.Key.(int64)] = int(group.Count)
 	}
 
 	owners := make(map[int64]accounts.Account)
 	if err := store.Related(ctx, posts, "AccountID", accountMeta, owners); err != nil {
 		return nil, err
 	}
+
+	summaries := make([]PostSummary, len(posts))
 	for i, post := range posts {
-		if owner, ok := owners[post.AccountID]; ok {
-			posts[i].Byline = bylineName(owner.Email)
+		summaries[i] = PostSummary{
+			ID:           post.ID,
+			Title:        post.Title,
+			CreatedAt:    post.CreatedAt,
+			CommentCount: comments[post.ID], // 0 for a post with no comments: it has no group
+			Byline:       bylineName(owners[post.AccountID].Email),
 		}
 	}
-	return posts, nil
+	return summaries, nil
 }
 
 // bylineName is the public name of an account: the part of its email before
@@ -218,7 +228,7 @@ func recentFrom(post Post) recentPost {
 Three statements serve the page: the posts, their accounts, and their comments. `PreloadQuery` orders the comments, and with `?commented=true` `db.Has` keeps only the posts that have one; neither adds a statement. See [loading related rows](../guides/relationships-and-admin-foreign-keys.md#loading-related-rows). The route is one line in `apps/posts/app.go`:
 
 ```go
-			tango.Path("GET", "/", listPosts(store, accountMeta), tango.Name("list")),
+			tango.Path("GET", "/", listPosts(store, postMeta, commentMeta, accountMeta), tango.Name("list")),
 			tango.Path("GET", "/recent/", listRecent(store, postMeta), tango.Name("recent")),
 ```
 
