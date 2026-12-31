@@ -21,9 +21,10 @@ curl -X POST http://localhost:8000/posts/ \
 
 curl 'http://localhost:8000/posts/?author_id=1'
 curl 'http://localhost:8000/posts/?author=Ada'
+curl 'http://localhost:8000/posts/?q=hello'
 ```
 
-The list embeds each post's `author` object, loaded in the same request by `Query.Preload`, so a client needs no second request per author. A post with no author has no `author` member. `?author=Ada` lists the posts of the author with that name: `db.Has` filters by a field of the related row, in the same two statements. See [avoiding a query per row](../../docs/guides/relationships-and-admin-foreign-keys.md#avoiding-a-query-per-row).
+The list embeds each post's `author` object, loaded in the same request by `Query.Preload`, so a client needs no second request per author. A post with no author has no `author` member. `?author=Ada` lists the posts of the author with that name: `db.Has` filters by a field of the related row, in the same two statements. See [avoiding a query per row](../../docs/guides/relationships-and-admin-foreign-keys.md#avoiding-a-query-per-row). `?q=hello` searches the title and the body with `db.OpContains`, which ignores case and reads `%` and `_` as ordinary characters.
 
 `go test .` runs the same flow against a fresh database.
 

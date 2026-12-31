@@ -62,23 +62,24 @@ err := store.List(ctx, meta, db.Query{
 }, &posts)
 ```
 
-The example returns posts in the `[start, end)` time range. If `start` or `end` can be the zero time, check it with `IsZero` first: a zero time is not a query value, and the query returns `ErrInvalidQuery` (see the value rule below). `examples/api-with-admin/apps/posts/views.go` shows the same API in a working app view: an `author_id` query param builds a `Where` condition, and a `q` query param builds an `Any` group (`OpLike` across `Title`/`Body`) — combined with AND when both are present.
+The example returns posts in the `[start, end)` time range. If `start` or `end` can be the zero time, check it with `IsZero` first: a zero time is not a query value, and the query returns `ErrInvalidQuery` (see the value rule below). `examples/api-with-admin/apps/posts/views.go` shows the same API in a working app view: an `author_id` query param builds a `Where` condition, and a `q` query param builds an `Any` group (`OpContains` across `Title`/`Body`) — combined with AND when both are present.
 
 | Operator | Meaning | Allowed fields |
 | --- | --- | --- |
 | `db.OpEq`, `db.OpNe` | Equal, not equal | Any supported model field |
 | `db.OpGt`, `db.OpGte`, `db.OpLt`, `db.OpLte` | Greater/less than, inclusive variants | Numeric fields, `time.Time` and `model.Date` |
+| `db.OpContains`, `db.OpStartsWith`, `db.OpEndsWith` | Holds, begins with or ends with a literal text, ignoring case; see [search for a text](#search-for-a-text) | String fields |
 | `db.OpLike` | SQL `LIKE` pattern match | String fields |
 
 `Value` must have the field's Go kind (`time.Time` for a time field, `model.Date` for a date field). `nil` is rejected; use literal `false`, `0`, or `""` to filter for those values. A zero `time.Time` or zero `model.Date` is not a query value: `=`, `!=`, the four range operators and every `IN` element with one return `ErrInvalidQuery` before any SQL runs, and the error names `db.IsNull` and `db.IsNotNull`, which find unset rows. Nil and empty `Where` slices both mean no filter. Unknown fields, unsupported operators, incompatible field kinds, and mismatched value types return errors before SQL execution. Values are passed as SQL parameters on both SQLite and Postgres.
 
-`Any` is one OR group, combined with `Where` using AND. For example, `Where: []db.Condition{{Field: "Active", Op: db.OpEq, Value: true}}` and `Any: []db.Condition{{Field: "Name", Op: db.OpLike, Value: "Al%"}, {Field: "Name", Op: db.OpLike, Value: "Be%"}}` selects active rows whose name matches either pattern. `OpLike` accepts an SQL pattern: `%` and `_` are wildcards. Case matching follows the configured database's `LIKE` behavior, which can differ between SQLite and Postgres. An empty `Any` applies no OR filter.
+`Any` is one OR group, combined with `Where` using AND. For example, `Where: []db.Condition{{Field: "Active", Op: db.OpEq, Value: true}}` and `Any: []db.Condition{{Field: "Name", Op: db.OpLike, Value: "Al%"}, {Field: "Name", Op: db.OpLike, Value: "Be%"}}` selects active rows whose name matches either pattern. `OpLike` accepts an SQL pattern: `%` and `_` are wildcards. Case matching follows the configured database's `LIKE`, which ignores case only on SQLite. An empty `Any` applies no OR filter.
 
 `Store.Count(ctx, meta, query)` returns the total rows matching `Where`, `Any` and `Filter`. It ignores `Limit`, `Offset`, and `OrderBy`, so the same `Query` can drive a paginated `List` and its total count.
 
 ### Grouped filters, `IN` and `NULL`
 
-`Query.Filter` is an optional boolean tree, ANDed with `Where` and `Any`. Build it with `db.Cond`, `db.And`, `db.Or`, `db.Not`, `db.In`, `db.IsNull` and `db.IsNotNull`:
+`Query.Filter` is an optional boolean tree, ANDed with `Where` and `Any`. Build it with `db.Cond`, `db.And`, `db.Or`, `db.Not`, `db.In`, `db.Contains`, `db.StartsWith`, `db.EndsWith`, `db.IsNull` and `db.IsNotNull`:
 
 ```go
 published := db.And(
@@ -94,9 +95,36 @@ err := store.List(ctx, meta, db.Query{Filter: &published, OrderBy: []string{"-Cr
 - **Related rows.** `db.Has("Author", db.Cond("Active", db.OpEq, true))` matches the rows with such a related row, through a declared relation field. See [filter by a related row](relationships-and-admin-foreign-keys.md#dbhas-filter-by-a-related-row).
 - **Shape.** A filter holds at most `db.MaxFilterNodes` (100) nodes and nests at most `db.MaxFilterDepth` (8) levels. An empty `And()` or `Or()`, a `Not` without exactly one child, and a malformed node are errors; no filter at all is a nil `Filter`.
 - **Errors.** Every malformed query matches `errors.Is(err, db.ErrInvalidQuery)` (`errors.As` with `*db.QueryError` for the model and field); a query over a limit also matches `db.ErrQueryLimit` (`*db.QueryLimitError`). Nothing reaches the database first. `Query`, `Filter` and the lists in it are never modified.
-- **`LIKE` and case.** `OpLike` is case-insensitive on SQLite and MySQL with default collations and case-sensitive on PostgreSQL. The admin's search and its [foreign key lookup](admin-registration.md#foreign-keys-chosen-by-search) use it unchanged, so they match case the same way.
+- **`LIKE` and case.** `OpLike` ignores the case of unaccented letters on SQLite. It is case-sensitive on PostgreSQL, and on MySQL too, because the tables tanGO creates there use the `utf8mb4_bin` collation. The admin's search and its [foreign key lookup](admin-registration.md#foreign-keys-chosen-by-search) use it unchanged, so they match case the same way.
 
-This API does not support automatic wildcard escaping, joins, or filtering `Store.Get`. `db.Has` chooses rows by their related rows but does not load them: those come only from `Query.Preload`, `Store.Related` and `Store.RelatedMany`. Use raw SQL below for queries outside this scope.
+### Search for a text
+
+`db.Contains`, `db.StartsWith` and `db.EndsWith` search a string field for a text as it was typed: `%` and `_` match themselves, and case is ignored on SQLite, PostgreSQL and MySQL. In `Where` and `Any` they are `db.OpContains`, `db.OpStartsWith` and `db.OpEndsWith`.
+
+The text is one phrase. For a search box that wants every word, in any order, split the text and join the words with `And`:
+
+```go
+query := db.Query{OrderBy: []string{"Title"}}
+var words []db.Expr
+for _, word := range strings.Fields(text) {
+	words = append(words, db.Or(db.Contains("Title", word), db.Contains("Body", word)))
+}
+if len(words) > 0 {
+	every := db.And(words...)
+	query.Filter = &every
+}
+err := store.List(ctx, meta, query, &posts)
+```
+
+The `if` is there because an empty `And` is an error. A very long text can go over `db.MaxFilterNodes`, so limit its length when you read it from the request.
+
+- **An empty text** matches every row whose field is not `NULL`, so a blank search box shows the whole list.
+- **Accents count.** `garcia` does not find `García` on any database.
+- **Accented capitals.** `garcía` finds `GARCÍA` on MySQL, and on PostgreSQL unless the database uses the `C` locale. SQLite ignores case only in unaccented letters, so it does not find it there.
+- **Indexes.** None of the three uses an ordinary index. That includes `StartsWith`, on PostgreSQL as on the others, because it ignores case and an ordinary index does not. On a large table, narrow the query with another condition.
+- **`OpLike`** is still the way to write a pattern, or to match case on PostgreSQL and MySQL.
+
+This API does not support joins, or filtering `Store.Get`. `db.Has` chooses rows by their related rows but does not load them: those come only from `Query.Preload`, `Store.Related` and `Store.RelatedMany`. Use raw SQL below for queries outside this scope.
 
 ## NULL and zero values
 

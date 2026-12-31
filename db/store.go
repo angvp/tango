@@ -94,6 +94,11 @@ const (
 	OpLt   Op = "<"
 	OpLte  Op = "<="
 	OpLike Op = "LIKE"
+	// OpContains, OpStartsWith and OpEndsWith find a literal text and ignore
+	// case. See Contains.
+	OpContains   Op = "CONTAINS"
+	OpStartsWith Op = "STARTS WITH"
+	OpEndsWith   Op = "ENDS WITH"
 	// OpIn matches any value of a slice or array Value; an empty list matches
 	// nothing. See In.
 	OpIn Op = "IN"
@@ -104,8 +109,9 @@ const (
 )
 
 // Condition compares one model field with a non-nil value. OpLike accepts a
-// SQL LIKE pattern on string fields, including % and _ wildcards. OpIsNull
-// and OpIsNotNull take no Value.
+// SQL LIKE pattern on string fields, including % and _ wildcards; to search
+// for what a person typed, use OpContains, OpStartsWith or OpEndsWith, which
+// read it literally. OpIsNull and OpIsNotNull take no Value.
 //
 // An unset foreign key (zero in Go) is stored as NULL, so a condition such as
 // {Field: "OwnerID", Op: OpEq, Value: 0} never matches any row; the SQL is

@@ -23,13 +23,13 @@ func listPosts(store *db.Store, meta model.ModelMeta) tango.View {
 			query.Filter = &byName
 		}
 		// ?q= searches Title/Body as one OR group (db.Query.Any), ANDed with
-		// the author_id filter above when both are present — the same
-		// Where+Any composition admin's own search uses (see admin/list.go).
+		// the author_id filter above when both are present. The text is
+		// literal and case is ignored, so what a visitor types is what is
+		// searched for.
 		if filter.Search != "" {
-			pattern := "%" + filter.Search + "%"
 			query.Any = []db.Condition{
-				{Field: "Title", Op: db.OpLike, Value: pattern},
-				{Field: "Body", Op: db.OpLike, Value: pattern},
+				{Field: "Title", Op: db.OpContains, Value: filter.Search},
+				{Field: "Body", Op: db.OpContains, Value: filter.Search},
 			}
 		}
 		var posts []Post

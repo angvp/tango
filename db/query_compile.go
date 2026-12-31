@@ -69,6 +69,9 @@ func (s *Store) renderCondition(scope queryScope, condition Condition, args *[]a
 	if condition.Op == OpIn {
 		return s.renderIn(scope, condition, args)
 	}
+	if isLiteralTextOp(condition.Op) {
+		return s.renderLiteralText(scope, condition, args)
+	}
 	if isNullOp(condition.Op) {
 		return s.column(scope, condition.Field) + " " + string(condition.Op)
 	}
@@ -217,7 +220,7 @@ func validateKnownCondition(field model.FieldMeta, condition Condition, label st
 	fail := func(format string, args ...any) error { return conditionError(label, format, args...) }
 
 	switch condition.Op {
-	case OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpLike:
+	case OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpLike, OpContains, OpStartsWith, OpEndsWith:
 	case OpIn:
 		return field, validateIn(field, condition, label)
 	case OpIsNull, OpIsNotNull:
@@ -230,10 +233,10 @@ func validateKnownCondition(field model.FieldMeta, condition Condition, label st
 	}
 
 	fieldKind := field.Type.Kind()
-	if condition.Op == OpLike && fieldKind != reflect.String {
+	if isTextOp(condition.Op) && fieldKind != reflect.String {
 		return field, fail("%soperator %q is only supported for string fields, got %q", label, condition.Op, field.Name)
 	}
-	if condition.Op != OpEq && condition.Op != OpNe && condition.Op != OpLike && !isCalendarType(field.Type) && field.Type != decimalType {
+	if condition.Op != OpEq && condition.Op != OpNe && !isTextOp(condition.Op) && !isCalendarType(field.Type) && field.Type != decimalType {
 		switch fieldKind {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
