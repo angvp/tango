@@ -15,6 +15,9 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ### Changed
 
+- **Durable tasks are covered by the compatibility promise.** They are no longer experimental: a break in `tasks`, `tasks/taskadmin`, the worker process or `accounts.WithTasks` now needs a deprecation, and a change to the table arrives as a migration that loses no data. See [the Covered API](docs/compatibility.md#the-covered-api).
+- **`taskadmin.New(store)` replaces `taskadmin.Register(registry, store)`**, which is gone. It returns an app, so it goes in `InstalledApps` before `admin.New`. See [upgrading](docs/upgrading.md#taskadminnew-replaces-taskadminregister).
+- **Every experimental feature now has a written condition** for becoming covered. See [experimental features](docs/compatibility.md#experimental-features).
 - **The admin finds the text as it was typed.** The changelist search and the foreign key lookup ignore case on PostgreSQL and MySQL too, so a search there may return more rows than before: `guin` now finds "Le Guin". `%` and `_` are no longer wildcards on any database: `50%` finds only rows that contain "50%". See [admin registration](docs/guides/admin-registration.md#foreign-keys-chosen-by-search).
 
 ### Fixed
@@ -44,7 +47,7 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 ### Added
 
 - **Admin: a history of the changes made from it (experimental).** `admin.New(store, admin.WithHistory())` records who created, edited, deleted or restored a row, when and which fields changed, in the transaction of the change, with one record for each row a cascade takes along. Each row gets a **History** page, and a **Change history** page lists every change, filtered by model and account. `Options.HistoryValues` keeps the values of the fields it names, `Options.NoHistory` leaves a model out, and `admin.PurgeHistory` deletes old records. It adds the `AdminChangeRecord` model: run `tango makemigrations` and `tango migrate` when you turn it on, because until its table exists no change can be saved. An application that does not turn it on is unchanged. See [change history](docs/guides/admin-registration.md#change-history).
-- **Documentation for Tasks:** [your first durable Task](docs/guides/tasks-walkthrough.md), a complete program that was built and run; [Tasks or jobs](docs/guides/tasks-or-jobs.md), with the steps to move a Job's work to Tasks; [Tasks in production](docs/guides/tasks-in-production.md), on sizing, what to watch and dead Tasks; [testing Tasks](docs/guides/testing-tasks.md); and what [experimental](docs/guides/tasks.md#what-experimental-means) means for a host. No code changed.
+- **Documentation for Tasks:** [your first durable Task](docs/guides/tasks-walkthrough.md), a complete program that was built and run; [Tasks or jobs](docs/guides/tasks-or-jobs.md), with the steps to move a Job's work to Tasks; [Tasks in production](docs/guides/tasks-in-production.md), on sizing, what to watch and dead Tasks; [testing Tasks](docs/guides/testing-tasks.md); and what [experimental](docs/guides/tasks.md#upgrades) means for a host. No code changed.
 
 ### Changed
 

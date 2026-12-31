@@ -2,6 +2,16 @@
 
 This page lists what a host application changes when it upgrades from v0.14.x to v0.15.0, from v0.13.x to v0.14.0, from v0.12.x to v0.13.x, from v0.11.x to v0.12.0, from v0.10.x to v0.11.0, from v0.9.x to v0.10.0, from v0.8.x to v0.9.0, and, after those, from v0.7.0 to v0.8.0. Each section names a change, what it affects and what to do about it. The full list of changes is in each version's section of the [changelog](../CHANGELOG.md).
 
+## v0.15.x to the next release
+
+### `taskadmin.New` replaces `taskadmin.Register`
+
+The Tasks page of the admin is now an app. If you call `taskadmin.Register(registry, store)`, remove the call, and the app you wrapped it in if you wrote one, and add `taskadmin.New(store)` to `InstalledApps`: before `admin.New`, and after the apps that declare kinds. The page and its address do not change.
+
+### The admin's search finds the text as it was typed
+
+`%` and `_` are no longer wildcards in the admin's search, and on PostgreSQL and MySQL it now ignores case. There is nothing to change in your code; tell your staff if they search with wildcards.
+
 ## v0.14.x to v0.15.0
 
 There is no model change, so there is nothing to migrate.

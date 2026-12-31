@@ -16,7 +16,7 @@ var (
 )
 
 // TaskKind is one sort of durable Task and the handler that carries it out,
-// as tasks.Define makes it. Experimental.
+// as tasks.Define makes it.
 type TaskKind interface {
 	// TaskName is the name stored with every Task of the kind.
 	TaskName() string
@@ -28,7 +28,7 @@ type TaskKind interface {
 
 // RegisterTaskKind declares, from an App.Register, a kind of Task this
 // application can carry out. The worker tasks.New installs runs the kinds
-// every installed app declared. Experimental.
+// every installed app declared.
 func (r *Registry) RegisterTaskKind(kind TaskKind) error {
 	if kind == nil {
 		return ErrNilTaskKind
@@ -47,7 +47,7 @@ func (r *Registry) RegisterTaskKind(kind TaskKind) error {
 }
 
 // TaskKinds returns a copy of every registered TaskKind, in registration
-// order. Experimental.
+// order.
 func (r *Registry) TaskKinds() []TaskKind {
 	return slices.Clone(r.taskKinds)
 }

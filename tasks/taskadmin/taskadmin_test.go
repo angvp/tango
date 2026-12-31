@@ -60,7 +60,7 @@ func newSiteAt(t *testing.T, root string, options ...admin.Option) *site {
 	if err := registry.Register(tango.NewApp("declares", func(r *tango.Registry) error { return r.RegisterTaskKind(s.kind) })); err != nil {
 		t.Fatal(err)
 	}
-	if err := taskadmin.Register(registry, store); err != nil {
+	if err := registry.Register(taskadmin.New(store)); err != nil {
 		t.Fatal(err)
 	}
 	models := model.NewRegistry()
@@ -286,9 +286,13 @@ func TestOnlyStaffSeeThePage(t *testing.T) {
 	}
 }
 
-func TestRegisterRefusesNils(t *testing.T) {
-	if err := taskadmin.Register(nil, nil); err == nil {
-		t.Fatal("want an error")
+func TestNewRefusesANilStore(t *testing.T) {
+	registry := tango.NewRegistry()
+	if err := registry.Register(taskadmin.New(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.RunRegistration(); err == nil || !strings.Contains(err.Error(), "nil store") {
+		t.Fatalf("got %v, want the nil store refused", err)
 	}
 }
 

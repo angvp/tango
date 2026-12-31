@@ -1,6 +1,6 @@
 # Your first durable Task
 
-**Experimental.** This builds one small program, runs it, and shows the one thing a Task does that a [background job](background-jobs.md) does not: it waits in your database until something has done it. The program is a sign-up that sends a welcome message. The sign-up and the Task are stored in one transaction, so there is never an account without its welcome, or a welcome for an account that was not saved.
+This builds one small program, runs it, and shows the one thing a Task does that a [background job](background-jobs.md) does not: it waits in your database until something has done it. The program is a sign-up that sends a welcome message. The sign-up and the Task are stored in one transaction, so there is never an account without its welcome, or a welcome for an account that was not saved.
 
 The complete reference is the [tasks guide](tasks.md). This page is the shortest path through it.
 

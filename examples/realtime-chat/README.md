@@ -29,7 +29,7 @@ It demonstrates:
   process exiting mid-request. See the
   [application lifecycle guide](../../docs/guides/application-lifecycle.md).
 
-- **mail for what a member missed**, sent by [durable tasks](../../docs/guides/tasks.md) (experimental). Messages are kept in the database, each member has a read marker per room, and a Task tells a member who was not in the room about what they missed:
+- **mail for what a member missed**, sent by [durable tasks](../../docs/guides/tasks.md). Messages are kept in the database, each member has a read marker per room, and a Task tells a member who was not in the room about what they missed:
   - a **mention** (`@bob`) or a **direct message** (a room named `dm:alice:bob`) is urgent: one mail a minute later;
   - any other message in a room the member has joined is a **digest**: one mail ten minutes later;
   - messages that arrive while a notice is waiting ride in the same mail (one pending Task per member and room, through `tasks.Unique`), and an urgent notice never waits behind a digest, because they have different keys;

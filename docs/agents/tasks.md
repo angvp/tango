@@ -1,6 +1,6 @@
 # Agent Recipe: Durable Tasks
 
-Use this when work must survive a restart or a crash and be retried: sending an email, notifying someone later, calling an unreliable service. For recurring in-process maintenance use `jobs.md` instead. The package is experimental.
+Use this when work must survive a restart or a crash and be retried: sending an email, notifying someone later, calling an unreliable service. For recurring in-process maintenance use `jobs.md` instead.
 
 Canonical example: `examples/realtime-chat` (`examples/realtime-chat/service.go`: a delayed, unique, grouped Task that mails what is unread). Human guides: `docs/guides/tasks.md`, with `docs/guides/tasks-walkthrough.md` (a complete program), `docs/guides/tasks-or-jobs.md` (choosing, and moving a Job), `docs/guides/tasks-in-production.md` (sizing, watching, dead Tasks) and `docs/guides/testing-tasks.md`; limits: `docs/limitations.md` ("Durable tasks").
 
@@ -22,4 +22,3 @@ Canonical example: `examples/realtime-chat` (`examples/realtime-chat/service.go`
 - Do not write `TaskRecord` rows with `Store.Update` in production code (it clears the unique key); use the functions in `tasks`.
 - Do not use `EnqueueMail` in a process where no `tasks.WithMail` runs: the Task waits and shows as unhandled.
 - Do not promise exactly-once delivery, priorities, cron or results.
-- Do not call the feature stable: it is experimental until the compatibility page says otherwise.

@@ -2,7 +2,6 @@
 // Tasks given up on, and lets staff requeue or delete them.
 //
 // It is a separate package so that using tasks does not pull in the admin.
-// Experimental.
 package taskadmin
 
 import (
@@ -30,19 +29,21 @@ const rowLimit = 100
 // payloadLimit is how many bytes of a payload the page shows.
 const payloadLimit = 1000
 
-// Register adds the Tasks page to the admin, listed in the sidebar. Call it
-// before the admin app is installed, as admin.RegisterPage requires, and
+// New returns the app that adds the Tasks page to the admin, listed in the
+// sidebar. Install it before admin.New, as admin.RegisterPage requires, and
 // after the apps that declare task kinds, or the page will call their Tasks
 // unhandled.
-func Register(registry *tango.Registry, store *db.Store) error {
-	if registry == nil || store == nil {
-		return errors.New("taskadmin: nil registry or store")
-	}
-	return admin.RegisterPage(registry, admin.Page{
-		Path:  Path,
-		Title: "Tasks",
-		Nav:   true,
-		View:  view(registry, store),
+func New(store *db.Store) tango.App {
+	return tango.NewApp("taskadmin", func(registry *tango.Registry) error {
+		if store == nil {
+			return errors.New("taskadmin: nil store")
+		}
+		return admin.RegisterPage(registry, admin.Page{
+			Path:  Path,
+			Title: "Tasks",
+			Nav:   true,
+			View:  view(registry, store),
+		})
 	})
 }
 

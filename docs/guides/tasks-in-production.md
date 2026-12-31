@@ -1,6 +1,6 @@
 # Tasks in production
 
-**Experimental.** This page is for the person who runs an application that uses [Tasks](tasks.md): where they run, how to size them, what to watch, and what to do when one is given up on. For the code, see the [tasks guide](tasks.md).
+This page is for the person who runs an application that uses [Tasks](tasks.md): where they run, how to size them, what to watch, and what to do when one is given up on. For the code, see the [tasks guide](tasks.md).
 
 ## Where they run
 
@@ -80,4 +80,4 @@ Every Task is a row written when it is enqueued and deleted when it succeeds, in
 
 ## Before you rely on it
 
-The feature is [experimental](tasks.md#what-experimental-means): a minor release may change the API and the table, and the changelog says how. Read it before each minor upgrade, run `tango makemigrations`, and apply the migration it writes. The [limits](../limitations.md#durable-tasks-experimental) say what Tasks do not do.
+A minor release may add to the table, and the changelog says so. Read it before each minor upgrade, run `tango makemigrations`, and apply the migration it writes. The [limits](../limitations.md#durable-tasks) say what Tasks do not do.

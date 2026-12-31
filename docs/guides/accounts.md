@@ -123,7 +123,7 @@ An expired, used, replaced or unknown link gets the same "This link is not valid
 - **What's lost:** a crash loses whatever is queued, and nothing is retried.
 - **Per process:** the cooldown and the outbox are per process, like the login rate limiter.
 
-#### Durable email (experimental)
+#### Durable email
 
 `accounts.WithTasks()` replaces the outbox with [durable tasks](tasks.md): the request stores a Task in your database, and the worker sends it, so a restart loses no email, a full queue drops none, and a send that fails temporarily is retried.
 

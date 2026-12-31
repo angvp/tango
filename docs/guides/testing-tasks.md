@@ -1,6 +1,6 @@
 # Testing Tasks
 
-**Experimental.** A Task is code that runs later, in another goroutine, with retries. A test for it needs three things: a database with the `tasks` table, the worker running, and a way to wait for the outcome without sleeping a fixed time. This page tests the program from [your first durable Task](tasks-walkthrough.md).
+A Task is code that runs later, in another goroutine, with retries. A test for it needs three things: a database with the `tasks` table, the worker running, and a way to wait for the outcome without sleeping a fixed time. This page tests the program from [your first durable Task](tasks-walkthrough.md).
 
 ## Make the work replaceable
 

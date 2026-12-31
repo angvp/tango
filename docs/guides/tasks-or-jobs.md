@@ -3,7 +3,7 @@
 tanGO has two ways to run work outside a request. They are not alternatives for the same thing, and picking the wrong one is the usual mistake.
 
 - A [**Job**](background-jobs.md) is a function that runs on an interval, in every process, for as long as the server is up. Nothing is stored.
-- A [**Task**](tasks.md) (experimental) is one unit of work stored in your database, that a worker carries out later, once or several times, until it succeeds or is given up on.
+- A [**Task**](tasks.md) is one unit of work stored in your database, that a worker carries out later, once or several times, until it succeeds or is given up on.
 
 ## The difference in one table
 
@@ -17,7 +17,6 @@ tanGO has two ways to run work outside a request. They are not alternatives for 
 | Processes | every process runs every Job | one worker holds a Task at a time; it runs at least once |
 | Created inside a transaction | no | yes: `Enqueue` on the store of an `InTx` callback stores the Task only if the transaction commits |
 | Needs a migration | no | yes, once, for the `tasks` table |
-| Status | covered by the compatibility promise | [experimental](tasks.md#what-experimental-means) |
 
 ## Which one
 
@@ -78,4 +77,4 @@ A Job that must also run once at start, or a Task that must repeat on a schedule
 
 ## When neither fits
 
-Tasks have no priorities, no cron, no results and no way to cancel one by id, and they never promise exactly once. A system that needs those belongs on a queue built for it. See the [limits of Tasks](../limitations.md#durable-tasks-experimental) and, for running both in several processes, [running more than one instance](running-more-than-one-instance.md).
+Tasks have no priorities, no cron, no results and no way to cancel one by id, and they never promise exactly once. A system that needs those belongs on a queue built for it. See the [limits of Tasks](../limitations.md#durable-tasks) and, for running both in several processes, [running more than one instance](running-more-than-one-instance.md).

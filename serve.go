@@ -83,7 +83,7 @@ func WithReadHeaderTimeout(d time.Duration) ServeOption {
 // Lifecycles do: it starts them, opens no listener, runs no Job, and stops
 // them when ctx ends. It is how a process runs as a background worker, such
 // as the tasks worker, beside web processes of the same application. In it
-// Registry.WorkerProcess is true. Experimental.
+// Registry.WorkerProcess is true.
 func WithoutHTTPServer() ServeOption {
 	return func(c *serveConfig) { c.withoutHTTP = true }
 }

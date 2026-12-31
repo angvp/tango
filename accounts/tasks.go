@@ -23,7 +23,7 @@ const MailTaskKind = "accounts.mail"
 // loses no email, a full queue drops none, and a send that fails the way
 // mail.Temporary calls temporary is retried with backoff; any other failure
 // goes to dead-letter. It needs WithMail, and tasks.New in InstalledApps;
-// tango check fails without the second. Experimental.
+// tango check fails without the second.
 //
 // A Task holds what was asked and never a secret: the purpose, the address
 // or the account, the locale and which flow built the link. The token is

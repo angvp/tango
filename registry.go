@@ -162,7 +162,7 @@ func (r *Registry) Environment() string { return r.environment }
 func (r *Registry) SecretKey() Secret { return r.secretKey }
 
 // Logger is the logger the application is served with, for a Lifecycle's
-// Start to use; slog.Default before serving. Experimental.
+// Start to use; slog.Default before serving.
 func (r *Registry) Logger() *slog.Logger {
 	if r.logger == nil {
 		return slog.Default()
@@ -171,7 +171,7 @@ func (r *Registry) Logger() *slog.Logger {
 }
 
 // Recorder is the metrics recorder the application is served with, for a
-// Lifecycle's Start to use; a NopRecorder when there is none. Experimental.
+// Lifecycle's Start to use; a NopRecorder when there is none.
 func (r *Registry) Recorder() observability.Recorder {
 	if r.recorder == nil {
 		return observability.NopRecorder{}
@@ -181,5 +181,5 @@ func (r *Registry) Recorder() observability.Recorder {
 
 // WorkerProcess reports whether the application is served with
 // WithoutHTTPServer: this process runs background work only. It is false
-// before serving. Experimental.
+// before serving.
 func (r *Registry) WorkerProcess() bool { return r.workerProcess }

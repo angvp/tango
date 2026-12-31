@@ -352,7 +352,7 @@ var records []admin.AdminChangeRecord
 err := store.List(ctx, meta, db.Query{OrderBy: []string{"-ID"}, Limit: 50}, &records)
 ```
 
-The change history is experimental: a minor release may change it, its model included.
+The change history is experimental: a minor release may change it, its model included. [Experimental features](../compatibility.md#experimental-features) says when that ends.
 
 ## Customizing form fields
 

@@ -1,6 +1,6 @@
 # HTML forms
 
-The `forms` package reads an HTML form into a struct, checks it, and writes its controls. It is experimental: any minor release may change it ([compatibility](../compatibility.md)).
+The `forms` package reads an HTML form into a struct, checks it, and writes its controls. It is experimental: any minor release may change it, until [its condition](../compatibility.md#experimental-features) is met.
 
 You keep the page: the layout, the labels and where an error goes are your template's. For a JSON body, use [typed JSON routes](context-and-binding.md#typed-json-routes).
 

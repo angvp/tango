@@ -18,7 +18,7 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **`tango shell` runs an interpreter that knows an older Go than your project.** It uses Yaegi, pinned at v0.16.3, which understands Go 1.21 and 1.22. Valid current Go can fail in it: the `min`, `max` and `clear` builtins, inferring the type arguments of some generic functions, and ranging over a function. The shell reports these with a pointer to its list and keeps the session going, and `help()` shows the list. Values of your own types are supported across its helper boundary only as plain values, maps, slices and errors. It is a local developer tool that runs code with your project's credentials, not a sandbox or a remote administration surface. See the [shell guide](guides/shell.md#what-the-interpreter-cannot-run).
 - **No `tango newproject`/`newapp` interactive wizard.** Both are non-interactive, single-shot scaffolding commands; there's no guided multi-step prompt flow.
 
-## Durable tasks (experimental)
+## Durable tasks
 
 - **At least once, never exactly once.** A Task can run again after a crash, a lease that expired or a send whose reply was lost. Write handlers so a second run is harmless; `EnqueueMail` in a transaction with the marker that says what was mailed is the pattern ([the chat example](../examples/realtime-chat)).
 - **A crashed worker's Task waits out its lease.** The lease is the handler's timeout plus 30 seconds, fixed, with no heartbeat: after `kill -9` the Task runs again once that time has passed (about 40 seconds with a 10 second timeout). A shutdown that outlasts the drain window releases the Task without spending an attempt.
@@ -26,11 +26,13 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **No priorities, no cron, no results, no cancelling a Task by id.** Recurring work stays with `tango.Job` ([background jobs](guides/background-jobs.md)); a Task that must report back writes its result where your application can read it.
 - **The payload is stored in the clear**, and anyone who can sign in to the admin can read it on the dead-letter page. A Task records intent, never a secret.
 - **Dead Tasks stay** until someone requeues or deletes them; nothing expires them.
-- **One database.** Tasks live in the database the application uses, and share its load. SQLite, PostgreSQL and MySQL are supported; the feature is experimental ([compatibility](compatibility.md)).
+- **One database.** Tasks live in the database the application uses, and share its load. SQLite, PostgreSQL and MySQL are supported.
 - **Choosing and operating.** [Tasks or jobs](guides/tasks-or-jobs.md) says when a Task is the wrong tool, and [Tasks in production](guides/tasks-in-production.md) says what to watch.
 - **Rooms stay per process.** A chat that notifies absent members keeps who is present in memory, so the Task decides from what was read, not from presence ([multiple instances](guides/running-more-than-one-instance.md)).
 
 ## Agent tools over MCP (experimental)
+
+The [compatibility page](compatibility.md#experimental-features) says when this ends.
 
 - **Tools only.** No resources, prompts, progress, streaming, `stdio` transport or OAuth sign-in; a client is configured with a token you issue ([guide](guides/mcp.md)).
 - **A call is two requests**, `/mcp` and the route, so global middleware runs for both.
@@ -39,6 +41,8 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **Results are held in memory**, up to 1 MiB each.
 
 ## HTML forms (experimental)
+
+The [compatibility page](compatibility.md#experimental-features) says when this ends.
 
 - **No sub-forms, rules across fields or custom rules in tags.** The View checks those and calls `AddError` ([guide](guides/forms.md#your-own-errors)).
 - **A refused form loses its files.** They are deleted, and the visitor chooses them again.
@@ -50,7 +54,7 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **Admin has a real session-cookie login, bcrypt-hashed accounts, CSRF protection on every form, and rate-limited login attempts** — but it is still an internal-tool admin, not a full production auth system. There's no account lockout (only rate limiting), no idle timeout or "remember me" (sessions have a fixed lifetime from login), no password reset via email, and no admin-UI account management (`tango admin create/resetpassword/deactivate` is CLI-only, by design — see [admin registration](guides/admin-registration.md)). It's suitable for a trusted, low-traffic internal tool behind TLS — not a public-facing admin panel; tanGO provides no network-layer protection of its own.
 - **The login rate limiter is in-memory and per-process.** It resets on restart and isn't shared across multiple server instances behind a load balancer — a real but bounded gap for a single-process admin tool. Behind a reverse proxy, name the proxy with `WithTrustedProxies` or every user shares one bucket (see [behind a reverse proxy](guides/running-more-than-one-instance.md#behind-a-reverse-proxy)). The same limiter, and the same bound, protects the optional `accounts` app's login, registration and password-reset endpoints. [Running more than one instance](guides/running-more-than-one-instance.md) covers what that means and the workarounds.
 - **`accounts`' password reset and email verification are single-process and best-effort.** With `accounts.WithMail`:
-  - **Queued in memory:** emails wait in an in-memory outbox. A crash loses what's queued, a full outbox drops new emails (logging `tango.accounts.mail_dropped`), and a failed send is logged, never retried. `accounts.WithTasks()` (experimental) keeps them in the database and retries instead; see [the accounts guide](guides/accounts.md#durable-email-experimental).
+  - **Queued in memory:** emails wait in an in-memory outbox. A crash loses what's queued, a full outbox drops new emails (logging `tango.accounts.mail_dropped`), and a failed send is logged, never retried. `accounts.WithTasks()` keeps them in the database and retries instead; see [the accounts guide](guides/accounts.md#durable-email).
   - **Per process:** the per-address cooldown is in-memory and per-process, like the login rate limiter.
   - **No email change:** there's no email-change flow. Whoever changes `Account.Email` must clear `EmailVerifiedAt`.
   - **Plain text:** account emails are plain text. Their subjects and bodies go through `i18n.T` under the `accounts.email.*` keys, so a host catalog can translate them.

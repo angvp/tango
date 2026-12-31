@@ -30,7 +30,7 @@ Read in this order:
 - Letting AI agents call routes as tools over MCP (experimental): `mcp.md`; pair with `jwt-auth.md` for who may call them.
 - Locale-aware text: `i18n.md`.
 - Live rooms/WebSockets: `realtime.md`; pair with `application-lifecycle.md` for graceful shutdown.
-- Work that must survive a restart and be retried, or mail that must not be lost (experimental): `tasks.md`; pair with `mail.md` for the sender.
+- Work that must survive a restart and be retried, or mail that must not be lost: `tasks.md`; pair with `mail.md` for the sender.
 - Recurring work: `jobs.md`; pair with `application-lifecycle.md` because Jobs run only through `ServeContext`.
 - Startup, addresses, production defaults and containers: `configuration-and-deployment.md`.
 - Tests on both databases: `testing.md`.

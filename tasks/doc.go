@@ -11,6 +11,4 @@
 //
 // A failed Task is retried with backoff until it is given up on, when it is
 // dead: kept, and no longer run.
-//
-// Experimental.
 package tasks

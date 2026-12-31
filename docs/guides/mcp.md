@@ -2,7 +2,7 @@
 
 The `mcp` package lets an AI agent call your routes. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), which agents use to discover tools and call them. You write one typed JSON route; your clients call it over HTTP, and an agent calls it as a tool, with the same middleware, authentication, validation and errors.
 
-It is **experimental**: a release may change it. It is its own Go module, so an application that does not use it gains no dependency:
+It is **experimental**: a release may change it, until [its condition](../compatibility.md#experimental-features) is met. It is its own Go module, so an application that does not use it gains no dependency:
 
 ```sh
 go get github.com/angvp/tango/mcp
