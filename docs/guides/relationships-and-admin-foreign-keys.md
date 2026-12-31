@@ -161,6 +161,38 @@ err := store.List(ctx, postMeta, db.Query{Filter: &filter}, &posts)
 
 `Has` chooses which posts come back, and `PreloadQuery` chooses which comments they carry. Neither affects the other, so to list the posts that have an approved comment, showing only those comments, write the condition in both.
 
+### Search by words across related tables
+
+A search box over a book's title, its author and its genre is `db.Has` around the text operators. Every word must match, each one in any of the three:
+
+```go
+query := db.Query{OrderBy: []string{"Title", "ID"}, Limit: 20, Preload: []string{"Author", "Genre"}}
+var words []db.Expr
+for _, word := range strings.Fields(text) {
+	words = append(words, db.Or(
+		db.Contains("Title", word),
+		db.Has("Author", db.Contains("Name", word)),
+		db.Has("Genre", db.Contains("Name", word)),
+	))
+}
+if len(words) > 0 {
+	every := db.And(words...)
+	query.Filter = &every
+}
+total, err := store.Count(ctx, bookMeta, query)
+if err != nil {
+	return err
+}
+var books []Book
+err = store.List(ctx, bookMeta, query, &books)
+```
+
+- `ursula fiction` finds a book whose author matches one word and whose genre matches the other. The order of the words does not matter.
+- [Search for a text](persistence-crud-and-raw-sql.md#search-for-a-text) says how a word is compared (`%` and `_`, case, accents, indexes) and why the `if` is there.
+- `Count` ignores `Limit` and `Preload`, so the same `Query` gives the total for the pages.
+- **Limit the words when you read the request.** Here each word takes 6 nodes of the filter: the `Or`, one for the title, and two for each `Has` with its condition. The `And` takes one more, so 16 words fit in `db.MaxFilterNodes` (100) and 17 are a `*db.QueryLimitError`. Limit the length too, because a database can refuse a very long pattern.
+- A book with no author still matches by its title or genre, and its `Author` is `nil`.
+
 ### `Store.Related` and `Store.RelatedMany`
 
 The two batch reads underneath `Preload` are public. They take any slice of structs (or a non-nil pointer to one) and work on any `Store`, with or without `UseModels`. The caller names the key field on its rows. Only the related model's metadata is needed.
