@@ -303,6 +303,23 @@ func TestSecurityHeadersHSTSIsSentOnlyOverTLS(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersHSTSBehindAProxyThatEndsTLS(t *testing.T) {
+	handler := tango.SecurityHeaders(tango.WithHSTS(time.Hour))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	for _, tt := range []struct{ header, value, want string }{
+		{"X-Forwarded-Proto", "https", "max-age=3600"},
+		{"X-Forwarded-Proto", "http", ""},
+		{"Forwarded", "for=203.0.113.7;proto=https", "max-age=3600"},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set(tt.header, tt.value)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if got := response.Header().Get("Strict-Transport-Security"); got != tt.want {
+			t.Errorf("%s: %s sent %q, want %q", tt.header, tt.value, got, tt.want)
+		}
+	}
+}
+
 func TestSecurityHeadersDoesNotWrapResponseWriter(t *testing.T) {
 	handler := tango.SecurityHeaders()(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, hijacker := w.(http.Hijacker)

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	netmail "net/mail"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/angvp/tango"
@@ -49,8 +50,8 @@ func fieldError(field, message string) *apiError {
 	return &apiError{status: http.StatusUnprocessableEntity, code: "invalid_field", message: "invalid field", fields: map[string]string{field: message}}
 }
 
-func tooManyAttempts() *apiError {
-	return &apiError{status: http.StatusTooManyRequests, code: "rate_limited", message: "too many attempts, try again later", retryAfter: "60"}
+func tooManyAttempts(wait time.Duration) *apiError {
+	return &apiError{status: http.StatusTooManyRequests, code: "rate_limited", message: "too many attempts, try again later", retryAfter: security.RetryAfter(wait)}
 }
 
 // view wraps an endpoint: every response, errors included, is JSON and
@@ -185,11 +186,12 @@ func emailProblem(email string) *apiError {
 	return nil
 }
 
-// admit applies the failed-attempt limiter for the request's client.
-func (j *jsonAPI) admit(ctx *tango.Context, limiter *security.RateLimiter) (key string, err error) {
-	key = j.cfg.clientKey(ctx.Request())
-	if !limiter.Allow(key) {
-		return key, tooManyAttempts()
+// admit takes one of limiter's attempts for the request's client. The caller
+// defers its End.
+func (j *jsonAPI) admit(ctx *tango.Context, limiter *security.RateLimiter) (*security.Attempt, error) {
+	attempt, wait, ok := limiter.Take(j.cfg.clientKey(ctx.Request()))
+	if !ok {
+		return nil, tooManyAttempts(wait)
 	}
-	return key, nil
+	return attempt, nil
 }

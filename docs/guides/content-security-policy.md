@@ -122,11 +122,11 @@ Under the default scope, `MiddlewareScopeRoutes`, `Config.Middleware` does not w
 | `X-Content-Type-Options` | Always, once the middleware is installed | `nosniff` |
 | `Referrer-Policy` | Always | `strict-origin-when-cross-origin` by default. `tango.WithReferrerPolicy(value)` sets another standard value and panics on a non-standard one. |
 | `X-Frame-Options` | When the policy's `FrameAncestors` is absent or `'none'`, or exactly `'self'` | `DENY` for absent or `'none'`, `SAMEORIGIN` for `'self'`. For any other value the header is omitted, because it cannot express the rule. |
-| `Strict-Transport-Security` | Only with `tango.WithHSTS(maxAge)`, and only on requests that arrived over TLS | `max-age=<seconds>`, with no `includeSubDomains` and no `preload` |
+| `Strict-Transport-Security` | Only with `tango.WithHSTS(maxAge)`, and only on requests that arrived over HTTPS | `max-age=<seconds>`, with no `includeSubDomains` and no `preload` |
 
 A handler can override a companion header with its own `Header().Set`. The account password-reset pages, for example, keep `Referrer-Policy: no-referrer`.
 
-The middleware does not read `X-Forwarded-Proto`. Behind a proxy that terminates TLS, set `Strict-Transport-Security` at the proxy, or install `WithHSTS` only where the application sees TLS directly.
+Behind a proxy that ends TLS, a request arrived over HTTPS when the proxy says so in `X-Forwarded-Proto` or `Forwarded`. A client that forges the header only changes its own answer, and a browser ignores `Strict-Transport-Security` over plain HTTP. Browsers remember the header for the whole `maxAge`, so start with a short one, such as a day, and raise it once HTTPS has proved itself.
 
 This version does not send `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` or `upgrade-insecure-requests`, and it has no `Content-Security-Policy-Report-Only` mode and no violation report endpoint. Violations are reported only in the browser's console.
 

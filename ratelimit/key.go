@@ -29,7 +29,8 @@ type KeyFunc func(*http.Request) (string, error)
 // left of it is ignored, so a client cannot pick its own key even through a
 // proxy that appends to the header. An entry that is not a bare IP address, or
 // a list with no usable entry, falls back to the peer's address. A valid
-// address is returned in canonical form. X-Real-IP is never read. From an
+// IPv4 address is returned in canonical form, and an IPv6 address as its /64
+// network, since one client usually has all of it. X-Real-IP is never read. From an
 // untrusted peer, headers are ignored even if present.
 func RemoteIPKey(trustedProxies ...*net.IPNet) KeyFunc {
 	return func(r *http.Request) (string, error) {

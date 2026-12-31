@@ -43,11 +43,11 @@ func (m *mailer) askForReset(ctx *tango.Context, limiter *security.RateLimiter) 
 	if !verifyPreSessionCSRF(ctx.Request()) {
 		return forbiddenCSRF(ctx)
 	}
-	key := m.cfg.clientKey(ctx.Request())
-	if !limiter.Allow(key) {
-		return tooManyRequests(ctx)
+	attempt, wait, ok := limiter.Take(m.cfg.clientKey(ctx.Request()))
+	if !ok {
+		return tooManyRequests(ctx, wait)
 	}
-	limiter.RecordFailure(key)
+	attempt.Count()
 
 	address, err := mail.ParseAddress(ctx.Request().PostForm.Get("email"))
 	if err != nil {

@@ -38,6 +38,9 @@ var Cases = []Case{
 	{Name: "an address with a port is not a hop", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{"203.0.113.7:4455"}, Want: "10.0.0.5"},
 	{Name: "X-Real-IP is never read", Trusted: private, Peer: "10.0.0.5:80", RealIP: "203.0.113.7", Want: "10.0.0.5"},
 	{Name: "an empty entry on the left does not matter, and X-Real-IP is not consulted", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{", 1.2.3.4"}, RealIP: "203.0.113.7", Want: "1.2.3.4"},
-	{Name: "IPv6 is canonical", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{"2001:DB8:0:0:0:0:0:1"}, Want: "2001:db8::1"},
+	{Name: "IPv6 is its /64 network", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{"2001:DB8:0:1:aaaa:0:0:1"}, Want: "2001:db8:0:1::/64"},
+	{Name: "another address of that network is the same client", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{"2001:db8:0:1:bbbb::2"}, Want: "2001:db8:0:1::/64"},
+	{Name: "an IPv6 connection", Peer: "[2001:db8:0:1::5]:1234", Want: "2001:db8:0:1::/64"},
+	{Name: "a trusted IPv6 proxy is matched by its address", Trusted: []string{"fd00::1/128"}, Peer: "[fd00::1]:80", ForwardedFor: []string{"203.0.113.7, fd00::2"}, Want: "fd00::/64"},
 	{Name: "an IPv4-mapped address is the IPv4 address", Trusted: private, Peer: "10.0.0.5:80", ForwardedFor: []string{"::ffff:203.0.113.7"}, Want: "203.0.113.7"},
 }

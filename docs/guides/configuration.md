@@ -43,7 +43,7 @@ On a hosting platform that tells the app where to listen through `PORT` (Railway
 config := tango.LoadConfigFromEnv(tango.WithPortFromEnv())
 ```
 
-The address is then `TANGO_ADDR` if it's set, else `":"+PORT` if `PORT` is set, else `:8000`. Without the option, `PORT` is ignored.
+The address is then `TANGO_ADDR` if it's set, else `":"+PORT` if `PORT` is set, else `:8000`. Without the option, `PORT` is ignored. Such a platform is also a proxy, so tell tanGO [which client a request came from](running-more-than-one-instance.md#behind-a-reverse-proxy), or every visitor shares one login limit.
 
 ## Environment and secret key
 

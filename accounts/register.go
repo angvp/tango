@@ -69,7 +69,7 @@ func findAccountByEmail(ctx context.Context, store *db.Store, email string) (Acc
 // clear closed-registration response instead — never a bare 404 — since a
 // live project may have old links, bookmarks, or indexed pages pointing at
 // this route.
-func registerView(store *db.Store, cfg accountsConfig, limiter *security.RateLimiter, m *mailer) tango.View {
+func registerView(store *db.Store, cfg accountsConfig, limits registerLimits, m *mailer) tango.View {
 	return func(ctx *tango.Context) error {
 		if cfg.signupDisabled {
 			return render(ctx, http.StatusForbidden, registrationClosedTemplate, nil)
@@ -85,7 +85,7 @@ func registerView(store *db.Store, cfg accountsConfig, limiter *security.RateLim
 				CSRFToken: token,
 			})
 		case http.MethodPost:
-			return register(ctx, store, cfg, limiter, m)
+			return register(ctx, store, cfg, limits, m)
 		default:
 			return methodNotAllowed(ctx)
 		}
@@ -93,23 +93,24 @@ func registerView(store *db.Store, cfg accountsConfig, limiter *security.RateLim
 }
 
 // register handles a submitted registration form.
-func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *security.RateLimiter, m *mailer) error {
+func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limits registerLimits, m *mailer) error {
 	if err := ctx.Request().ParseForm(); err != nil {
 		return err
 	}
 	if !verifyPreSessionCSRF(ctx.Request()) {
 		return forbiddenCSRF(ctx)
 	}
-	key := cfg.clientKey(ctx.Request())
-	if !limiter.Allow(key) {
-		return tooManyRequests(ctx)
+	attempt, wait, ok := limits.failed.Take(cfg.clientKey(ctx.Request()))
+	if !ok {
+		return tooManyRequests(ctx, wait)
 	}
+	defer attempt.End()
 
 	email := normalizeEmail(ctx.Request().PostForm.Get("email"))
 	password := ctx.Request().PostForm.Get("password")
 	next := ctx.Request().PostForm.Get("next")
 	rerender := func(status int, message string) error {
-		limiter.RecordFailure(key)
+		attempt.Count()
 		return render(ctx, status, registerTemplate, registerPageData{
 			Next:      next,
 			Email:     email,
@@ -117,9 +118,17 @@ func register(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *
 			CSRFToken: submittedCSRFToken(ctx.Request()),
 		})
 	}
+	creation, wait, ok := limits.created.Take(cfg.clientKey(ctx.Request()))
+	if !ok {
+		return tooManyRequests(ctx, wait)
+	}
+	defer creation.End()
 	outcome, err := registerAccount(ctx.Context(), store, cfg.cost(), email, password)
 	if err != nil {
 		return err
+	}
+	if outcome.created() {
+		creation.Count()
 	}
 	if outcome.Problem.set() {
 		return rerender(http.StatusBadRequest, outcome.Problem.in(ctx.Context()))
@@ -160,7 +169,16 @@ func createAccount(ctx context.Context, store *db.Store, cost int, email, passwo
 	return account, true, nil
 }
 
-func tooManyRequests(ctx *tango.Context) error {
-	ctx.ResponseWriter().Header().Set("Retry-After", "60")
+// registerLimits are the per-client limits of registration, which the HTML
+// form and the JSON endpoint share.
+type registerLimits struct {
+	// failed counts the attempts that created nothing.
+	failed *security.RateLimiter
+	// created counts the accounts created.
+	created *security.RateLimiter
+}
+
+func tooManyRequests(ctx *tango.Context, wait time.Duration) error {
+	ctx.ResponseWriter().Header().Set("Retry-After", security.RetryAfter(wait))
 	return ctx.JSON(http.StatusTooManyRequests, map[string]string{"error": "too many attempts, try again later"})
 }

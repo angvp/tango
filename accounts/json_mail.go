@@ -40,11 +40,11 @@ func (j *jsonAPI) requestReset(ctx *tango.Context) error {
 	if err != nil {
 		return err
 	}
-	key, err := j.admit(ctx, j.mail.resetLimiter)
+	attempt, err := j.admit(ctx, j.mail.resetLimiter)
 	if err != nil {
 		return err
 	}
-	j.mail.resetLimiter.RecordFailure(key)
+	attempt.Count()
 
 	address, err := netmail.ParseAddress(raw)
 	if err != nil {
@@ -145,11 +145,11 @@ func (j *jsonAPI) resend(ctx *tango.Context) error {
 	if !ok {
 		return &apiError{status: http.StatusUnauthorized, code: "unauthenticated", message: "authentication required"}
 	}
-	key, err := j.admit(ctx, j.mail.resendLimiter)
+	attempt, err := j.admit(ctx, j.mail.resendLimiter)
 	if err != nil {
 		return err
 	}
-	j.mail.resendLimiter.RecordFailure(key)
+	attempt.Count()
 	if account.Active && account.EmailVerifiedAt.IsZero() {
 		j.mail.queueVerification(ctx.Context(), account, templateLinker(j.cfg.json.VerifyURL))
 	}

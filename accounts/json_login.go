@@ -13,12 +13,12 @@ import (
 // jsonAPI is JSON mode's handlers and what they share with the HTML flow:
 // the store, the configuration, the failed-attempt limiters and the mailer.
 type jsonAPI struct {
-	store           *db.Store
-	cfg             accountsConfig
-	auth            JSONAuth
-	mail            *mailer
-	loginLimiter    *security.RateLimiter
-	registerLimiter *security.RateLimiter
+	store          *db.Store
+	cfg            accountsConfig
+	auth           JSONAuth
+	mail           *mailer
+	loginLimiter   *security.RateLimiter
+	registerLimits registerLimits
 }
 
 // routes mounts each endpoint for POST, and answers the other methods 405
@@ -59,12 +59,13 @@ func (j *jsonAPI) login(ctx *tango.Context) error {
 	if err != nil {
 		return err
 	}
-	key, err := j.admit(ctx, j.loginLimiter)
+	attempt, err := j.admit(ctx, j.loginLimiter)
 	if err != nil {
 		return err
 	}
+	defer attempt.End()
 	if strings.Contains(identifier, "@") && emailTooLong(identifier) {
-		j.loginLimiter.RecordFailure(key)
+		attempt.Count()
 		return emailTooLongError("identifier")
 	}
 
@@ -73,7 +74,7 @@ func (j *jsonAPI) login(ctx *tango.Context) error {
 		return err
 	}
 	if !ok {
-		j.loginLimiter.RecordFailure(key)
+		attempt.Count()
 		return &apiError{status: http.StatusUnauthorized, code: "invalid_credentials", message: genericLoginError}
 	}
 	rehashPassword(ctx.Context(), ctx.Logger(), j.store, j.cfg.cost(), account, password)

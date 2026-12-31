@@ -65,10 +65,11 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 				return forbiddenCSRF(ctx)
 			}
 
-			key := clientKey(ctx.Request())
-			if !limiter.Allow(key) {
-				return tooManyLoginAttempts(ctx)
+			attempt, wait, ok := limiter.Take(clientKey(ctx.Request()))
+			if !ok {
+				return tooManyLoginAttempts(ctx, wait)
 			}
+			defer attempt.End()
 
 			username := ctx.Request().PostForm.Get("username")
 			password := ctx.Request().PostForm.Get("password")
@@ -81,7 +82,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			}
 			valid := checkLogin(user, ok, password)
 			if !valid {
-				limiter.RecordFailure(key)
+				attempt.Count()
 				// Deliberately generic: never reveal whether the username
 				// or the password was wrong, per this milestone's design.
 				return render(ctx, http.StatusUnauthorized, loginTemplate, loginPageData{

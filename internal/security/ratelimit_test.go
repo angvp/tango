@@ -2,95 +2,102 @@ package security
 
 import (
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
-func TestRateLimiterAllowsUnderThreshold(t *testing.T) {
-	limiter := NewRateLimiter(5, time.Minute)
+// fail takes an attempt for key and counts it.
+func fail(t *testing.T, l *RateLimiter, key string) {
+	t.Helper()
+	attempt, _, ok := l.Take(key)
+	if !ok {
+		t.Fatalf("Take(%q) refused, want allowed", key)
+	}
+	attempt.Count()
+	attempt.End()
+}
 
-	for i := 0; i < 5; i++ {
-		if !limiter.Allow("1.2.3.4") {
-			t.Fatalf("attempt %d disallowed, want allowed (under threshold)", i)
+func refused(l *RateLimiter, key string) bool {
+	attempt, _, ok := l.Take(key)
+	if ok {
+		attempt.End()
+	}
+	return !ok
+}
+
+func TestRateLimiterRefusesPastItsLimitPerKey(t *testing.T) {
+	limiter := NewRateLimiter(5, time.Minute)
+	for range 5 {
+		fail(t, limiter, "1.2.3.4")
+	}
+	if !refused(limiter, "1.2.3.4") {
+		t.Error("the sixth attempt was allowed")
+	}
+	if refused(limiter, "5.6.7.8") {
+		t.Error("another key was refused")
+	}
+	if refused(NewRateLimiter(5, time.Minute), "1.2.3.4") {
+		t.Error("another limiter shares the count")
+	}
+}
+
+func TestRateLimiterSaysWhenToComeBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		limiter := NewRateLimiter(2, time.Hour)
+		fail(t, limiter, "k")
+		time.Sleep(10 * time.Minute)
+		fail(t, limiter, "k")
+		_, wait, ok := limiter.Take("k")
+		if ok || wait != 50*time.Minute {
+			t.Fatalf("Take = %v, wait %v; want a refusal until the oldest expires in 50m", ok, wait)
 		}
-		limiter.RecordFailure("1.2.3.4")
+		time.Sleep(wait)
+		if refused(limiter, "k") {
+			t.Fatal("refused after waiting as told")
+		}
+	})
+}
+
+func TestAnAttemptThatIsNotCountedIsGivenBack(t *testing.T) {
+	limiter := NewRateLimiter(1, time.Minute)
+	for i := range 100 {
+		attempt, _, ok := limiter.Take(fmt.Sprintf("10.0.0.%d", i%3))
+		if !ok {
+			t.Fatalf("attempt %d refused, want every earlier one given back", i)
+		}
+		attempt.End()
+	}
+	if len(limiter.attempts) != 0 {
+		t.Fatalf("limiter holds %d keys, want 0", len(limiter.attempts))
 	}
 }
 
-func TestRateLimiterBlocksAtThreshold(t *testing.T) {
+func TestAttemptsThatArriveTogetherCannotPassTogether(t *testing.T) {
 	limiter := NewRateLimiter(5, time.Minute)
-
-	for i := 0; i < 5; i++ {
-		limiter.Allow("1.2.3.4")
-		limiter.RecordFailure("1.2.3.4")
+	var allowed atomic.Int32
+	var group sync.WaitGroup
+	for range 50 {
+		group.Go(func() {
+			if attempt, _, ok := limiter.Take("k"); ok {
+				allowed.Add(1)
+				attempt.Count()
+				attempt.End()
+			}
+		})
 	}
-
-	if limiter.Allow("1.2.3.4") {
-		t.Fatal("Allow = true at threshold, want false")
-	}
-}
-
-func TestRateLimiterTracksKeysIndependently(t *testing.T) {
-	limiter := NewRateLimiter(5, time.Minute)
-
-	for i := 0; i < 5; i++ {
-		limiter.Allow("1.2.3.4")
-		limiter.RecordFailure("1.2.3.4")
-	}
-
-	if !limiter.Allow("5.6.7.8") {
-		t.Fatal("Allow = false for an unrelated key, want true")
+	group.Wait()
+	if got := allowed.Load(); got != 5 {
+		t.Fatalf("%d of 50 simultaneous attempts passed, want 5", got)
 	}
 }
 
-func TestRateLimiterResetsAfterWindowElapses(t *testing.T) {
-	limiter := NewRateLimiter(5, time.Minute)
-
-	stale := time.Now().Add(-time.Minute - time.Second)
-	for i := 0; i < 5; i++ {
-		limiter.attempts["1.2.3.4"] = append(limiter.attempts["1.2.3.4"], stale)
-	}
-
-	if !limiter.Allow("1.2.3.4") {
-		t.Fatal("Allow = false after the window elapsed, want true")
-	}
-}
-
-func TestRateLimiterUsesInstanceConfiguration(t *testing.T) {
-	strict := NewRateLimiter(1, time.Minute)
-	loose := NewRateLimiter(2, time.Minute)
-
-	strict.RecordFailure("1.2.3.4")
-	loose.RecordFailure("1.2.3.4")
-
-	if strict.Allow("1.2.3.4") {
-		t.Fatal("strict Allow = true after one failure, want false")
-	}
-	if !loose.Allow("1.2.3.4") {
-		t.Fatal("loose Allow = false after one failure, want true")
-	}
-}
-
-func TestRateLimiterInstancesDoNotShareState(t *testing.T) {
-	first := NewRateLimiter(1, time.Minute)
-	second := NewRateLimiter(1, time.Minute)
-
-	first.RecordFailure("1.2.3.4")
-
-	if first.Allow("1.2.3.4") {
-		t.Fatal("first Allow = true after one failure, want false")
-	}
-	if !second.Allow("1.2.3.4") {
-		t.Fatal("second Allow = false for same key, want independent state")
-	}
-}
-
-func TestAllowDoesNotRetainKeysItHasNeverRecorded(t *testing.T) {
-	l := NewRateLimiter(5, time.Minute)
-	for i := 0; i < 100; i++ {
-		l.Allow(fmt.Sprintf("10.0.0.%d", i))
-	}
-	if len(l.attempts) != 0 {
-		t.Fatalf("limiter holds %d keys after only Allow calls, want 0", len(l.attempts))
+func TestRetryAfterRoundsUp(t *testing.T) {
+	for wait, want := range map[time.Duration]string{0: "1", time.Millisecond: "1", 59*time.Second + 1: "60", time.Hour: "3600"} {
+		if got := RetryAfter(wait); got != want {
+			t.Errorf("RetryAfter(%v) = %s, want %s", wait, got, want)
+		}
 	}
 }

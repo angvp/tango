@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/i18n"
 	"github.com/angvp/tango/internal/observabilitysafe"
+	"github.com/angvp/tango/internal/security"
 )
 
 // chromeKey carries a page's chrome in the request context. htmlPage installs
@@ -201,8 +203,8 @@ func forbidden(ctx *tango.Context) error {
 }
 
 // tooManyLoginAttempts answers a sign-in attempt throttled for its source.
-func tooManyLoginAttempts(ctx *tango.Context) error {
-	ctx.ResponseWriter().Header().Set("Retry-After", "60")
+func tooManyLoginAttempts(ctx *tango.Context, wait time.Duration) error {
+	ctx.ResponseWriter().Header().Set("Retry-After", security.RetryAfter(wait))
 	return renderErrorPage(ctx, http.StatusTooManyRequests, errorText{
 		Title:    i18n.T(ctx.Context(), "admin.error.too_many_login_attempts_title", "Too many sign-in attempts"),
 		Sentence: i18n.T(ctx.Context(), "admin.error.too_many_login_attempts", "Too many failed sign-in attempts came from this network."),

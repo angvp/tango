@@ -12,6 +12,18 @@ The Tasks page of the admin is now an app. If you call `taskadmin.Register(regis
 
 `%` and `_` are no longer wildcards in the admin's search, and on PostgreSQL and MySQL it now ignores case. There is nothing to change in your code; tell your staff if they search with wildcards.
 
+### One client can create 10 accounts an hour
+
+`accounts` now limits the accounts created from one address. If your application is behind a proxy, check that it knows [who the client is](guides/running-more-than-one-instance.md#behind-a-reverse-proxy): without that, all your visitors share the 10. Raise the limit with `accounts.WithRegistrationLimit` if many people register from one network, such as a school.
+
+### `WithHSTS` sends its header behind a proxy
+
+If you use `tango.WithHSTS` and a proxy ends TLS, your site starts to send `Strict-Transport-Security`, and browsers remember it for the whole `maxAge`. Check that every page works over HTTPS first. If you wrote a middleware of your own for this, you can remove it.
+
+### Limits count simultaneous attempts, and IPv6 by network
+
+More than five logins from one address in the same instant can get a `429`, even with the right password. `ratelimit.RemoteIPKey` returns a network such as `2001:db8::/64` for an IPv6 client: change any code that stores that key or reads it as an address.
+
 ## v0.14.x to v0.15.0
 
 There is no model change, so there is nothing to migrate.

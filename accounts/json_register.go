@@ -14,7 +14,7 @@ import (
 // creates the account through the same use case as the HTML form, queues the
 // verification email (with the JSON VerifyURL) once the account exists, and
 // answers 201 with the account and a grant. A duplicate email is the
-// deliberate 409 (unlike login, registration names the duplicate), behind the failed-attempt limiter.
+// deliberate 409 (unlike login, registration names the duplicate). Both of registration's limits apply.
 func (j *jsonAPI) register(ctx *tango.Context) error {
 	if j.cfg.signupDisabled {
 		return &apiError{status: http.StatusForbidden, code: "registration_closed", message: "registration is closed"}
@@ -35,12 +35,13 @@ func (j *jsonAPI) register(ctx *tango.Context) error {
 	if err != nil {
 		return err
 	}
-	key, err := j.admit(ctx, j.registerLimiter)
+	attempt, err := j.admit(ctx, j.registerLimits.failed)
 	if err != nil {
 		return err
 	}
+	defer attempt.End()
 	refuse := func(e *apiError) error {
-		j.registerLimiter.RecordFailure(key)
+		attempt.Count()
 		return e
 	}
 
@@ -51,12 +52,20 @@ func (j *jsonAPI) register(ctx *tango.Context) error {
 	if password == "" {
 		return refuse(fieldError("password", "is required"))
 	}
+	creation, err := j.admit(ctx, j.registerLimits.created)
+	if err != nil {
+		return err
+	}
+	defer creation.End()
 	outcome, err := j.create(ctx, email, password, profile)
 	if err != nil {
 		if fields, ok := fieldErrorsIn(err); ok {
 			return refuse(&apiError{status: http.StatusUnprocessableEntity, code: "invalid_field", message: "invalid field", fields: fields})
 		}
 		return err
+	}
+	if outcome.created() {
+		creation.Count()
 	}
 	if outcome.Problem.set() {
 		return refuse(fieldError("password", strings.TrimSuffix(outcome.Problem.english(), ".")))

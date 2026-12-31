@@ -13,8 +13,14 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 - **HTML forms (experimental): the new `forms` package.** `forms.Define` declares a form from a struct with `form` tags and the `check` rules of typed routes. `Read` fills the struct and keeps an error for each field, and `Input` and `Textarea` write each control with its value, its limits and its error state. The messages can be changed by rule, by field and rule, or in the `i18n` catalogs. A form can carry files, whose token is checked before they are read, and which are deleted when another field is refused. See [HTML forms](docs/guides/forms.md).
 - **`Query.PreloadQuery` narrows and orders the children `Preload` loads**, such as only the approved comments, newest first. See [`Query.PreloadQuery`](docs/guides/relationships-and-admin-foreign-keys.md#querypreloadquery).
 
+- **`tango.ClientIPFromHeader("X-Real-IP")` counts per visitor on a platform that does not publish its proxies' networks.** One middleware serves the limits of the admin and `accounts` and `ratelimit.RemoteIPKey`. It is off unless installed, and it believes the header: read [when it is safe](docs/guides/running-more-than-one-instance.md#a-platform-that-does-not-publish-its-networks).
+- **`accounts.WithRegistrationLimit(n, window)`** sets how many accounts one client may create.
+
 ### Changed
 
+- **`WithHSTS` works behind a proxy that ends TLS.** The header is now sent when `X-Forwarded-Proto` or `Forwarded` say `https`, and not only when the application itself has the TLS connection. See [upgrading](docs/upgrading.md#withhsts-sends-its-header-behind-a-proxy).
+- **An IPv6 client is counted by its /64 network** in every limit, `ratelimit.RemoteIPKey` included. Before, a client could change address for each attempt.
+- **A `429` from the admin and `accounts` says how long to wait**, instead of always 60 seconds.
 - **Durable tasks are covered by the compatibility promise.** They are no longer experimental: a break in `tasks`, `tasks/taskadmin`, the worker process or `accounts.WithTasks` now needs a deprecation, and a change to the table arrives as a migration that loses no data. See [the Covered API](docs/compatibility.md#the-covered-api).
 - **`taskadmin.New(store)` replaces `taskadmin.Register(registry, store)`**, which is gone. It returns an app, so it goes in `InstalledApps` before `admin.New`. See [upgrading](docs/upgrading.md#taskadminnew-replaces-taskadminregister).
 - **Every experimental feature now has a written condition** for becoming covered. See [experimental features](docs/compatibility.md#experimental-features).
@@ -29,6 +35,8 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 ### Security
 
 - **Admin: a login refusal takes the same time whether or not the username exists.** An unknown or deactivated username was refused without comparing a password, so the faster answer told which usernames were real. A password is now compared in every case, as `accounts` already did.
+- **One client can create 10 accounts an hour.** Registration limited only failed attempts, so accounts, and the mail each one sends, had no limit. It covers the HTML form and the JSON endpoint, and `accounts.WithRegistrationLimit` changes it. See [upgrading](docs/upgrading.md#one-client-can-create-10-accounts-an-hour).
+- **Attempts that arrive together no longer pass a limit together.** The logins of the admin and `accounts`, and registration, counted a failure only after checking it, so simultaneous requests could try more passwords than the limit allows.
 
 ## [0.15.0] - 2026-12-28
 

@@ -35,6 +35,13 @@ const (
 	registerRateLimitWindow   = time.Minute
 )
 
+// createdLimitAccounts and createdLimitWindow are how many accounts one
+// client may create, unless WithRegistrationLimit says otherwise.
+const (
+	createdLimitAccounts = 10
+	createdLimitWindow   = time.Hour
+)
+
 // Option configures accounts.New.
 type Option func(*accountsConfig)
 
@@ -54,6 +61,9 @@ type accountsConfig struct {
 	// unset cost from an explicit one so 0 is refused, not defaulted.
 	passwordCost int
 	costSet      bool
+	// createdLimit and createdWindow are WithRegistrationLimit's.
+	createdLimit  int
+	createdWindow time.Duration
 	// originCheck and trustedOrigins are WithOriginCheck's.
 	originCheck    bool
 	trustedOrigins []string
@@ -73,6 +83,19 @@ type accountsConfig struct {
 // A header from any other peer is ignored.
 func WithTrustedProxies(proxies ...*net.IPNet) Option {
 	return func(c *accountsConfig) { c.trustedProxies = append(c.trustedProxies, proxies...) }
+}
+
+// WithRegistrationLimit sets how many accounts one client may create within
+// window, through the HTML form and the JSON endpoint together. The default is
+// 10 an hour. One more is answered 429 with a Retry-After. Attempts that
+// create nothing have their own limit and do not count here. n and window must
+// be positive, or registering the app fails.
+//
+// The count is per client address, in memory and per process. Behind a proxy,
+// tell tanGO who the client is with WithTrustedProxies or
+// tango.ClientIPFromHeader, or every visitor shares one count.
+func WithRegistrationLimit(n int, window time.Duration) Option {
+	return func(c *accountsConfig) { c.createdLimit, c.createdWindow = n, window }
 }
 
 // WithSignupDisabled opts an installation out of self-service registration.
@@ -142,6 +165,8 @@ func New(store *db.Store, opts ...Option) tango.App {
 		sessionCookieName: DefaultSessionCookieName,
 		now:               time.Now,
 		outboxCapacity:    defaultOutboxCapacity,
+		createdLimit:      createdLimitAccounts,
+		createdWindow:     createdLimitWindow,
 	}
 	for _, opt := range opts {
 		opt(&cfg)
@@ -165,6 +190,10 @@ func New(store *db.Store, opts ...Option) tango.App {
 			return fmt.Errorf("accounts: WithPasswordCost(%d): %w (bcrypt allows %d to %d)", cfg.passwordCost, auth.ErrInvalidPasswordCost, bcrypt.MinCost, bcrypt.MaxCost)
 		}
 
+		if cfg.createdLimit <= 0 || cfg.createdWindow <= 0 {
+			return fmt.Errorf("accounts: WithRegistrationLimit(%d, %v): both must be positive", cfg.createdLimit, cfg.createdWindow)
+		}
+
 		if cfg.tasks && cfg.mail == nil {
 			return errors.New("accounts: WithTasks needs WithMail")
 		}
@@ -182,11 +211,14 @@ func New(store *db.Store, opts ...Option) tango.App {
 			}
 		}
 
-		registerLimiter := security.NewRateLimiter(registerRateLimitAttempts, registerRateLimitWindow)
+		registration := registerLimits{
+			failed:  security.NewRateLimiter(registerRateLimitAttempts, registerRateLimitWindow),
+			created: security.NewRateLimiter(cfg.createdLimit, cfg.createdWindow),
+		}
 		loginLimiter := security.NewRateLimiter(loginRateLimitAttempts, loginRateLimitWindow)
 		routes := tango.URLs{
-			tango.Path(http.MethodGet, "/accounts/register/", registerView(store, cfg, registerLimiter, m), hiddenPage),
-			tango.Path(http.MethodPost, "/accounts/register/", registerView(store, cfg, registerLimiter, m), hiddenPage),
+			tango.Path(http.MethodGet, "/accounts/register/", registerView(store, cfg, registration, m), hiddenPage),
+			tango.Path(http.MethodPost, "/accounts/register/", registerView(store, cfg, registration, m), hiddenPage),
 			tango.Path(http.MethodGet, "/accounts/login/", loginView(store, cfg, loginLimiter), hiddenPage),
 			tango.Path(http.MethodPost, "/accounts/login/", loginView(store, cfg, loginLimiter), hiddenPage),
 			tango.Path(http.MethodPost, "/accounts/logout/", logoutView(store, cfg), hiddenPage),
@@ -211,7 +243,7 @@ func New(store *db.Store, opts ...Option) tango.App {
 		}
 		routes = append(tango.URLs{assetRoute()}, routes...)
 		if cfg.json != nil {
-			api := &jsonAPI{store: store, cfg: cfg, auth: cfg.json.Auth, mail: m, loginLimiter: loginLimiter, registerLimiter: registerLimiter}
+			api := &jsonAPI{store: store, cfg: cfg, auth: cfg.json.Auth, mail: m, loginLimiter: loginLimiter, registerLimits: registration}
 			routes = append(routes, api.routes()...)
 		}
 

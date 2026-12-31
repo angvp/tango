@@ -270,8 +270,13 @@ func TestConcurrentRegistrationsForSameEmailNeverBothSucceed(t *testing.T) {
 
 	successes := 0
 	for _, r := range responses {
-		if r.Code != http.StatusBadRequest && r.Code != http.StatusConflict {
+		switch r.Code {
+		case http.StatusFound:
 			successes++
+		case http.StatusConflict, http.StatusTooManyRequests:
+			// Too many arrive together for one client's limit.
+		default:
+			t.Errorf("status %d, want 302, 409 or 429", r.Code)
 		}
 	}
 	if successes != 1 {

@@ -69,9 +69,30 @@ admin.New(store, admin.WithTrustedProxies(proxies))
 accounts.New(store, accounts.WithTrustedProxies(proxies))
 ```
 
-  With that, and only for a request whose connection comes from inside one of the networks you named, the limiter reads `X-Forwarded-For` from the right, skips addresses that are themselves in your list, and takes the first other address as the client: the address your nearest proxy actually saw. Anything the client wrote further left is never used, so this works whether your proxy appends to the header (nginx's default) or replaces it. A request from anywhere else keeps its own connection address and its header is ignored. `X-Real-IP` is not read, and an entry that is not a bare IP address makes the limiter fall back to the connection address.
+  With that, and only for a request whose connection comes from inside one of the networks you named, the limiter reads `X-Forwarded-For` from the right, skips addresses that are themselves in your list, and takes the first other address as the client: the address your nearest proxy actually saw. Anything the client wrote further left is never used, so this works whether your proxy appends to the header (nginx's default) or replaces it. A request from anywhere else keeps its own connection address and its header is ignored. An IPv6 client is counted by its /64 network. `X-Real-IP` is not read, and an entry that is not a bare IP address makes the limiter fall back to the connection address.
 - **What to put in the list:** the networks your proxies connect from, and nothing wider. Your proxy must add the address it sees to `X-Forwarded-For`; a proxy that passes the header through untouched leaves the client's own claim as the rightmost entry.
-- **Scope:** the failed-attempt limiters only. For admin that is login; for `accounts` it is login, registration, password reset and verification resend, four limiters that use this one rule for naming the client. The `ratelimit` package's `RemoteIPKey` follows the same rules when you give it your proxy networks, so the two cannot disagree about who a client is. Nothing else about proxies is handled.
+- **Scope:** the failed-attempt limiters only. For admin that is login; for `accounts` it is login, registration (failed attempts, and accounts created), password reset and verification resend, limiters that use this one rule for naming the client. The `ratelimit` package's `RemoteIPKey` follows the same rules when you give it your proxy networks, so the two cannot disagree about who a client is. Nothing else about proxies is handled.
+
+### A platform that does not publish its networks
+
+Some hosting platforms, Railway among them, put the client's address in a header such as `X-Real-IP` and do not say which networks their proxies connect from, so there is nothing to give `WithTrustedProxies`. Name the header instead:
+
+```go
+config.Middleware = []tango.Middleware{
+	tango.ClientIPFromHeader("X-Real-IP"), // before anything that reads the address
+	tango.RequestID(),
+	tango.Recoverer(),
+}
+```
+
+The middleware puts that address in the request's `RemoteAddr`, so the admin, `accounts`, `ratelimit.RemoteIPKey` and agent tools all count the visitor. A header that is missing, repeated or not a bare IP address leaves the connection's address.
+
+**It believes the header, whoever sends it.** Before you install it, check two things:
+
+- The platform overwrites the header on every request, and does not pass on what the client wrote. Read its documentation, and try it: send the header yourself and see which address the application gets.
+- Nobody reaches the application without passing through the platform's edge. Another service on the same private network, or a TCP proxy, can write the header and choose the address it is counted by, which gives it as many attempts as it wants.
+
+Use this or `WithTrustedProxies`, not both. If you know the networks, `WithTrustedProxies` is safer, because it checks who is sending the header.
 
 ## Where tanGO's guarantees end
 

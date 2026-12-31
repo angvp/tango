@@ -52,6 +52,7 @@ config := tango.Config{
 | Option | Effect | Default |
 |---|---|---|
 | `accounts.WithTrustedProxies(networks...)` | For an app behind a reverse proxy: counts failed attempts per forwarded client address, using the rightmost `X-Forwarded-For` address that is not one of these networks, and only for a connection inside them. Without it the limiters count the connection address and read no header. See [running more than one instance](running-more-than-one-instance.md#behind-a-reverse-proxy). |
+| `accounts.WithRegistrationLimit(n, window)` | How many accounts one client may create, through the HTML form and the JSON endpoint together. One more is answered `429` with a `Retry-After`. Attempts that create nothing have their own limit of five a minute and do not count here. Behind a proxy, tell tanGO [who the client is](running-more-than-one-instance.md#behind-a-reverse-proxy), or every visitor shares one count. | 10 an hour |
 | `accounts.WithSignupDisabled()` | Closes self-service registration. `/accounts/register/` stays mounted and returns a clear "Registration is currently closed" response (never a bare 404); `/accounts/login/` is unaffected. | Signup enabled |
 | `accounts.WithSessionDuration(d time.Duration)` | How long a created session stays valid. | 30 days — deliberately longer than admin's fixed 24 hours, since public-user and operator expectations differ |
 | `accounts.WithPasswordCost(cost int)` | The bcrypt cost for new password hashes (registration and reset). A login that verifies a hash made with a lower cost stores a new one at this cost, so raising it strengthens every active account without a forced reset; a failed write is logged and the login goes on. Each step of the cost doubles the time of every hash and verification, so raise it with the login's latency in mind. A cost outside `bcrypt.MinCost`..`bcrypt.MaxCost` fails registering the app. An unknown email is checked at this cost too, so it takes as long as a wrong password. | `bcrypt.DefaultCost` (10) |
@@ -68,7 +69,7 @@ config := tango.Config{
 
 Both `register` and `login` accept a `next` query parameter/form value, validated against any same-origin path (not restricted to `/accounts/`, since accounts's login can be reached from protecting any page across your site) — an off-site or malformed `next` falls back to `/`.
 
-Both endpoints are CSRF-protected (for your own forms, see [CSRF protection for your own forms](csrf.md)) and rate-limited (a small per-IP, in-memory limiter — not distributed, no CAPTCHA, no configurable policy).
+Both endpoints are CSRF-protected (for your own forms, see [CSRF protection for your own forms](csrf.md)) and rate-limited (a small per-IP, in-memory limiter — not distributed, no CAPTCHA). Only the number of accounts a client may create [can be changed](#options).
 
 ## Translating the pages
 
@@ -114,7 +115,7 @@ An expired, used, replaced or unknown link gets the same "This link is not valid
 
 ### Limits
 
-- **Cooldown:** each address gets at most one email of each kind every five minutes, and each client IP five reset or resend requests a minute. An email the full outbox drops gives its cooldown back.
+- **Cooldown:** each address gets at most one email of each kind every five minutes, and each client IP five reset or resend requests a minute. A new account also sends one, so [`WithRegistrationLimit`](#options) bounds those. An email the full outbox drops gives its cooldown back.
 - **More than one instance:** the cooldown and the outbox are per process; see [running more than one instance](running-more-than-one-instance.md).
 - **Outbox:** emails wait in an in-memory outbox of 100, sent one at a time by a worker that `accounts` registers as a [Lifecycle](application-lifecycle.md) component.
 - **Full outbox:** the email is dropped and `tango.accounts.mail_dropped` is logged.

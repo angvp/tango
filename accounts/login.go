@@ -55,10 +55,11 @@ func logIn(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *sec
 	if !verifyPreSessionCSRF(ctx.Request()) {
 		return forbiddenCSRF(ctx)
 	}
-	key := cfg.clientKey(ctx.Request())
-	if !limiter.Allow(key) {
-		return tooManyRequests(ctx)
+	attempt, wait, ok := limiter.Take(cfg.clientKey(ctx.Request()))
+	if !ok {
+		return tooManyRequests(ctx, wait)
 	}
+	defer attempt.End()
 
 	email := normalizeEmail(ctx.Request().PostForm.Get("email"))
 	password := ctx.Request().PostForm.Get("password")
@@ -68,7 +69,7 @@ func logIn(ctx *tango.Context, store *db.Store, cfg accountsConfig, limiter *sec
 		return err
 	}
 	if !ok {
-		limiter.RecordFailure(key)
+		attempt.Count()
 		return render(ctx, http.StatusUnauthorized, loginTemplate, loginPageData{
 			Next:          next,
 			Email:         email,

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/angvp/tango/internal/security"
 )
 
 // SecurityHeaders returns middleware that sets a Content-Security-Policy and
@@ -61,7 +63,7 @@ func SecurityHeaders(opts ...SecurityHeaderOption) Middleware {
 			} else {
 				h.Del("X-Frame-Options")
 			}
-			if hsts != "" && r.TLS != nil {
+			if hsts != "" && security.IsHTTPS(r) {
 				h.Set("Strict-Transport-Security", hsts)
 			}
 			r = r.WithContext(context.WithValue(r.Context(), cspNonceKey{}, nonce))
@@ -100,8 +102,10 @@ func WithContentSecurityPolicy(policy CSP) SecurityHeaderOption {
 }
 
 // WithHSTS enables Strict-Transport-Security with the given max-age. The
-// header is sent only on requests that arrived over TLS, and never carries
-// includeSubDomains or preload. It panics when maxAge is under one second.
+// header is sent only on requests that arrived over HTTPS, and never carries
+// includeSubDomains or preload. Behind a proxy that ends TLS, that is what its
+// X-Forwarded-Proto or Forwarded header says; a client that forges one only
+// changes its own answer. It panics when maxAge is under one second.
 func WithHSTS(maxAge time.Duration) SecurityHeaderOption {
 	if maxAge < time.Second {
 		panic("tango: HSTS max-age must be at least one second")

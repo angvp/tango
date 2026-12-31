@@ -87,11 +87,11 @@ func resendVerificationView(m *mailer, limiter *security.RateLimiter) tango.View
 		if !verifyPreSessionCSRF(ctx.Request()) {
 			return forbiddenCSRF(ctx)
 		}
-		key := m.cfg.clientKey(ctx.Request())
-		if !limiter.Allow(key) {
-			return tooManyRequests(ctx)
+		attempt, wait, ok := limiter.Take(m.cfg.clientKey(ctx.Request()))
+		if !ok {
+			return tooManyRequests(ctx, wait)
 		}
-		limiter.RecordFailure(key)
+		attempt.Count()
 		if account.EmailVerifiedAt.IsZero() {
 			m.queueVerification(ctx.Context(), account, m.pageLinker(verifyPath))
 		}
