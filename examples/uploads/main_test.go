@@ -204,6 +204,63 @@ func TestAnUploadIsStoredListedAndDownloadedByItsOwner(t *testing.T) {
 	}
 }
 
+// submitForm sends the HTML upload form with the page's own token, or token
+// when it is set.
+func (c *client) submitForm(token, name string, content []byte) (int, string) {
+	c.t.Helper()
+	page := read(c.do("GET", "/documents/new/", nil, nil))
+	if match := csrfField.FindStringSubmatch(page); token == "" && match != nil {
+		token = match[1]
+	}
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	w.WriteField("csrf_token", token)
+	if content != nil {
+		part, _ := w.CreateFormFile("file", "photo.png")
+		part.Write(content)
+	}
+	w.WriteField("name", name)
+	w.Close()
+	resp := c.do("POST", "/documents/new/", &buf, http.Header{"Content-Type": {w.FormDataContentType()}})
+	return resp.StatusCode, read(resp)
+}
+
+func TestTheHTMLFormUploadsAFile(t *testing.T) {
+	s := newSite(t)
+	ada := s.signIn(t, "ada@example.com")
+	if status, body := ada.submitForm("", "Holiday", pngBytes); status != http.StatusFound {
+		t.Fatalf("status = %d: %s", status, body)
+	}
+	if list := read(ada.do("GET", "/documents/", nil, nil)); !strings.Contains(list, `"name":"Holiday"`) {
+		t.Errorf("list = %s", list)
+	}
+	for _, tt := range []struct {
+		label, token, name string
+		content            []byte
+		status             int
+		want               string
+		deleted            int
+	}{
+		{"no file", "", "Kept", nil, http.StatusUnprocessableEntity, "Choose a file.", 0},
+		{"wrong type", "", "Kept", []byte("plain text"), http.StatusUnprocessableEntity, "Only images and PDF files are accepted.", 0},
+		{"long name", "", strings.Repeat("a", 256), pngBytes, http.StatusUnprocessableEntity, "Must have 255 or fewer characters.", 1},
+		{"forged token", "forged", "x", pngBytes, http.StatusForbidden, "invalid CSRF token", 0},
+	} {
+		s.objects.deleted = nil
+		status, body := ada.submitForm(tt.token, tt.name, tt.content)
+		if status != tt.status || !strings.Contains(body, tt.want) || (tt.name == "Kept" && !strings.Contains(body, `value="Kept"`)) {
+			t.Errorf("%s: status %d, want %d with %q: %s", tt.label, status, tt.status, tt.want, body)
+		}
+		if len(s.objects.deleted) != tt.deleted {
+			t.Errorf("%s: %d files deleted, want %d", tt.label, len(s.objects.deleted), tt.deleted)
+		}
+	}
+	anonymous := &client{t: t, site: s, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if status := anonymous.do("GET", "/documents/new/", nil, nil).StatusCode; status != http.StatusFound {
+		t.Errorf("anonymous: status %d, want a redirect to the login page", status)
+	}
+}
+
 func TestADownloadCanBeInlineForAnImageAndSupportsRanges(t *testing.T) {
 	s := newSite(t)
 	ada := s.signIn(t, "ada@example.com")

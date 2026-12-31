@@ -200,7 +200,7 @@ func (p *Plan) collect(t reflect.Type, index []int) error {
 			return fmt.Errorf("%s: a path tag needs a name, and no query tag beside it", where)
 		case hasJSONName(field):
 			return fmt.Errorf("%s: a field is read from the path, the query or the body, so it cannot have a json name beside its path or query tag", where)
-		case !parses(field.Type, !inPath):
+		case !Parses(field.Type, !inPath):
 			return fmt.Errorf("%s: %s cannot be read from the path or the query", where, field.Type)
 		}
 		for _, other := range p.Params {
@@ -223,11 +223,11 @@ func hasJSONName(field reflect.StructField) bool {
 	return name != "" && name != "-"
 }
 
-// parses reports whether text can be read into t: a scalar, a pointer to one
-// or, for a query parameter, a list of them.
-func parses(t reflect.Type, list bool) bool {
+// Parses reports whether text can be read into t: a scalar, a pointer to one
+// or, for a query parameter or a form field, a list of them.
+func Parses(t reflect.Type, list bool) bool {
 	if t.Kind() == reflect.Pointer {
-		return t.Elem().Kind() != reflect.Pointer && parses(t.Elem(), false)
+		return t.Elem().Kind() != reflect.Pointer && Parses(t.Elem(), false)
 	}
 	if reflect.PointerTo(t).Implements(textUnmarshaler) {
 		return true
@@ -238,7 +238,7 @@ func parses(t reflect.Type, list bool) bool {
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		return true
 	case reflect.Slice:
-		return list && t.Elem().Kind() != reflect.Uint8 && t.Elem().Kind() != reflect.Pointer && parses(t.Elem(), false)
+		return list && t.Elem().Kind() != reflect.Uint8 && t.Elem().Kind() != reflect.Pointer && Parses(t.Elem(), false)
 	}
 	return false
 }
@@ -256,8 +256,8 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 		if param.Rules == nil {
 			return
 		}
-		if problem := param.Rules.problem(field); problem != "" {
-			failed[param.Name] = problem
+		if problem := param.Rules.Check(field); problem.Text != "" {
+			failed[param.Name] = problem.Text
 		}
 	}
 	for _, param := range p.Params {
@@ -280,7 +280,7 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 			}
 			continue
 		}
-		if err := setTexts(field, values); err != nil {
+		if err := SetTexts(field, values); err != nil {
 			unread[param.Name] = "must be " + describe(field.Type())
 			continue
 		}
@@ -298,7 +298,9 @@ func (p *Plan) Apply(dst reflect.Value, path map[string]string, query url.Values
 	return nil
 }
 
-func setTexts(field reflect.Value, values []string) error {
+// SetTexts reads values into field, whose type Parses accepts. Only a list takes
+// more than the first.
+func SetTexts(field reflect.Value, values []string) error {
 	if field.Kind() != reflect.Slice || field.Addr().Type().Implements(textUnmarshaler) {
 		return setText(field, values[0])
 	}

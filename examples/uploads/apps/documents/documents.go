@@ -66,7 +66,7 @@ func New(store *db.Store, objects storage.Store, limits Limits) tango.App {
 			return err
 		}
 		meta, _ := registry.Models().Get("Document")
-		h := &handlers{store: store, meta: meta, objects: objects, limits: limits}
+		h := &handlers{store: store, meta: meta, objects: objects, limits: limits, form: uploadForm(objects, limits)}
 		return registry.Routes().Include("/documents/", h.routes())
 	})
 }

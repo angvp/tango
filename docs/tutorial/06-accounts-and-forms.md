@@ -269,6 +269,7 @@ Put the login-related helpers in their own file, `apps/web/session.go`:
 package web
 
 import (
+	"net/http"
 	"strings"
 
 	"github.com/angvp/tango"
@@ -285,8 +286,8 @@ func (p *pages) requireLogin(view tango.View) tango.View {
 }
 
 // sessionToken is the visitor's session cookie value, or "" without one.
-func sessionToken(ctx *tango.Context) string {
-	cookie, err := ctx.Request().Cookie(accounts.DefaultSessionCookieName)
+func sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(accounts.DefaultSessionCookieName)
 	if err != nil {
 		return ""
 	}
@@ -296,16 +297,16 @@ func sessionToken(ctx *tango.Context) string {
 // csrfToken is derived from the session token, so it's unique per session
 // and can only be produced by someone who holds the session cookie.
 func csrfToken(ctx *tango.Context) string {
-	if token := sessionToken(ctx); token != "" {
+	if token := sessionToken(ctx.Request()); token != "" {
 		return auth.DeriveCSRFToken(token)
 	}
 	return ""
 }
 
-// validCSRF checks the csrf_token field of a submitted form.
-func validCSRF(ctx *tango.Context) bool {
-	token := sessionToken(ctx)
-	return token != "" && auth.VerifyCSRFToken(ctx.Request().PostFormValue("csrf_token"), token)
+// validCSRF reports whether a form's token belongs to the request's session.
+func validCSRF(r *http.Request, token string) bool {
+	session := sessionToken(r)
+	return session != "" && auth.VerifyCSRFToken(token, session)
 }
 
 // displayName shows the part of an email before the @, so pages never
@@ -322,7 +323,7 @@ Every form that changes something needs a CSRF token — otherwise another site 
 
 ## Every page knows who's logged in
 
-The `page` struct grows the fields every page needs for a logged-in visitor, plus form state for re-rendering a form with an error. `render` fills in the account, CSRF token, and current path for every page, so no view has to remember to:
+The `page` struct grows the fields every page needs for a logged-in visitor, plus the page's form, which holds what was typed and its errors when it is shown again. `render` fills in the account, CSRF token, and current path for every page, so no view has to remember to:
 
 ```go
 // apps/web/views.go
@@ -339,9 +340,9 @@ type page struct {
 	CSRFToken string
 	Path      string
 
-	// Form state, for re-rendering a form with an error.
-	Error string
-	Form  struct{ Title, Body string }
+	// The page's form, empty or with what was typed and its errors.
+	PostForm    *forms.Form[postInput]
+	CommentForm *forms.Form[commentInput]
 }
 
 func (p *pages) render(ctx *tango.Context, status int, name string, data page) error {
@@ -396,6 +397,36 @@ The header in `apps/web/templates/layout.gohtml` now shows who's logged in:
 
 Logging out is a `POST` (a link that logs you out when an image or crawler fetches it would be a bug), so it's a one-button form. The login link carries `next`, so logging in returns you to the page you were reading.
 
+## Declaring the forms
+
+The experimental [`forms`](../guides/forms.md) package reads a form into a struct and checks it from its tags. The board has two, declared next to `page` in `apps/web/views.go` (import `"github.com/angvp/tango/forms"`):
+
+```go
+// apps/web/views.go
+type postInput struct {
+	Title string `form:"title" check:"required,max=200"`
+	Body  string `form:"body"`
+}
+
+type commentInput struct {
+	Body string `form:"body" check:"required,max=2000"`
+}
+
+// Both forms carry the session's CSRF token, which Read checks first.
+var (
+	postForm = forms.Define[postInput](
+		forms.WithToken("csrf_token", validCSRF),
+		forms.WithMessages(forms.Messages{"title.required": "Give your post a title."}),
+	)
+	commentForm = forms.Define[commentInput](
+		forms.WithToken("csrf_token", validCSRF),
+		forms.WithMessages(forms.Messages{"body.required": "Write something first."}),
+	)
+)
+```
+
+`check` says what each field accepts, and the messages map replaces an English default. `WithToken` makes the form check the session's CSRF token before anything else. A mistake in a tag stops the program when it starts.
+
 ## Writing posts
 
 The new-post page is a form, `apps/web/templates/new_post.gohtml`:
@@ -404,16 +435,19 @@ The new-post page is a form, `apps/web/templates/new_post.gohtml`:
 {{define "new_post"}}
 {{template "header" .}}
 <h1>New post</h1>
-{{with .Error}}<p class="error">{{.}}</p>{{end}}
 <form method="post" action="{{url "new_post"}}">
   <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-  <label>Title <input name="title" value="{{.Form.Title}}" required></label>
-  <label>Body <textarea name="body" rows="6">{{.Form.Body}}</textarea></label>
+  <label>Title {{.PostForm.Input "title"}}</label>
+  {{with .PostForm.Error "title"}}<p id="f-title-err" class="error">{{.}}</p>{{end}}
+  <label>Body {{.PostForm.Textarea "body" "rows" 6}}</label>
+  {{with .PostForm.Error "body"}}<p id="f-body-err" class="error">{{.}}</p>{{end}}
   <button type="submit">Publish</button>
 </form>
 {{template "footer" .}}
 {{end}}
 ```
+
+`{{.PostForm.Input "title"}}` writes the whole `<input>`: its name, its type, what was typed, and the limits the struct already gives it. The label and the place of the error stay yours.
 
 Two views serve it: `GET /new/` shows the form, and `POST /new/` handles it. Both are wrapped in `requireLogin`, and the routes list in `apps/web/app.go` now reads:
 
@@ -429,34 +463,30 @@ return registry.Routes().Include("/", tango.URLs{
 })
 ```
 
-The handler checks the CSRF token first, then validates. When the title is missing, it renders the same form again with a message and what the visitor typed, and a `400` — nobody likes retyping a post. On success it redirects to the new post, using the same reverse lookup the templates use:
+`Read` checks the CSRF token first, and returns an error only when the request is not this form. When a field is refused, the view renders the same page with the form it got, which holds the messages and what the visitor typed, and a `422` — nobody likes retyping a post. On success it redirects to the new post, using the same reverse lookup the templates use:
 
 ```go
 // apps/web/views.go (as of part 6)
 func (p *pages) newPost(ctx *tango.Context) error {
-	return p.render(ctx, http.StatusOK, "new_post", page{Title: "New post"})
+	return p.render(ctx, http.StatusOK, "new_post", page{Title: "New post", PostForm: postForm.New(postInput{})})
 }
 
 func (p *pages) createPost(ctx *tango.Context) error {
-	if !validCSRF(ctx) {
-		return ctx.JSON(http.StatusForbidden, map[string]string{"error": "invalid CSRF token"})
+	form, err := postForm.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if !form.Valid() {
+		return p.render(ctx, http.StatusUnprocessableEntity, "new_post", page{Title: "New post", PostForm: form})
 	}
 	accountID, _, err := accounts.CurrentAccountID(ctx, p.store, accounts.DefaultSessionCookieName)
 	if err != nil {
 		return err
 	}
 
-	data := page{Title: "New post"}
-	data.Form.Title = strings.TrimSpace(ctx.Request().PostFormValue("title"))
-	data.Form.Body = strings.TrimSpace(ctx.Request().PostFormValue("body"))
-	if data.Form.Title == "" {
-		data.Error = "Give your post a title."
-		return p.render(ctx, http.StatusBadRequest, "new_post", data)
-	}
-
 	post := posts.Post{
-		Title:     data.Form.Title,
-		Body:      data.Form.Body,
+		Title:     form.Values.Title,
+		Body:      form.Values.Body,
 		AccountID: accountID,
 	}
 	if err := p.store.Create(ctx.Context(), p.postMeta, &post); err != nil {
@@ -470,7 +500,7 @@ func (p *pages) createPost(ctx *tango.Context) error {
 }
 ```
 
-`ctx.Request().PostFormValue` reads form fields — `ctx.Bind` is for JSON bodies, forms go through the standard request. Redirecting after a successful `POST` means refreshing the page afterwards doesn't submit the post twice.
+`form.Values` is the `postInput`, with the spaces around each text removed. Redirecting after a successful `POST` means refreshing the page afterwards doesn't submit the post twice.
 
 ## Comments from the browser
 
@@ -494,7 +524,8 @@ The post page shows the author and, for logged-in visitors, a comment form. The 
   {{if .Account}}
     <form method="post" action="{{url "add_comment" "id" .Post.ID}}">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <label>Add a comment <textarea name="body" rows="3" required></textarea></label>
+      <label>Add a comment {{.CommentForm.Textarea "body" "rows" 3}}</label>
+      {{with .CommentForm.Error "body"}}<p id="f-body-err" class="error">{{.}}</p>{{end}}
       <button type="submit">Comment</button>
     </form>
   {{else}}
@@ -506,13 +537,17 @@ The post page shows the author and, for logged-in visitors, a comment form. The 
 {{end}}
 ```
 
-The comment view follows the same shape. The author's name comes from their account, not from a form field:
+The comment view follows the same shape; an empty comment shows the post's page again with a message. The author's name comes from their account, not from a form field:
 
 ```go
 // apps/web/views.go
 func (p *pages) createComment(ctx *tango.Context) error {
-	if !validCSRF(ctx) {
-		return ctx.JSON(http.StatusForbidden, map[string]string{"error": "invalid CSRF token"})
+	form, err := commentForm.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if !form.Valid() {
+		return p.showPost(ctx, http.StatusUnprocessableEntity, form)
 	}
 	postID, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
 	if err != nil {
@@ -527,14 +562,10 @@ func (p *pages) createComment(ctx *tango.Context) error {
 		return err
 	}
 
-	body := strings.TrimSpace(ctx.Request().PostFormValue("body"))
-	if body == "" {
-		return ctx.Redirect(target) // nothing to add
-	}
 	comment := posts.Comment{
-		PostID:    postID,
-		Author:    displayName(account.Email),
-		Body:      body,
+		PostID: postID,
+		Author: displayName(account.Email),
+		Body:   form.Values.Body,
 	}
 	err = p.store.Create(ctx.Context(), p.commentMeta, &comment)
 	if errors.Is(err, db.ErrInvalidForeignKey) {
@@ -547,11 +578,16 @@ func (p *pages) createComment(ctx *tango.Context) error {
 }
 ```
 
-The post view looks up the author's account to show their name. That's a second `store.Get`, on a model registered by another app:
+`showPost` renders the post's page for both views, with a new comment form or a refused one. It looks up the author's account to show their name. That's a second `store.Get`, on a model registered by another app:
 
 ```go
 // apps/web/views.go
 func (p *pages) post(ctx *tango.Context) error {
+	return p.showPost(ctx, http.StatusOK, commentForm.New(commentInput{}))
+}
+
+// showPost renders a post's page with a comment form, new or refused.
+func (p *pages) showPost(ctx *tango.Context, status int, form *forms.Form[commentInput]) error {
 	id, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
 	if err != nil {
 		return p.notFound(ctx)
@@ -573,7 +609,7 @@ func (p *pages) post(ctx *tango.Context) error {
 		return err
 	}
 
-	data := page{Title: post.Title, Post: post, Comments: comments}
+	data := page{Title: post.Title, Post: post, Comments: comments, CommentForm: form}
 	if post.AccountID != 0 { // 0 means "no owner": posts created before accounts existed
 		var author accounts.Account
 		if err := p.store.Get(ctx.Context(), p.accountMeta, post.AccountID, &author); err != nil {
@@ -581,7 +617,7 @@ func (p *pages) post(ctx *tango.Context) error {
 		}
 		data.Author = displayName(author.Email)
 	}
-	return p.render(ctx, http.StatusOK, "post", data)
+	return p.render(ctx, status, "post", data)
 }
 ```
 

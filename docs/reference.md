@@ -239,6 +239,18 @@ Independent of `admin`/`accounts`' existing failed-login-attempt limiter, which 
 
 See [CSRF protection](guides/csrf.md).
 
+## `forms` (`github.com/angvp/tango/forms`, experimental)
+
+| Symbol | What it's for |
+|---|---|
+| `func Define[T any](opts ...Option) *Definition[T]`, `func (*Definition[T]) New(values T) *Form[T]`, `func (*Definition[T]) Read(*tango.Context) (*Form[T], error)` | Declares an HTML form from a struct with `form` and `check` tags, makes an empty one for a page, and reads what a request sent. `Define` panics on a tag, rule or message that cannot work. |
+| `type Form[T]`: `Values`, `Valid`, `AddError`, `Error`, `Errors`, `Discard` | One form: its values, its errors, and the clean-up of its files when the View refuses it. |
+| `func (*Form[T]) Input(field string, attributes ...any) template.HTML`, `Textarea`, `Text`, `SetOptions(field string, []Choice)` | The controls, for the template, and the options of a `<select>`. |
+| `func WithMessages(Messages) Option` | The texts of the errors, by rule or by field and rule. |
+| `func WithFiles(storage.Store, map[string]storage.PutOptions) Option`, `func WithCSRF(...csrf.Option) Option`, `func WithToken(field string, check func(*http.Request, string) bool) Option` | File fields, and the token check a form with files needs. |
+
+See [HTML forms](guides/forms.md).
+
 ## `seo` (`github.com/angvp/tango/seo`)
 
 | Symbol | What it's for |

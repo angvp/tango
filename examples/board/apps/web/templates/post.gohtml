@@ -15,7 +15,8 @@
   {{if .Account}}
     <form method="post" action="{{url "add_comment" "id" .Post.ID}}">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <label>Add a comment <textarea name="body" rows="3" required></textarea></label>
+      <label>Add a comment {{.CommentForm.Textarea "body" "rows" 3}}</label>
+      {{with .CommentForm.Error "body"}}<p id="f-body-err" class="error">{{.}}</p>{{end}}
       <button type="submit">Comment</button>
     </form>
   {{else}}

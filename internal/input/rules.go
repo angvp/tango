@@ -34,8 +34,28 @@ type Rules struct {
 	OneOf    []string
 	Email    bool
 
-	checks []func(reflect.Value) string
+	checks []func(reflect.Value) Problem
 }
+
+// Problem is what is wrong with a value; the zero one is nothing. Rule and
+// Limit let a form word it its own way: Rule says what a bound measures
+// (min_length, not min, for a text), and Limit is the bound as the tag wrote
+// it, "" for a rule without one.
+type Problem struct{ Rule, Limit, Text string }
+
+// The rules a Problem names. RuleInvalid is a value that is not of its type.
+const (
+	RuleRequired  = "required"
+	RuleMin       = "min"
+	RuleMax       = "max"
+	RuleMinLength = "min_length"
+	RuleMaxLength = "max_length"
+	RuleMinItems  = "min_items"
+	RuleMaxItems  = "max_items"
+	RuleOneOf     = "oneof"
+	RuleEmail     = "email"
+	RuleInvalid   = "invalid"
+)
 
 // FieldRules reads field's check tag. It is nil without one, and an error when
 // a rule is unknown or does not fit the field's type.
@@ -94,11 +114,11 @@ func (r *Rules) add(name, value string, declared, base reflect.Type) error {
 		if itemType(base).Kind() != reflect.String {
 			return fmt.Errorf("check rule \"email\" does not fit %s", declared)
 		}
-		r.checks = append(r.checks, eachItem(base, func(v reflect.Value) string {
+		r.checks = append(r.checks, eachItem(base, func(v reflect.Value) Problem {
 			if !isEmail(v.String()) {
-				return "must be an email address"
+				return Problem{Rule: RuleEmail, Text: "must be an email address"}
 			}
-			return ""
+			return Problem{}
 		}))
 		return nil
 	}
@@ -151,11 +171,12 @@ func compare[T int64 | uint64 | float64](a, b T) int {
 // addBound adds min (upper false) or max (upper true).
 func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
 	outside := func(order int) bool { return order < 0 }
-	words := "at least "
+	words, number, length, items := "at least ", RuleMin, RuleMinLength, RuleMinItems
 	if upper {
 		outside = func(order int) bool { return order > 0 }
-		words = "at most "
+		words, number, length, items = "at most ", RuleMax, RuleMaxLength, RuleMaxItems
 	}
+	misses := Problem{Rule: number, Limit: text, Text: "must be " + words + text}
 	misfit := fmt.Errorf("check: %q is not a bound for %s", text, base)
 
 	if base == decimalType {
@@ -163,11 +184,11 @@ func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
 		if err != nil {
 			return misfit
 		}
-		r.checks = append(r.checks, func(v reflect.Value) string {
+		r.checks = append(r.checks, func(v reflect.Value) Problem {
 			if outside(v.Interface().(model.Decimal).Cmp(bound)) {
-				return "must be " + words + text
+				return misses
 			}
-			return ""
+			return Problem{}
 		})
 		return nil
 	}
@@ -177,33 +198,33 @@ func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
 		if err != nil {
 			return misfit
 		}
-		r.checks = append(r.checks, func(v reflect.Value) string {
+		r.checks = append(r.checks, func(v reflect.Value) Problem {
 			if outside(compare(v.Int(), bound)) {
-				return "must be " + words + text
+				return misses
 			}
-			return ""
+			return Problem{}
 		})
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		bound, err := strconv.ParseUint(text, 10, 64)
 		if err != nil {
 			return misfit
 		}
-		r.checks = append(r.checks, func(v reflect.Value) string {
+		r.checks = append(r.checks, func(v reflect.Value) Problem {
 			if outside(compare(v.Uint(), bound)) {
-				return "must be " + words + text
+				return misses
 			}
-			return ""
+			return Problem{}
 		})
 	case reflect.Float32, reflect.Float64:
 		bound, err := strconv.ParseFloat(text, 64)
 		if err != nil || math.IsNaN(bound) || math.IsInf(bound, 0) {
 			return misfit
 		}
-		r.checks = append(r.checks, func(v reflect.Value) string {
+		r.checks = append(r.checks, func(v reflect.Value) Problem {
 			if outside(compare(v.Float(), bound)) {
-				return "must be " + words + text
+				return misses
 			}
-			return ""
+			return Problem{}
 		})
 	case reflect.String, reflect.Slice, reflect.Map:
 		bound, err := strconv.ParseInt(text, 10, 32)
@@ -211,11 +232,11 @@ func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
 			return misfit
 		}
 		isText := base.Kind() == reflect.String
-		message := "must have " + words + count(bound, "item")
+		misses := Problem{Rule: items, Limit: text, Text: "must have " + words + count(bound, "item")}
 		if isText {
-			message = "must have " + words + count(bound, "character")
+			misses = Problem{Rule: length, Limit: text, Text: "must have " + words + count(bound, "character")}
 		}
-		r.checks = append(r.checks, func(v reflect.Value) string {
+		r.checks = append(r.checks, func(v reflect.Value) Problem {
 			size := 0
 			if isText {
 				size = utf8.RuneCountInString(v.String())
@@ -223,9 +244,9 @@ func (r *Rules) addBound(text string, base reflect.Type, upper bool) error {
 				size = v.Len()
 			}
 			if outside(compare(int64(size), bound)) {
-				return message
+				return misses
 			}
-			return ""
+			return Problem{}
 		})
 	default:
 		return misfit
@@ -264,12 +285,12 @@ func (r *Rules) addOneOf(value string, base reflect.Type) error {
 			}
 		}
 	}
-	choices, message := r.OneOf, "must be one of: "+strings.Join(r.OneOf, ", ")
-	r.checks = append(r.checks, eachItem(base, func(v reflect.Value) string {
+	choices, misses := r.OneOf, Problem{Rule: RuleOneOf, Text: "must be one of: " + strings.Join(r.OneOf, ", ")}
+	r.checks = append(r.checks, eachItem(base, func(v reflect.Value) Problem {
 		if !slices.Contains(choices, text(v)) {
-			return message
+			return misses
 		}
-		return ""
+		return Problem{}
 	}))
 	return nil
 }
@@ -282,17 +303,17 @@ func itemType(base reflect.Type) reflect.Type {
 	return base
 }
 
-func eachItem(base reflect.Type, check func(reflect.Value) string) func(reflect.Value) string {
+func eachItem(base reflect.Type, check func(reflect.Value) Problem) func(reflect.Value) Problem {
 	if base.Kind() != reflect.Slice {
 		return check
 	}
-	return func(list reflect.Value) string {
+	return func(list reflect.Value) Problem {
 		for i := range list.Len() {
-			if problem := check(list.Index(i)); problem != "" {
+			if problem := check(list.Index(i)); problem != (Problem{}) {
 				return problem
 			}
 		}
-		return ""
+		return Problem{}
 	}
 }
 
@@ -305,32 +326,33 @@ func isEmail(text string) bool {
 	return err == nil && address.Address == text
 }
 
-// problem is what is wrong with a field's value, or "".
-func (r *Rules) problem(value reflect.Value) string {
+// Check returns what is wrong with a field's value, or the zero Problem.
+func (r *Rules) Check(value reflect.Value) Problem {
 	if value.Kind() == reflect.Pointer && value.IsNil() {
 		if r.Required {
-			return "is required"
+			return Problem{Rule: RuleRequired, Text: "is required"}
 		}
-		return ""
+		return Problem{}
 	}
 	for value.Kind() == reflect.Pointer {
 		if value.IsNil() {
-			return ""
+			return Problem{}
 		}
 		value = value.Elem()
 	}
 	if r.Required && isEmpty(value) {
-		return "is required"
+		return Problem{Rule: RuleRequired, Text: "is required"}
 	}
 	if value.CanFloat() && math.IsNaN(value.Float()) {
-		return "must be a number" // NaN is neither under nor over a bound
+		// NaN is neither under nor over a bound.
+		return Problem{Rule: RuleInvalid, Text: "must be a number"}
 	}
 	for _, check := range r.checks {
-		if problem := check(value); problem != "" {
+		if problem := check(value); problem != (Problem{}) {
 			return problem
 		}
 	}
-	return ""
+	return Problem{}
 }
 
 func isEmpty(value reflect.Value) bool {

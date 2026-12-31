@@ -161,6 +161,8 @@ case err != nil:
 }
 ```
 
+The [`forms`](forms.md#files) package reads such a form into a struct and checks its text fields too.
+
 - **Declare every file field** in `Files`, each with its own `PutOptions`. A file in any other field is `storage.ErrUnexpectedFile`, and a second file in one field is `storage.ErrMultipleFiles`. A field where no file was chosen has no entry in `form.Files`.
 - **The token comes first.** With `TokenField` set (it needs `CheckToken`), the form's first part must be that field with an accepted value, checked before any file is read, so a forged request stores nothing (`storage.ErrFormToken`).
 - **A refused file** (too large, or a type the field does not allow) does not stop the read. The error matches `storage.ErrFileRefused` and the store's reason, and no file stays stored.

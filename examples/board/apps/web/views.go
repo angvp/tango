@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/accounts"
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/forms"
 
 	"board/apps/posts"
 )
@@ -27,9 +27,9 @@ type page struct {
 	CSRFToken string
 	Path      string
 
-	// Form state, for re-rendering a form with an error.
-	Error string
-	Form  struct{ Title, Body string }
+	// The page's form, empty or with what was typed and its errors.
+	PostForm    *forms.Form[postInput]
+	CommentForm *forms.Form[commentInput]
 }
 
 func (p *pages) render(ctx *tango.Context, status int, name string, data page) error {
@@ -45,6 +45,27 @@ func (p *pages) render(ctx *tango.Context, status int, name string, data page) e
 	return ctx.HTML(status, p.tmpl, name, data)
 }
 
+type postInput struct {
+	Title string `form:"title" check:"required,max=200"`
+	Body  string `form:"body"`
+}
+
+type commentInput struct {
+	Body string `form:"body" check:"required,max=2000"`
+}
+
+// Both forms carry the session's CSRF token, which Read checks first.
+var (
+	postForm = forms.Define[postInput](
+		forms.WithToken("csrf_token", validCSRF),
+		forms.WithMessages(forms.Messages{"title.required": "Give your post a title."}),
+	)
+	commentForm = forms.Define[commentInput](
+		forms.WithToken("csrf_token", validCSRF),
+		forms.WithMessages(forms.Messages{"body.required": "Write something first."}),
+	)
+)
+
 func (p *pages) notFound(ctx *tango.Context) error {
 	return p.render(ctx, http.StatusNotFound, "not_found", page{Title: "Not found"})
 }
@@ -58,6 +79,11 @@ func (p *pages) home(ctx *tango.Context) error {
 }
 
 func (p *pages) post(ctx *tango.Context) error {
+	return p.showPost(ctx, http.StatusOK, commentForm.New(commentInput{}))
+}
+
+// showPost renders a post's page with a comment form, new or refused.
+func (p *pages) showPost(ctx *tango.Context, status int, form *forms.Form[commentInput]) error {
 	id, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
 	if err != nil {
 		return p.notFound(ctx)
@@ -79,7 +105,7 @@ func (p *pages) post(ctx *tango.Context) error {
 		return err
 	}
 
-	data := page{Title: post.Title, Post: post, Comments: comments}
+	data := page{Title: post.Title, Post: post, Comments: comments, CommentForm: form}
 	if post.AccountID != 0 { // 0 means "no owner": posts created before accounts existed
 		var author accounts.Account
 		if err := p.store.Get(ctx.Context(), p.accountMeta, post.AccountID, &author); err != nil {
@@ -87,33 +113,29 @@ func (p *pages) post(ctx *tango.Context) error {
 		}
 		data.Author = displayName(author.Email)
 	}
-	return p.render(ctx, http.StatusOK, "post", data)
+	return p.render(ctx, status, "post", data)
 }
 
 func (p *pages) newPost(ctx *tango.Context) error {
-	return p.render(ctx, http.StatusOK, "new_post", page{Title: "New post"})
+	return p.render(ctx, http.StatusOK, "new_post", page{Title: "New post", PostForm: postForm.New(postInput{})})
 }
 
 func (p *pages) createPost(ctx *tango.Context) error {
-	if !validCSRF(ctx) {
-		return ctx.JSON(http.StatusForbidden, map[string]string{"error": "invalid CSRF token"})
+	form, err := postForm.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if !form.Valid() {
+		return p.render(ctx, http.StatusUnprocessableEntity, "new_post", page{Title: "New post", PostForm: form})
 	}
 	accountID, _, err := accounts.CurrentAccountID(ctx, p.store, accounts.DefaultSessionCookieName)
 	if err != nil {
 		return err
 	}
 
-	data := page{Title: "New post"}
-	data.Form.Title = strings.TrimSpace(ctx.Request().PostFormValue("title"))
-	data.Form.Body = strings.TrimSpace(ctx.Request().PostFormValue("body"))
-	if data.Form.Title == "" {
-		data.Error = "Give your post a title."
-		return p.render(ctx, http.StatusBadRequest, "new_post", data)
-	}
-
 	post := posts.Post{
-		Title:     data.Form.Title,
-		Body:      data.Form.Body,
+		Title:     form.Values.Title,
+		Body:      form.Values.Body,
 		AccountID: accountID,
 	}
 	if err := p.store.Create(ctx.Context(), p.postMeta, &post); err != nil {
@@ -130,8 +152,12 @@ func (p *pages) createPost(ctx *tango.Context) error {
 }
 
 func (p *pages) createComment(ctx *tango.Context) error {
-	if !validCSRF(ctx) {
-		return ctx.JSON(http.StatusForbidden, map[string]string{"error": "invalid CSRF token"})
+	form, err := commentForm.Read(ctx)
+	if err != nil {
+		return err
+	}
+	if !form.Valid() {
+		return p.showPost(ctx, http.StatusUnprocessableEntity, form)
 	}
 	postID, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
 	if err != nil {
@@ -146,14 +172,10 @@ func (p *pages) createComment(ctx *tango.Context) error {
 		return err
 	}
 
-	body := strings.TrimSpace(ctx.Request().PostFormValue("body"))
-	if body == "" {
-		return ctx.Redirect(target) // nothing to add
-	}
 	comment := posts.Comment{
 		PostID: postID,
 		Author: displayName(account.Email),
-		Body:   body,
+		Body:   form.Values.Body,
 	}
 	err = p.store.Create(ctx.Context(), p.commentMeta, &comment)
 	if errors.Is(err, db.ErrInvalidForeignKey) {

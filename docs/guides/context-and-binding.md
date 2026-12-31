@@ -164,6 +164,8 @@ A path value that does not parse answers `404`, because nothing has that address
 {"error": "invalid query parameters", "code": "invalid_parameter", "fields": {"page": "must be a whole number in range"}}
 ```
 
+For an HTML form, see [HTML forms](forms.md).
+
 In any other View, `ctx.BindParams(&in)` does the same with the same tags. It leaves the untagged fields alone; when the same struct takes the body, call `ctx.Bind` first.
 
 ### Checks

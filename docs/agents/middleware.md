@@ -55,5 +55,6 @@ tango.Path("GET", "/dashboard/", accounts.RequireLogin(store, cookieName, "/acco
 
 ## CSRF For Host Forms
 
+- Reading and checking the form's fields is `forms.md`.
 - A form the host owns uses `csrf.Protect` (package `github.com/angvp/tango/csrf`) and `csrf.Token(ctx.Context())` in a hidden `csrf_token` field. Do not copy the private `accounts` or admin token code, and do not read the cookie yourself. Human guide: `docs/guides/csrf.md`.
 - Pass `csrf.WithSecret` with at least 32 random bytes from config in production. Multipart uploads check the token with `storage.FormOptions.CheckToken: csrf.Checker(r, ...)` and exempt the path from `Protect`. Webhooks use `csrf.Exempt` and verify a signature. Bearer-token JSON endpoints need no CSRF token.

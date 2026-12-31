@@ -37,6 +37,12 @@ tanGO is still early. This page is the honest summary of where it stops, so you 
 - **No approval step.** The server runs any call the route allows; asking a person first is up to the client.
 - **Results are held in memory**, up to 1 MiB each.
 
+## HTML forms (experimental)
+
+- **No sub-forms, rules across fields or custom rules in tags.** The View checks those and calls `AddError` ([guide](guides/forms.md#your-own-errors)).
+- **A refused form loses its files.** They are deleted, and the visitor chooses them again.
+- **One translated text per rule.** An `i18n` catalog cannot word a rule differently for each field.
+
 ## Security boundaries
 
 - **`csrf.Protect` guards what you mount it on, not the whole app.** It is middleware, so a route outside the group it wraps is unprotected, and there is no switch that turns it on everywhere. Protect a group with `tango.WithMiddleware` and exempt the bearer routes by header ([guide](guides/csrf.md#protect-a-group-exempt-a-bearer-api)). `accounts` and the admin keep their own tokens and are not covered by it.

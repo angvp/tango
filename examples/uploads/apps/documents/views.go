@@ -9,6 +9,7 @@ import (
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/db"
+	"github.com/angvp/tango/forms"
 	"github.com/angvp/tango/model"
 	"github.com/angvp/tango/storage"
 )
@@ -28,14 +29,17 @@ type handlers struct {
 	meta    model.ModelMeta
 	objects storage.Store
 	limits  Limits
+	form    *forms.Definition[uploadInput]
 }
 
 func (h *handlers) routes() tango.URLs {
 	small := tango.Use(tango.MaxBodySize(jsonBodyLimit))
+	withFile := tango.Use(tango.MaxBodySize(h.limits.MaxFile + multipartOverhead))
 	return tango.URLs{
 		tango.Path("GET", "/", h.list, tango.Name("list"), small),
-		tango.Path("POST", "/", h.upload, tango.Name("upload"),
-			tango.Use(tango.MaxBodySize(h.limits.MaxFile+multipartOverhead))),
+		tango.Path("POST", "/", h.upload, tango.Name("upload"), withFile),
+		tango.Path("GET", "/new/", h.requireLogin(h.newDocument), tango.Name("new"), small),
+		tango.Path("POST", "/new/", h.requireLogin(h.createDocument), withFile),
 		tango.Path("GET", "/{id}/download/", h.download, tango.Name("download"), small),
 		tango.Path("DELETE", "/{id}/", h.remove, tango.Name("delete"), small),
 	}
@@ -75,8 +79,9 @@ func (h *handlers) list(ctx *tango.Context) error {
 	return ctx.JSON(http.StatusOK, out)
 }
 
-// upload stores the bytes first, then the row. If the row cannot be
-// written the new object is deleted, so a failure leaves neither behind.
+// upload is the JSON API's: it stores the bytes first, then the row. If the
+// row cannot be written the new object is deleted, so a failure leaves neither
+// behind. The HTML form for the same is in page.go.
 func (h *handlers) upload(ctx *tango.Context) error {
 	owner, ok, err := currentAccountID(ctx, h.store)
 	if err != nil || !ok {
@@ -97,18 +102,26 @@ func (h *handlers) upload(ctx *tango.Context) error {
 		return err
 	}
 
+	doc, err := h.save(ctx, owner, file)
+	if err != nil {
+		return err
+	}
+	return ctx.JSON(http.StatusCreated, viewOf(doc))
+}
+
+// save writes the row of a stored file, and deletes the file if it cannot.
+func (h *handlers) save(ctx *tango.Context, owner int64, file storage.UploadedFile) (Document, error) {
 	doc := Document{
 		OwnerID: owner, Key: file.Key, Name: file.Filename, ContentType: file.ContentType,
 		Size: file.Size, SHA256: file.SHA256,
 	}
-	err = h.store.InTx(ctx.Context(), func(tx *db.Store) error {
+	err := h.store.InTx(ctx.Context(), func(tx *db.Store) error {
 		return tx.Create(ctx.Context(), h.meta, &doc)
 	})
 	if err != nil {
 		h.discard(ctx, file.Key)
-		return err
 	}
-	return ctx.JSON(http.StatusCreated, viewOf(doc))
+	return doc, err
 }
 
 // download serves a document to its owner. Anyone else, and any id that

@@ -66,6 +66,7 @@ curl http://localhost:8000/greetings/World/
 - **Admin**: server-rendered list, create, edit and delete with pagination, search, filters and ordering, behind a session-cookie login with CSRF protection and a rate-limited login; search-as-you-type foreign keys, file fields, staff-only pages of your own, and an optional history of who changed what (experimental). Accounts are managed with `tango admin create/resetpassword/deactivate`.
 - **Batteries, each optional**: accounts with password reset, email verification and a JSON mode for single-page apps; SMTP `mail`; `storage` with local-disk and S3 stores (and an experimental Google Cloud Storage one); `cache` with in-process, Redis and Memcached stores; WebSocket rooms; a token-bucket rate limiter; CSRF protection for your own forms; sitemap, `robots.txt` and JSON-LD helpers; and durable `tasks` kept in your database (experimental).
 - **OpenAPI 3.1** generated from your routes, with Swagger UI (`openapi.New`, or `openapi.Dev` to serve it only while developing).
+- **HTML forms** (experimental): read a form into a struct, check it from its tags, and write its controls with their errors. See [the guide](docs/guides/forms.md).
 - **Tools for AI agents** (experimental): name a JSON route and an agent can call it over MCP, behind the same authentication. See [the guide](docs/guides/mcp.md).
 - **A CLI** (`tango run/check/makemigrations/openapi/migrate/newproject/newapp/tui/shell/admin`) that wraps ordinary `go build` and `go run` rather than replacing them.
 

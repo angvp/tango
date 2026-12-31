@@ -56,6 +56,8 @@ form, err := storage.ReadForm(store, ctx.Request(), storage.FormOptions{
 })
 ```
 
+The [`forms`](forms.md#files) package does this for you with `forms.WithCSRF`.
+
 The middleware refuses a multipart `POST` that has no `X-CSRF-Token` header, so for those routes give `Protect` a `csrf.Exempt` that returns true for the upload path, and let `ReadForm` do the check. `Protect` still issues the cookie on the `GET`.
 
 ## Check where the request came from

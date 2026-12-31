@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"strings"
 
 	"github.com/angvp/tango"
@@ -17,8 +18,8 @@ func (p *pages) requireLogin(view tango.View) tango.View {
 }
 
 // sessionToken is the visitor's session cookie value, or "" without one.
-func sessionToken(ctx *tango.Context) string {
-	cookie, err := ctx.Request().Cookie(accounts.DefaultSessionCookieName)
+func sessionToken(r *http.Request) string {
+	cookie, err := r.Cookie(accounts.DefaultSessionCookieName)
 	if err != nil {
 		return ""
 	}
@@ -28,16 +29,16 @@ func sessionToken(ctx *tango.Context) string {
 // csrfToken is derived from the session token, so it's unique per session
 // and can only be produced by someone who holds the session cookie.
 func csrfToken(ctx *tango.Context) string {
-	if token := sessionToken(ctx); token != "" {
+	if token := sessionToken(ctx.Request()); token != "" {
 		return auth.DeriveCSRFToken(token)
 	}
 	return ""
 }
 
-// validCSRF checks the csrf_token field of a submitted form.
-func validCSRF(ctx *tango.Context) bool {
-	token := sessionToken(ctx)
-	return token != "" && auth.VerifyCSRFToken(ctx.Request().PostFormValue("csrf_token"), token)
+// validCSRF reports whether a form's token belongs to the request's session.
+func validCSRF(r *http.Request, token string) bool {
+	session := sessionToken(r)
+	return session != "" && auth.VerifyCSRFToken(token, session)
 }
 
 // displayName shows the part of an email before the @, so pages never

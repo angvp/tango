@@ -262,8 +262,8 @@ func (n *node) check(value reflect.Value, at *place, found *problems) {
 			here = &place{parent: at, name: field.name}
 		}
 		if field.rules != nil {
-			if problem := field.rules.problem(held); problem != "" {
-				found.fields[here.String()] = problem
+			if problem := field.rules.Check(held); problem.Text != "" {
+				found.fields[here.String()] = problem.Text
 				found.count++
 				continue
 			}
