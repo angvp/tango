@@ -40,7 +40,7 @@ func listView(s site, registration ModelRegistration) tango.View {
 		}
 		if q != "" {
 			for _, field := range registration.Options.Search {
-				query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpLike, Value: "%" + q + "%"})
+				query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpContains, Value: q})
 			}
 		}
 		filters, err := s.resolveListFilters(ctx.Context(), meta, registration.Options, ctx.Query)

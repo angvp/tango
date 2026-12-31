@@ -13,6 +13,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 - **HTML forms (experimental): the new `forms` package.** `forms.Define` declares a form from a struct with `form` tags and the `check` rules of typed routes. `Read` fills the struct and keeps an error for each field, and `Input` and `Textarea` write each control with its value, its limits and its error state. The messages can be changed by rule, by field and rule, or in the `i18n` catalogs. A form can carry files, whose token is checked before they are read, and which are deleted when another field is refused. See [HTML forms](docs/guides/forms.md).
 - **`Query.PreloadQuery` narrows and orders the children `Preload` loads**, such as only the approved comments, newest first. See [`Query.PreloadQuery`](docs/guides/relationships-and-admin-foreign-keys.md#querypreloadquery).
 
+### Changed
+
+- **The admin finds the text as it was typed.** The changelist search and the foreign key lookup ignore case on PostgreSQL and MySQL too, so a search there may return more rows than before: `guin` now finds "Le Guin". `%` and `_` are no longer wildcards on any database: `50%` finds only rows that contain "50%". See [admin registration](docs/guides/admin-registration.md#foreign-keys-chosen-by-search).
+
 ### Fixed
 
 - **Another site could sign a visitor out of `accounts`.** A form posted from another site to `/accounts/logout/` arrives without the session cookie, but the answer cleared it anyway. Logout now clears only a cookie the request carried, and logout forms need no change. If you copied the logout view of the [application auth guide](docs/guides/application-auth.md#logout), make the same change there.

@@ -222,7 +222,7 @@ func (l lookupField) runSearch(ctx context.Context, store *db.Store, q string) (
 	query := db.Query{OrderBy: l.orderBy, Limit: lookupPageSize + 1}
 	if q != "" {
 		for _, field := range l.search {
-			query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpLike, Value: "%" + q + "%"})
+			query.Any = append(query.Any, db.Condition{Field: field, Op: db.OpContains, Value: q})
 		}
 		if key, ok := integerKey(l.pk.Type, q); ok {
 			query.Any = append(query.Any, db.Condition{Field: l.pk.Name, Op: db.OpEq, Value: key})

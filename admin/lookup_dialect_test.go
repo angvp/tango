@@ -3,32 +3,61 @@ package admin_test
 import (
 	"database/sql"
 	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/angvp/tango"
 	"github.com/angvp/tango/admin"
-	"github.com/angvp/tango/db"
-	"github.com/angvp/tango/testdb"
 )
 
 // These tests run on every dialect, so a difference in how the databases
 // compare text shows up as a failing run and not as a surprise in production.
 
-func TestLookupCaseSensitivityFollowsTheDialect(t *testing.T) {
-	handler, sqlDB := mustBuildLookupAdmin(t, admin.Options{Label: "Name", Search: []string{"Name"}}, admin.Lookup(admin.LookupOptions{}))
-	seedAuthor(t, sqlDB, "Jane Doe")
-
-	exact := decodeLookup(t, doRequest(t, handler, http.MethodGet, lookupPath+"?q=Jane", nil))
-	if len(exact.Items) != 1 {
-		t.Fatalf("q=Jane matched %d rows on every dialect, want 1", len(exact.Items))
+func TestAdminSearchFindsTheTextAsTyped(t *testing.T) {
+	handler, sqlDB := mustBuildLookupAdmin(t,
+		admin.Options{Label: "Name", ListDisplay: []string{"Name"}, Search: []string{"Name"}},
+		admin.Lookup(admin.LookupOptions{}))
+	names := []string{"Le Guin", "50% off", "500 pages", "snake_case"}
+	for _, name := range names {
+		seedAuthor(t, sqlDB, name)
 	}
 
-	// LIKE ignores ASCII case on SQLite only. PostgreSQL compares exactly, and
-	// the tables tango creates on MySQL use utf8mb4_bin, which does too.
-	lower := decodeLookup(t, doRequest(t, handler, http.MethodGet, lookupPath+"?q=jane", nil))
-	wantMatch := testdb.Dialect() == db.SQLite
-	if got := len(lower.Items) == 1; got != wantMatch {
-		t.Fatalf("q=jane on dialect %v: matched = %v, want %v", testdb.Dialect(), got, wantMatch)
+	for _, tc := range []struct{ name, q, want string }{
+		{"lower case", "guin", "Le Guin"},
+		{"upper case", "GUIN", "Le Guin"},
+		{"a percent sign is a percent sign", "50%", "50% off"},
+		{"an underscore is an underscore", "_", "snake_case"},
+	} {
+		query := "?q=" + url.QueryEscape(tc.q)
+		t.Run("changelist/"+tc.name, func(t *testing.T) {
+			response := doRequest(t, handler, http.MethodGet, "/admin/fk_author/"+query, nil)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", response.Code)
+			}
+			for _, name := range names {
+				if got, want := strings.Contains(response.Body.String(), name), name == tc.want; got != want {
+					t.Errorf("q=%s lists %q = %v, want %v", tc.q, name, got, want)
+				}
+			}
+		})
+		t.Run("lookup/"+tc.name, func(t *testing.T) {
+			answer := decodeLookup(t, doRequest(t, handler, http.MethodGet, lookupPath+query, nil))
+			if len(answer.Items) != 1 || answer.Items[0].Text != tc.want {
+				t.Errorf("q=%s found %+v, want only %q", tc.q, answer.Items, tc.want)
+			}
+		})
+	}
+}
+
+func TestLookupMatchesAKeyThatNoSearchFieldHolds(t *testing.T) {
+	handler, sqlDB := mustBuildLookupAdmin(t, admin.Options{Label: "Name", Search: []string{"Name"}}, admin.Lookup(admin.LookupOptions{}))
+	seedAuthor(t, sqlDB, "Le Guin")
+	id := itoa(seedAuthor(t, sqlDB, "Borges"))
+
+	answer := decodeLookup(t, doRequest(t, handler, http.MethodGet, lookupPath+"?q="+id, nil))
+	if len(answer.Items) != 1 || answer.Items[0].Value != id {
+		t.Fatalf("q=%s found %+v, want only that key", id, answer.Items)
 	}
 }
 

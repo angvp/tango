@@ -36,7 +36,7 @@ The list embeds each post's `author` object, loaded in the same request by `Quer
 
 A post's author is a foreign key, and a select that lists every author stops working once there are thousands. `apps/posts/app.go` gives the field `admin.Lookup`, so the post form and the Author filter search the authors instead: the person types, the admin answers with at most ten matches of the authors' `Name` and `Email` (the `Search` the authors app already sets), and the form reads only the one author a post names. Without JavaScript the field is a text input for the author's ID, with the name beside it.
 
-`lookup_test.go` seeds 5 and then 3,000 authors and asserts that the post form, the edit form, the filtered changelist and a search each cost the same number of statements for both, that the edit form shows an author far down the table, and that a search answers with only a key and a name. `catalog_es.go` carries the Spanish for the lookup's texts. The search is a case-insensitive match on SQLite and a case-sensitive one on PostgreSQL and, with the tables tanGO creates, on MySQL. See [admin registration](../../docs/guides/admin-registration.md).
+`lookup_test.go` seeds 5 and then 3,000 authors and asserts that the post form, the edit form, the filtered changelist and a search each cost the same number of statements for both, that the edit form shows an author far down the table, and that a search answers with only a key and a name. `catalog_es.go` carries the Spanish for the lookup's texts. The search ignores case and reads `%` and `_` as ordinary characters, as `?q=` does. See [admin registration](../../docs/guides/admin-registration.md).
 
 ## The operator dashboard
 

@@ -95,7 +95,7 @@ err := store.List(ctx, meta, db.Query{Filter: &published, OrderBy: []string{"-Cr
 - **Related rows.** `db.Has("Author", db.Cond("Active", db.OpEq, true))` matches the rows with such a related row, through a declared relation field. See [filter by a related row](relationships-and-admin-foreign-keys.md#dbhas-filter-by-a-related-row).
 - **Shape.** A filter holds at most `db.MaxFilterNodes` (100) nodes and nests at most `db.MaxFilterDepth` (8) levels. An empty `And()` or `Or()`, a `Not` without exactly one child, and a malformed node are errors; no filter at all is a nil `Filter`.
 - **Errors.** Every malformed query matches `errors.Is(err, db.ErrInvalidQuery)` (`errors.As` with `*db.QueryError` for the model and field); a query over a limit also matches `db.ErrQueryLimit` (`*db.QueryLimitError`). Nothing reaches the database first. `Query`, `Filter` and the lists in it are never modified.
-- **`LIKE` and case.** `OpLike` ignores the case of unaccented letters on SQLite. It is case-sensitive on PostgreSQL, and on MySQL too, because the tables tanGO creates there use the `utf8mb4_bin` collation. The admin's search and its [foreign key lookup](admin-registration.md#foreign-keys-chosen-by-search) use it unchanged, so they match case the same way.
+- **`LIKE` and case.** `OpLike` ignores the case of unaccented letters on SQLite. It is case-sensitive on PostgreSQL, and on MySQL too, because the tables tanGO creates there use the `utf8mb4_bin` collation. To ignore case on all three, [search for a text](#search-for-a-text) instead, as the admin's search and its [foreign key lookup](admin-registration.md#foreign-keys-chosen-by-search) do.
 
 ### Search for a text
 

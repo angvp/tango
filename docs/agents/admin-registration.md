@@ -54,7 +54,7 @@ registry.Admin().Register(Book{}, admin.Options{
 
 - A foreign key to a table with thousands of rows: `Widgets: {"AuthorID": admin.Lookup(admin.LookupOptions{})}` on the model that has the key. Give the *related* model `Label` and `Search` (string fields), or pass `LookupOptions{Search: …}`. The related model must be registered with the admin; otherwise `admin.New` fails with `admin.ErrInvalidLookup`.
 - It replaces the select in the form and, when the field is also in `Filters`, in the changelist filter. A foreign key without it is unchanged.
-- The search is `LIKE '%text%'` over the search fields, ten results, no pagination, and case-sensitive on PostgreSQL and on MySQL's `utf8mb4_bin` but not on SQLite. Do not promise one behaviour across the three.
+- The search is `db.OpContains` over the search fields, ten results, no pagination. The text is literal and case is ignored, as in the changelist search; SQLite still counts the case of accented letters.
 - Test it with statement counts: the form should read the one related row and never list the table (see `examples/api-with-admin/lookup_test.go`), and a request for `/admin/<model>/_lookup/<Field>/?q=` should return only `value` and `text`.
 
 ## Don't
