@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"sync"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -78,7 +79,7 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			if err != nil {
 				return err
 			}
-			valid := ok && user.Active && bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) == nil
+			valid := checkLogin(user, ok, password)
 			if !valid {
 				limiter.RecordFailure(key)
 				// Deliberately generic: never reveal whether the username
@@ -104,6 +105,31 @@ func loginView(store *db.Store, limiter *security.RateLimiter, clientKey func(*h
 			return methodNotAllowed(ctx)
 		}
 	}
+}
+
+// unknownUserHash is a throwaway hash at the cost admin accounts use.
+var unknownUserHash = sync.OnceValue(func() string {
+	hash, err := bcrypt.GenerateFromPassword([]byte("no such account"), bcrypt.DefaultCost)
+	if err != nil {
+		return ""
+	}
+	return string(hash)
+})
+
+// comparePassword is bcrypt's comparison; a test replaces it to see that one
+// always runs.
+var comparePassword = bcrypt.CompareHashAndPassword
+
+// checkLogin reports whether the account was found, is active and password is
+// its own. A password is compared in every case, so how long a refusal takes
+// does not tell which usernames exist or are active.
+func checkLogin(user AdminUser, found bool, password string) bool {
+	hash := user.PasswordHash
+	if !found {
+		hash = unknownUserHash()
+	}
+	matches := comparePassword([]byte(hash), []byte(password)) == nil
+	return found && user.Active && matches
 }
 
 // logoutView handles POST for /admin/logout/: deletes the current

@@ -11,6 +11,18 @@ func SetPreviewTimeoutForTest(d time.Duration) func() {
 	return func() { previewTimeout = previous }
 }
 
+// CountPasswordComparisonsForTest counts the password comparisons login makes
+// and returns the count and the function that restores the real comparison.
+func CountPasswordComparisonsForTest() (count *int, restore func()) {
+	previous := comparePassword
+	count = new(int)
+	comparePassword = func(hash, password []byte) error {
+		*count++
+		return previous(hash, password)
+	}
+	return count, func() { comparePassword = previous }
+}
+
 // TokenPaletteForTest exposes the colour tokens so tests in admin_test can
 // check the served stylesheet against them.
 var TokenPaletteForTest = palette

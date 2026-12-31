@@ -26,6 +26,10 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 - **A file that arrived incomplete could be stored as whole.** `storage.Upload` and `storage.ReadForm` accepted a multipart body with no closing boundary, and a `Put` took a source that failed within its first 512 bytes as a finished file. Both are refused now, and nothing stays stored. A connection that closed halfway was already refused.
 - **A mail sender's error could show the recipient or a reset link.** The text kept of a failed send hides them whatever their case, but not when it also held a letter such as `İ`, whose lower case is longer. They are now hidden there too.
 
+### Security
+
+- **Admin: a login refusal takes the same time whether or not the username exists.** An unknown or deactivated username was refused without comparing a password, so the faster answer told which usernames were real. A password is now compared in every case, as `accounts` already did.
+
 ## [0.15.0] - 2026-12-28
 
 ### Added

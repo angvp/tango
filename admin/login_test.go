@@ -48,8 +48,9 @@ func doLoginRequest(t *testing.T, handler http.Handler, username string, passwor
 // or credential state that must fail login with a generic 401: a wrong
 // password, an unknown username, and a deactivated account presenting its
 // correct password. All must produce the same generic error message (never
-// leaking which part was wrong), and a wrong password must not set a
-// session cookie.
+// leaking which part was wrong) after comparing one password, so the time it
+// takes leaks nothing either, and a wrong password must not set a session
+// cookie.
 func TestLoginRejectsInvalidCredentialsWithGenericError(t *testing.T) {
 	tests := []struct {
 		name string
@@ -91,8 +92,14 @@ func TestLoginRejectsInvalidCredentialsWithGenericError(t *testing.T) {
 				tt.setup(t, store)
 			}
 
+			comparisons, restore := admin.CountPasswordComparisonsForTest()
+			defer restore()
+
 			response := doLoginRequest(t, handler, tt.username, tt.password)
 
+			if *comparisons != 1 {
+				t.Errorf("compared %d passwords, want 1", *comparisons)
+			}
 			if response.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
 			}
