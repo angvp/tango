@@ -4,15 +4,15 @@ All notable changes to tanGO are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-01
+
 ### Added
 
 - **The admin can be served at another path: `admin.WithPath("/back-office/")`.** Every page, form, static file, cookie and redirect moves, with pages added by `RegisterPage` and the Tasks page, and `/admin/` becomes an ordinary 404. An empty path keeps `/admin/`, so an optional environment variable can be passed as it is. `tango check` fails on an unusable path and on another app's route under it, and warns of an empty one. `admin.URL` builds addresses for your own pages and widgets. Without the option nothing changes. See [serving the admin at another path](docs/guides/admin-registration.md#serving-the-admin-at-another-path).
-
 - **Filter by a related row: `db.Has`.** `db.Has("Author", db.Cond("Active", db.OpEq, true))` in a `Query.Filter` keeps the rows with such a related row, and `db.Not(db.Has("Comments"))` the rows with none. It goes through a declared `belongs_to` or `has_many` field, never repeats a row, and works in `List`, `First`, `Count`, `Exists`, `RelatedMany` and the sums. See [filter by a related row](docs/guides/relationships-and-admin-foreign-keys.md#dbhas-filter-by-a-related-row).
 - **Search for a text as it was typed: `db.Contains`, `db.StartsWith` and `db.EndsWith`**, with `db.OpContains`, `db.OpStartsWith` and `db.OpEndsWith` for `Where` and `Any`. `%` and `_` match themselves and case is ignored, so one search gives the same rows on SQLite, PostgreSQL and MySQL. Only accented letters differ: SQLite does not ignore their case. `db.OpLike` is unchanged. See [search for a text](docs/guides/persistence-crud-and-raw-sql.md#search-for-a-text).
 - **HTML forms (experimental): the new `forms` package.** `forms.Define` declares a form from a struct with `form` tags and the `check` rules of typed routes. `Read` fills the struct and keeps an error for each field, and `Input` and `Textarea` write each control with its value, its limits and its error state. The messages can be changed by rule, by field and rule, or in the `i18n` catalogs. A form can carry files, whose token is checked before they are read, and which are deleted when another field is refused. See [HTML forms](docs/guides/forms.md).
 - **`Query.PreloadQuery` narrows and orders the children `Preload` loads**, such as only the approved comments, newest first. See [`Query.PreloadQuery`](docs/guides/relationships-and-admin-foreign-keys.md#querypreloadquery).
-
 - **`tango.ClientIPFromHeader("X-Real-IP")` counts per visitor on a platform that does not publish its proxies' networks.** One middleware serves the limits of the admin and `accounts` and `ratelimit.RemoteIPKey`. It is off unless installed, and it believes the header: read [when it is safe](docs/guides/running-more-than-one-instance.md#a-platform-that-does-not-publish-its-networks).
 - **`accounts.WithRegistrationLimit(n, window)`** sets how many accounts one client may create.
 
@@ -751,7 +751,8 @@ The `v0.0.2` tag on GitHub was later moved to a commit adding `realtime/websocke
 - The `i18n` package.
 - The `realtime` package, with single-owner rooms and generation-safe timers, and its `realtime/websocket` adapter.
 
-[Unreleased]: https://github.com/angvp/tango/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/angvp/tango/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/angvp/tango/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/angvp/tango/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/angvp/tango/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/angvp/tango/compare/v0.13.0...v0.13.1
