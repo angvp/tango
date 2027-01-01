@@ -6,6 +6,13 @@ This is the maintainer's checklist for cutting a release. What a release promise
 
 For version `vX.Y.Z`, with `develop` holding the work and green CI on its latest commit:
 
+0. **Look at the open pull requests** before anything else:
+
+   ```sh
+   gh pr list --state open
+   ```
+
+   Bring each one into `develop`, dependency updates included, or decide with the maintainer to leave it out. Look again just before the tag: Dependabot can open or update one while the release is being prepared.
 1. **Pick the version** (see [Why the version](#why-the-version-and-its-upgrade-notes)). Then make the mechanical edits:
 
    ```sh
